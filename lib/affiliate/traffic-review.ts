@@ -12,8 +12,6 @@ export type TrafficKeep = { code: string; hour: string };
 
 export type TrafficRowStatus = "clear" | "flagged";
 
-export type TrafficStepTone = "done" | "current" | "next";
-
 const COLORS = ["#33130F", "#A8706A", "#E39A93", "#6B5A57", "#C47B74", "#4A3A37"];
 
 export function findClickSpike(times: string[]) {
@@ -118,20 +116,9 @@ export function trafficReview(input: {
     });
     return { date, label: dayLabel(date), parts };
   });
-  const flagged = rows.some((row) => row.status === "flagged");
-  const steps = [
-    ["1", "Traffic is tracked", "Bots, own devices and repeats removed"],
-    ["2", "Review flags", "Check unusual spikes"],
-  ].map((step, index) => ({
-    n: step[0],
-    label: step[1],
-    sub: step[2],
-    tone: (index === 0 || !flagged ? "done" : "current") as TrafficStepTone,
-  }));
   return {
     rows,
     days,
-    steps,
     totals: {
       clicks: rows.reduce((sum, row) => sum + row.clicks, 0),
       pageViews: rows.reduce((sum, row) => sum + row.pageViews, 0),

@@ -32,7 +32,6 @@ test("traffic review follows the monthly steps", () => {
   assert.equal(open.rows[0]?.clicks, 1);
   assert.equal(open.rows[0]?.pageViews, 1);
   assert.equal(open.rows[0]?.excluded, 1);
-  assert.equal(open.steps[1]?.tone, "done");
   assert.equal(open.days.length, 16);
 
   const flaggedEvents = [...events, ...Array.from({ length: 50 }, () => click("2026-11-12T15:20:00.000Z"))];
@@ -45,7 +44,6 @@ test("traffic review follows the monthly steps", () => {
   });
   assert.equal(flagged.rows[0]?.status, "flagged");
   assert.equal(flagged.rows[0]?.spikeCount, 50);
-  assert.equal(flagged.steps[1]?.tone, "current");
   assert.equal(flagged.days[11]?.parts[0]?.flagged, true);
 
   const kept = trafficReview({

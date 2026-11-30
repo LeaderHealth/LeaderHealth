@@ -159,9 +159,9 @@ export async function loadWebsitePayouts(period: string) {
       const data = doc.data();
       const code = normalizeAffiliateCode(data.code);
       const snapshot = snapshotFrom(data);
-      return code && snapshot ? { code, period, ...snapshot } : null;
+      return code && snapshot ? { code, period, ...snapshot, ...payoutStamp(data) } : null;
     })
-    .filter((row): row is { code: string; period: string } & WebsiteSnapshot => row != null);
+    .filter((row): row is { code: string; period: string; paidAt: string | null; approvedAt: string | null; reference: string } & WebsiteSnapshot => row != null);
 }
 
 export async function approveWebsitePayout(code: string, period: string) {

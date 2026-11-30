@@ -152,9 +152,9 @@ export function formatUploadIssue(format: PostFormat, file: { type: string; name
   const kind = postUploadKind(file);
   if (format === "instagram_post" || format === "facebook_post") {
     const name = format === "facebook_post" ? "A Facebook post" : "An Instagram post or carousel";
-    if (!kind) return `${name} uses a PNG, JPEG, or WebP photo under 8 MB, or an MP4, MOV, or WebM video under 200 MB.`;
+    if (!kind) return `${name} uses a PNG, JPEG, or WebP photo under 200 MB, or an MP4, MOV, or WebM video under 200 MB.`;
     if (kind.video && (file.size <= 0 || file.size > VIDEO_BYTES)) return "This video needs to be under 200 MB.";
-    if (!kind.video && (file.size <= 0 || file.size > IMAGE_BYTES)) return "This photo needs to be under 8 MB.";
+    if (!kind.video && (file.size <= 0 || file.size > IMAGE_BYTES)) return "This photo needs to be under 200 MB.";
     return "";
   }
   if (!kind || !kind.video) return `${videoLabel(format)}. Use an MP4, MOV, or WebM under 200 MB.`;

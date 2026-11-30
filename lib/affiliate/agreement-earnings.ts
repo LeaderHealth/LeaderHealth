@@ -94,6 +94,27 @@ function inForce(agreement: MonthSpan, period: string) {
   return coversFullMonth(start, termEnd(agreement), period);
 }
 
+function reservesMonth(agreement: MonthSpan, period: string) {
+  if (agreement.status === "draft" || agreement.status === "awaiting_signature") {
+    return coversFullMonth(agreement.effectiveOn, agreement.expiresOn, period);
+  }
+  return inForce(agreement, period);
+}
+
+export function reservedPostingMonths(existing: readonly MonthSpan[], exceptId = "") {
+  const months: string[] = [];
+  for (const agreement of existing) {
+    if (agreement.id === exceptId) continue;
+    const start = agreement.effectiveOn;
+    const end = agreement.status === "ended" ? termEnd(agreement) : agreement.expiresOn;
+    if (!isDate(start) || !isDate(end) || start > end) continue;
+    for (const period of monthsSpanned(start, end)) {
+      if (reservesMonth(agreement, period) && !months.includes(period)) months.push(period);
+    }
+  }
+  return months.sort();
+}
+
 export function agreementForMonth<T extends AgreementForEarning>(agreements: readonly T[], code: string, period: string): T | null {
   const matches = agreements.filter((agreement) => agreement.code === code && inForce(agreement, period));
   if (!matches.length) return null;
@@ -151,7 +172,9 @@ function monthsSpanned(start: string, end: string) {
 export function postingMonthsOverlap(existing: readonly MonthSpan[], next: { id?: string | null; effectiveOn: string | null; expiresOn: string | null }) {
   if (!next.effectiveOn || !next.expiresOn) return false;
   const candidate: MonthSpan = { id: next.id ?? "", status: "signed", effectiveOn: next.effectiveOn, expiresOn: next.expiresOn, signedAt: null, endedAt: null };
-  return monthsSpanned(next.effectiveOn, next.expiresOn).some((period) => existing.some((agreement) => agreement.id !== candidate.id && inForce(agreement, period) && inForce(candidate, period)));
+  return monthsSpanned(next.effectiveOn, next.expiresOn).some(
+    (period) => inForce(candidate, period) && existing.some((agreement) => agreement.id !== candidate.id && reservesMonth(agreement, period)),
+  );
 }
 
 function kindPost(post: PostForEarning) {
@@ -216,6 +239,13 @@ export function agreementMonthEarning(input: {
     earnedCents: earned ? rateCents : 0,
     status: earned ? "earned" : "short",
   };
+}
+
+export function agreementOverviewPill(required: number, verified: number, monthOpen: boolean) {
+  if (required <= 0) return { label: "No posts required", pillClass: "bg-[#EFEAE9] text-[#4A3A37]" };
+  if (verified >= required) return { label: "Complete", pillClass: "bg-[#DDF0E4] text-[#1D6340]" };
+  if (monthOpen) return { label: "In progress", pillClass: "bg-[#F3E6E3] text-[#5A2A24]" };
+  return { label: "Behind", pillClass: "bg-[#FBEFD6] text-[#7A4E00]" };
 }
 
 export function agreementEarningNote(earning: AgreementMonthEarning) {

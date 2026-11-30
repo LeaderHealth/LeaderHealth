@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { loadUnfinishedCheckoutCount, UnfinishedCheckoutsTile } from "@/components/affiliate/UnfinishedCheckoutsTile";
+import { checkoutMonthBounds, countCheckoutsIn, UnfinishedCheckoutsTile } from "@/components/affiliate/UnfinishedCheckoutsTile";
 import { LAB_COMMISSIONS_ENABLED } from "@/lib/affiliate/code";
 import { formatCents } from "@/lib/affiliate/format";
 import { adminOrderDetails, type AdminOrderDetail, type AdminOrderSource } from "@/lib/affiliate/order-view";
 import { currentPayoutPeriod, formatPayoutMonth, normalizePayoutPeriod } from "@/lib/affiliate/payouts";
-import { AffiliateStoreError, loadAffiliateOverview } from "@/lib/affiliate/store";
+import { memo } from "@/lib/affiliate/memo";
+import { AffiliateStoreError, loadAffiliateOverview, loadUncommissionedPendingOrders } from "@/lib/affiliate/store";
 
 export const metadata: Metadata = {
   title: "Orders",
@@ -89,7 +90,9 @@ export default async function AffiliateOrdersPage({ searchParams }: { searchPara
   let sources: AdminOrderSource[] = [];
   let names = new Map<string, string>();
   let loadError = "";
-  const unfinishedCheckouts = await loadUnfinishedCheckoutCount();
+  const bounds = checkoutMonthBounds(month);
+  const pending = await memo("unpaid-orders", () => loadUncommissionedPendingOrders()).catch(() => null);
+  const unfinishedCheckouts = countCheckoutsIn(pending ? pending.values() : null, bounds.start, bounds.end);
   try {
     const overview = await loadAffiliateOverview();
     sources = overview.conversions.map(periodSource);
@@ -109,7 +112,7 @@ export default async function AffiliateOrdersPage({ searchParams }: { searchPara
         <p className="text-[28px] tabular-nums">{orders.length.toLocaleString("en-US")}</p>
         <p className="text-[13px] text-[#6B5A57]">{formatPayoutMonth(month)}</p>
       </section>
-      <UnfinishedCheckoutsTile count={unfinishedCheckouts} />
+      <UnfinishedCheckoutsTile count={unfinishedCheckouts} note={formatPayoutMonth(month)} />
     </div>
     <div className="min-w-0 rounded-[28px] bg-white">
       <div className="flex flex-wrap items-center gap-3 px-4 pt-4">

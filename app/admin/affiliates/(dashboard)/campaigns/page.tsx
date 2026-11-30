@@ -44,6 +44,7 @@ export default async function AdminCampaignsPage({
           postUrl: post.postUrl,
           publishedAt: post.publishedAt,
           caption: post.caption,
+          liveFixNote: post.liveFixNote,
         })),
       affiliates: overview.affiliates.map((affiliate) => ({ code: affiliate.code, name: affiliate.name })),
     });

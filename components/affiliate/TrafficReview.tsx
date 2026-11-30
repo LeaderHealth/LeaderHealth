@@ -4,7 +4,7 @@ import { Fragment, useState } from "react";
 import Link from "next/link";
 import { excludeTrafficAction, keepTrafficAction } from "@/app/admin/affiliates/payment-actions";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
-import type { TrafficRowStatus, TrafficStepTone } from "@/lib/affiliate/traffic-review";
+import type { TrafficRowStatus } from "@/lib/affiliate/traffic-review";
 
 type Row = {
   code: string;
@@ -33,12 +33,6 @@ const STATUS: Record<TrafficRowStatus, [string, string, string]> = {
   flagged: ["Needs review", "#FBE3DF", "#9B2C1F"],
 };
 
-const STEP: Record<TrafficStepTone, { bg: string; fg: string }> = {
-  done: { bg: "#DDF0E4", fg: "#1D6340" },
-  current: { bg: "#33130F", fg: "#FFFFFF" },
-  next: { bg: "#FFFFFF", fg: "#4A3A37" },
-};
-
 function count(value: number) {
   return value.toLocaleString("en-US");
 }
@@ -52,7 +46,6 @@ export function TrafficReview({
   notice,
   error,
   openCode = "",
-  steps,
   rows,
   days,
   totals,
@@ -65,7 +58,6 @@ export function TrafficReview({
   notice: string;
   error: string;
   openCode?: string;
-  steps: { n: string; label: string; sub: string; tone: TrafficStepTone }[];
   rows: Row[];
   days: Day[];
   totals: { clicks: number; pageViews: number; promoLink: number; promoOrders: number; excluded: number };
@@ -94,18 +86,16 @@ export function TrafficReview({
         <p className="mt-1.5 text-[15px] text-[#4A3A37]">Check each affiliate’s clicks and page views. Unusual spikes are flagged for review.</p>
       </div>
 
-      <ol aria-label="Monthly steps" className="grid list-none grid-cols-1 gap-2.5 p-0 sm:grid-cols-2">
-        {steps.map((step) => (
-          <li key={step.n} className="flex flex-col gap-0.5 rounded-2xl px-3.5 py-3" style={{ background: STEP[step.tone].bg, color: STEP[step.tone].fg }}>
-            <span className="text-[13px] font-semibold opacity-80">{step.n}</span>
-            <span className="text-[15px] font-semibold">{step.label}</span>
-            <span className="text-[13px] opacity-85">{step.sub}</span>
-          </li>
-        ))}
-      </ol>
-
       {notice ? <TimedNotice message={notice} query="notice" /> : null}
       {error ? <TimedNotice message={error} tone="warn" query="error" /> : null}
+
+      <dl aria-label={`${monthLabel} totals`} className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+        <Total label="Verified link clicks" value={count(totals.clicks)} />
+        <Total label="Page views" value={count(totals.pageViews)} />
+        <Total label="Promo code link" value={count(totals.promoLink)} />
+        <Total label="Promo code orders" value={count(totals.promoOrders)} />
+        <Total label="Not counted" value={count(totals.excluded)} muted />
+      </dl>
 
       <section aria-labelledby="traffic-chart-title" className="flex flex-col gap-3.5 rounded-3xl bg-white px-4 py-5 sm:px-6">
         <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
@@ -271,6 +261,15 @@ function Metric({ label, value, strong = false, muted = false }: { label: string
     <div className="flex flex-col gap-0.5">
       <dt className="text-[12px] font-semibold tracking-wide text-[#6B5A57] uppercase">{label}</dt>
       <dd className={`text-base tabular-nums ${strong ? "font-semibold" : ""} ${muted ? "text-[#6B5A57]" : ""}`}>{value}</dd>
+    </div>
+  );
+}
+
+function Total({ label, value, muted = false }: { label: string; value: string; muted?: boolean }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-2xl bg-white px-4 py-3.5">
+      <dt className="text-[12px] font-semibold tracking-wide text-[#6B5A57] uppercase">{label}</dt>
+      <dd className={`text-2xl font-semibold tabular-nums ${muted ? "text-[#6B5A57]" : ""}`}>{value}</dd>
     </div>
   );
 }

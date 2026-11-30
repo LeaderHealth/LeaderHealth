@@ -225,6 +225,7 @@ function blankCard(agreement: AgreementView, mode: MyAgreementCard["mode"]): MyA
     payText: "",
     slots: [],
     noMonth: false,
+    campaignPay: agreement.campaignPay,
   };
 }
 

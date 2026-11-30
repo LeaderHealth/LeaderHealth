@@ -77,9 +77,15 @@ export type CheckpointInput = {
   trackingDays?: number | null;
 };
 
+function networkForFormat(format: string | null) {
+  if (format === "tiktok") return "tiktok";
+  if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video") return "facebook";
+  if (format === "youtube_short" || format === "youtube_video") return "youtube";
+  return "instagram";
+}
+
 export function networkConnectedForPost(format: string | null, accounts: readonly { network: string; needsReconnect: boolean }[]) {
-  if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "youtube_short" || format === "youtube_video") return false;
-  const network = format === "tiktok" ? "tiktok" : "instagram";
+  const network = networkForFormat(format);
   return accounts.some((account) => account.network === network && !account.needsReconnect);
 }
 

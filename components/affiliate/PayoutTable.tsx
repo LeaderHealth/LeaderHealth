@@ -10,20 +10,23 @@ export type PayoutTableRow = {
   key: string;
   name: string;
   agreementCents: number;
+  campaignCents: number;
   socialCents: number;
   websiteCents: number;
   labCents: number;
   totalCents: number;
   status: PayoutTableStatus;
   detail: string;
+  notes?: string[];
   action?: ReactNode;
   extra?: ReactNode;
   record?: PaymentRecord;
 };
 
-const COLUMNS = "minmax(8rem,1.6fr) minmax(7rem,0.9fr) minmax(5.25rem,0.7fr) minmax(5.75rem,0.75fr) minmax(3.75rem,0.55fr) minmax(4.75rem,0.7fr) minmax(11rem,1.15fr)";
+const COLUMNS = "minmax(8rem,1.5fr) minmax(6.25rem,0.8fr) minmax(5.75rem,0.75fr) minmax(5.25rem,0.7fr) minmax(5.5rem,0.7fr) minmax(3.75rem,0.55fr) minmax(4.5rem,0.65fr) minmax(11rem,1.15fr)";
 const KINDS = [
   { key: "agreement", label: "Agreement", color: "#33130F" },
+  { key: "campaign", label: "Campaign", color: "#6B4F4A" },
   { key: "social", label: "Social", color: "#A8706A" },
   { key: "website", label: "Website", color: "#E39A93" },
   { key: "lab", label: "Lab", color: "#C9A27E" },
@@ -60,6 +63,17 @@ function amountColor(cents: number) {
   return cents > 0 ? "#2A1714" : "#B3A5A2";
 }
 
+function PaymentNotes({ notes }: { notes?: string[] }) {
+  if (!notes || notes.length === 0) return null;
+  return (
+    <span className="flex flex-col gap-1 pl-0.5">
+      {notes.map((note, index) => (
+        <span key={`${index}-${note}`} className="text-[12px] leading-snug text-[#6B5A57]">{note}</span>
+      ))}
+    </span>
+  );
+}
+
 function PaymentControl({ row, recording, onRecord }: { row: PayoutTableRow; recording: boolean; onRecord: () => void }) {
   if (row.record && !recording) {
     return (
@@ -89,23 +103,29 @@ function csvCell(value: string) {
   return `"${value.replace(/"/g, '""')}"`;
 }
 
+function rowAmounts(row: PayoutTableRow) {
+  return [row.agreementCents, row.campaignCents, row.socialCents, row.websiteCents, row.labCents];
+}
+
 export function PayoutTable({ month, title, rows }: { month: string; title: string; rows: PayoutTableRow[] }) {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [recordingKey, setRecordingKey] = useState<string | null>(null);
   const totals = rows.reduce(
     (sum, row) => ({
       agreementCents: sum.agreementCents + row.agreementCents,
+      campaignCents: sum.campaignCents + row.campaignCents,
       socialCents: sum.socialCents + row.socialCents,
       websiteCents: sum.websiteCents + row.websiteCents,
       labCents: sum.labCents + row.labCents,
       totalCents: sum.totalCents + row.totalCents,
     }),
-    { agreementCents: 0, socialCents: 0, websiteCents: 0, labCents: 0, totalCents: 0 },
+    { agreementCents: 0, campaignCents: 0, socialCents: 0, websiteCents: 0, labCents: 0, totalCents: 0 },
   );
+  const totalAmounts = [totals.agreementCents, totals.campaignCents, totals.socialCents, totals.websiteCents, totals.labCents];
 
   function exportCsv() {
-    const header = ["Affiliate", "Agreement", "Social", "Website", "Lab", "Total", "Status"];
-    const body = rows.map((row) => [row.name, formatCents(row.agreementCents), formatCents(row.socialCents), formatCents(row.websiteCents), formatCents(row.labCents), formatCents(row.totalCents), statusLabel[row.status]]);
+    const header = ["Affiliate", ...KINDS.map((kind) => kind.label), "Total", "Status", "Payment record"];
+    const body = rows.map((row) => [row.name, ...rowAmounts(row).map((cents) => formatCents(cents)), formatCents(row.totalCents), statusLabel[row.status], (row.notes ?? []).join("; ")]);
     const csv = [header, ...body].map((cells) => cells.map(csvCell).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
@@ -135,7 +155,7 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
           {rows.map((row) => {
             const open = openKey === row.key;
             const recording = recordingKey === row.key;
-            const amounts = [row.agreementCents, row.socialCents, row.websiteCents, row.labCents];
+            const amounts = rowAmounts(row);
             return (
               <div key={row.key} className="border-b border-[#F0E8E6] py-4">
                 <NameToggle row={row} open={open} onToggle={() => setOpenKey(open ? null : row.key)} className="flex w-full min-w-0 items-center gap-2.5">
@@ -147,7 +167,7 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
                     </span>
                   </span>
                 </NameToggle>
-                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
                   {KINDS.map((kind, index) => {
                     const cents = amounts[index] ?? 0;
                     return (
@@ -173,6 +193,7 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
                         {row.detail}
                       </span>
                     ) : null}
+                    <PaymentNotes notes={row.notes} />
                   </span>
                   <span className="flex flex-col items-end gap-2">
                     <span className="text-[17px] font-bold tabular-nums">{formatCents(row.totalCents)}</span>
@@ -193,23 +214,22 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
               <h4 className="text-[15px] font-bold">Total</h4>
               <p className="text-[17px] font-bold tabular-nums">{formatCents(totals.totalCents)}</p>
             </div>
-            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-[#E8DEDC] pt-3 sm:grid-cols-4">
-              {([
-                ["Agreement", totals.agreementCents],
-                ["Social", totals.socialCents],
-                ["Website", totals.websiteCents],
-                ["Lab", totals.labCents],
-              ] as const).map(([label, cents]) => (
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-[#E8DEDC] pt-3 sm:grid-cols-3">
+              {KINDS.map((kind, index) => {
+                const label = kind.label;
+                const cents = totalAmounts[index] ?? 0;
+                return (
                 <div key={label}>
                   <dt className="text-sm font-bold text-ink">{label}</dt>
                   <dd className="mt-0.5 text-[15px] tabular-nums">{formatCents(cents)}</dd>
                 </div>
-              ))}
+                );
+              })}
             </dl>
           </section>
         </div>
         <div className="mt-4 hidden overflow-x-auto xl:block">
-          <div className="min-w-[54rem]">
+          <div className="min-w-[64rem]">
             <div className="grid items-center gap-3.5 border-b border-[#E8DEDC] px-2 pb-2.5 text-sm font-bold whitespace-nowrap text-ink" style={{ gridTemplateColumns: COLUMNS }}>
               <span>Affiliate</span>
               {KINDS.map((kind) => (
@@ -224,7 +244,7 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
             {rows.map((row) => {
               const open = openKey === row.key;
               const recording = recordingKey === row.key;
-              const amounts = [row.agreementCents, row.socialCents, row.websiteCents, row.labCents];
+              const amounts = rowAmounts(row);
               return (
                 <div key={row.key} className="border-b border-[#F0E8E6]">
                   <div className="grid items-center gap-3.5 px-2 py-4 tabular-nums" style={{ gridTemplateColumns: COLUMNS }}>
@@ -253,6 +273,7 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
                           {row.detail}
                         </span>
                       ) : null}
+                      <PaymentNotes notes={row.notes} />
                       <PaymentControl row={row} recording={recording} onRecord={() => setRecordingKey(row.key)} />
                     </span>
                   </div>
@@ -267,10 +288,9 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
             })}
             <div className="grid items-center gap-3.5 px-2 pt-4 text-[15px] font-bold tabular-nums" style={{ gridTemplateColumns: COLUMNS }}>
               <span>Total</span>
-              <span className="text-right">{formatCents(totals.agreementCents)}</span>
-              <span className="text-right">{formatCents(totals.socialCents)}</span>
-              <span className="text-right">{formatCents(totals.websiteCents)}</span>
-              <span className="text-right">{formatCents(totals.labCents)}</span>
+              {totalAmounts.map((cents, index) => (
+                <span key={KINDS[index]?.key ?? index} className="text-right">{formatCents(cents)}</span>
+              ))}
               <span className="text-right text-[17px]">{formatCents(totals.totalCents)}</span>
               <span />
             </div>

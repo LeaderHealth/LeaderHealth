@@ -4,6 +4,8 @@ import { agreementSendError } from "./agreement-partnership";
 import { affiliateAgreementPlace, agreementEditorState, presentAgreement } from "./agreement-view";
 import {
   AgreementError,
+  agreementClaimsCurrent,
+  currentCampaignPayCents,
   agreementCanWithdraw,
   agreementWithdrawUpdate,
   agreementDate,
@@ -82,6 +84,32 @@ test("a content partnership keeps its monthly terms and can be sent only when co
   });
   assert.ok(terms);
   assert.equal(terms.monthlyCents, 30000);
+  assert.equal(terms.campaignPayCents, null);
+  const withCampaignPay = parseAgreementTerms({ ...blankTerms(), campaignAmount: "150" });
+  assert.equal(withCampaignPay?.campaignPayCents, 15000);
+  assert.equal(parseAgreementTerms({ ...blankTerms(), campaignAmount: "0" })?.campaignPayCents, null);
+  assert.equal(parseAgreementTerms({ ...blankTerms(), campaignAmount: "abc" }), null);
+  assert.equal(
+    currentCampaignPayCents(
+      [
+        { code: "aa", current: false, status: "signed", campaignPayCents: 9000, createdAt: "2026-11-01T00:00:00.000Z" },
+        { code: "aa", current: true, status: "signed", campaignPayCents: 15000, createdAt: "2026-10-01T00:00:00.000Z" },
+      ],
+      "aa",
+    ),
+    15000,
+  );
+  assert.equal(
+    currentCampaignPayCents(
+      [
+        { code: "aa", current: true, status: "signed", campaignPayCents: null, createdAt: "2026-10-01T00:00:00.000Z" },
+        { code: "aa", current: false, status: "draft", campaignPayCents: 15000, createdAt: "2026-11-20T00:00:00.000Z" },
+      ],
+      "aa",
+    ),
+    15000,
+  );
+  assert.equal(currentCampaignPayCents([{ code: "aa", current: true, status: "ended", campaignPayCents: 15000 }], "aa"), null);
   assert.deepEqual(terms.platforms, ["Instagram", "TikTok"]);
   assert.equal(terms.posts.length, 2);
   assert.equal(agreementSendError(terms), null);
@@ -163,6 +191,11 @@ test("an admin can start a new agreement while earlier ones stay on file", () =>
   assert.equal(presentAgreement({ ...waiting, ...parked, sentAt: "2026-11-19T17:07:34.578Z" }, "2026-11-19").phase, "waiting");
   assert.equal(agreementEditorState(active, [], false, "2026-11-19").canReplace, false);
   assert.equal(agreementEditorState(null, [], false, "2026-11-19").canReplace, false);
+  const running = { id: "live", status: "signed" as const, current: true, effectiveOn: "2026-12-01", expiresOn: "2027-01-31" };
+  const upcoming = { id: "next", status: "awaiting_signature" as const, current: false, effectiveOn: "2027-02-01", expiresOn: "2027-03-31" };
+  assert.equal(agreementClaimsCurrent([running, upcoming], "next", "2026-11-30"), false);
+  assert.equal(agreementClaimsCurrent([running, { ...upcoming, effectiveOn: "2026-11-01" }], "next", "2026-11-30"), true);
+  assert.equal(agreementClaimsCurrent([{ ...running, expiresOn: "2026-11-01" }, upcoming], "next", "2026-11-30"), true);
 });
 
 function agreement(patch: Pick<AffiliateAgreement, "status" | "current"> & Partial<AffiliateAgreement>): AffiliateAgreement {
@@ -173,6 +206,7 @@ function agreement(patch: Pick<AffiliateAgreement, "status" | "current"> & Parti
     effectiveOn: null,
     expiresOn: null,
     monthlyCents: null,
+    campaignPayCents: null,
     platforms: [],
     posts: [],
     guidelines: null,

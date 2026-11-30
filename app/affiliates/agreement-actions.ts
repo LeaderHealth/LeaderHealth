@@ -59,6 +59,7 @@ export async function acceptAffiliateAgreementAction(formData: FormData) {
   clearAffiliateMemo();
   revalidatePath("/affiliates/posts");
   revalidatePath("/affiliates/tracking-link");
+  revalidatePath("/affiliates/marketing");
   revalidatePath(CONTRACTS);
   revalidatePath("/affiliates/overview");
   revalidatePath("/admin/affiliates/accounts");

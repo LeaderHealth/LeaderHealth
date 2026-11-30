@@ -3,6 +3,7 @@ import { CampaignCreate, type CampaignPerformanceRates } from "@/components/affi
 import { formatCents } from "@/lib/affiliate/format";
 import { rateFor, standingViewRateCents } from "@/lib/affiliate/payment-rates";
 import { loadPaymentRates } from "@/lib/affiliate/payment-store";
+import { currentCampaignPayCents, loadAffiliateAgreements } from "@/lib/affiliate/agreements";
 import { AffiliateStoreError, loadAffiliateOverview } from "@/lib/affiliate/store";
 
 export const metadata: Metadata = {
@@ -12,14 +13,28 @@ export const metadata: Metadata = {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function dollars(cents: number | null) {
+  if (cents == null || cents <= 0) return "";
+  const value = cents / 100;
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
+}
+
 export default async function NewCampaignPage() {
-  let affiliates: { code: string; name: string; email: string }[] = [];
+  let affiliates: { code: string; name: string; email: string; campaignPay: string }[] = [];
   let loadError = "";
   try {
-    const overview = await loadAffiliateOverview();
+    const [overview, agreements] = await Promise.all([
+      loadAffiliateOverview(),
+      loadAffiliateAgreements().catch(() => []),
+    ]);
     affiliates = [...overview.affiliates]
       .sort((left, right) => left.name.localeCompare(right.name))
-      .map((affiliate) => ({ code: affiliate.code, name: affiliate.name, email: affiliate.email }));
+      .map((affiliate) => ({
+        code: affiliate.code,
+        name: affiliate.name,
+        email: affiliate.email,
+        campaignPay: dollars(currentCampaignPayCents(agreements, affiliate.code)),
+      }));
   } catch (error) {
     loadError = error instanceof AffiliateStoreError ? error.message : "Campaigns are unavailable right now.";
   }

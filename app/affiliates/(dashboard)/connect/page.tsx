@@ -43,37 +43,41 @@ export default async function ConnectAccountsPage({ searchParams }: { searchPara
       name: "TikTok",
       network: "tiktok" as const,
       accounts: tiktok,
-      detail: "Leader Health reads the display name and video list to verify an approved post. Leader Health does not post to TikTok.",
+      detail: "Connect the TikTok account you post from. Leader Health reads its posts and stats: views, likes, comments, and shares. Leader Health does not post for you.",
       href: tiktokConfigured() ? "/api/affiliate/social/tiktok/start" : null,
       unavailable: tiktokConfigured() ? "" : "TikTok reporting is not set up.",
       changeLabel: "Change TikTok account",
+      privacyHref: "/affiliates/privacy#tiktok-accounts",
     },
     {
       name: "Instagram",
       network: "instagram" as const,
       accounts: instagram,
-      detail: "Connect the Instagram account you post from. Leader Health reads its posts and stats. Leader Health does not post for you.",
+      detail: "Connect the Instagram account you post from. Leader Health reads its posts and stats: views, likes, comments, shares, and saves. Leader Health does not post for you.",
       href: instagramConfigured() ? "/api/affiliate/social/instagram/start" : null,
       unavailable: instagramConfigured() ? "" : "Instagram reporting is not set up.",
       changeLabel: "Change Instagram account",
+      privacyHref: "/affiliates/privacy#facebook-instagram-accounts",
     },
     {
       name: "Facebook",
       network: "facebook" as const,
       accounts: facebook,
-      detail: "Connect a Facebook Page you manage. Leader Health reads its posts and stats. Leader Health does not post for you.",
+      detail: "Connect the Facebook Page you post from. Leader Health reads its posts and stats: views, likes, comments, and shares. Leader Health does not post for you.",
       href: metaConfigured() ? "/api/affiliate/social/meta/start" : null,
       unavailable: metaConfigured() ? "" : "Facebook reporting is not set up.",
       changeLabel: "Change Facebook account",
+      privacyHref: "/affiliates/privacy#facebook-instagram-accounts",
     },
     {
       name: "YouTube",
       network: "youtube" as const,
       accounts: accounts.filter((account) => account.network === "youtube"),
-      detail: "Connecting reads the YouTube channel name. Leader Health does not post to YouTube.",
+      detail: "Connect the YouTube channel you post from. Leader Health reads its posts and stats: views, likes, and comments. Leader Health does not post for you.",
       href: youtubeConfigured() ? "/api/affiliate/social/youtube/start" : null,
       unavailable: "YouTube reporting is not set up.",
       changeLabel: "Change YouTube channel",
+      privacyHref: "/affiliates/privacy#youtube-accounts",
     },
   ];
 
@@ -83,7 +87,7 @@ export default async function ConnectAccountsPage({ searchParams }: { searchPara
       {query.error === "social" ? <TimedNotice message="That account could not be disconnected." tone="warn" query="error" className="mt-4" /> : null}
       {query.notice && disconnectNotice[query.notice] ? <TimedNotice message={disconnectNotice[query.notice]} tone="plain" query="notice" className="mt-4" /> : null}
       <p className="mt-4 max-w-3xl text-sm leading-relaxed text-brown">
-        Connecting at least one account lets Leader Health verify an approved promotional post and fill in its views, likes, comments, shares, reach, and impressions. Connecting is encouraged and is not required to finish. Leader Health does not post for you and does not ask for a password.
+        A connected account fills in the stats that network provides. Typed numbers are used only when that account is not connected. Connecting is encouraged and is not required to finish. Leader Health does not post for you and does not ask for a password.
       </p>
       <div className="mt-6 grid items-stretch gap-4 md:grid-cols-2">
         {rows.map((row) => {
@@ -101,20 +105,11 @@ export default async function ConnectAccountsPage({ searchParams }: { searchPara
               {names.length > 0 ? <p className="mt-3 text-sm font-medium">{names.join(", ")}</p> : null}
               {connected ? <p className="mt-1 text-sm text-brown">This account is already connected.</p> : null}
               <p className="mt-2 text-sm leading-relaxed text-brown">{row.detail}</p>
-              {row.name === "TikTok" ? (
-                <p className="mt-2 text-sm leading-relaxed text-brown">
-                  <a href="/affiliates/privacy#tiktok-accounts" className="underline underline-offset-4">
-                    Affiliate Privacy Policy
-                  </a>
-                </p>
-              ) : null}
-              {row.name === "YouTube" ? (
-                <p className="mt-2 text-sm leading-relaxed text-brown">
-                  <a href="/affiliates/privacy#youtube-accounts" className="underline underline-offset-4">
-                    Affiliate Privacy Policy
-                  </a>
-                </p>
-              ) : null}
+              <p className="mt-2 text-sm leading-relaxed text-brown">
+                <a href={row.privacyHref} className="underline underline-offset-4">
+                  Affiliate Privacy Policy
+                </a>
+              </p>
               <div className="mt-auto pt-4">
                 {row.href && connected ? (
                   <SocialConnectLink href={row.href} className={laterClass}>

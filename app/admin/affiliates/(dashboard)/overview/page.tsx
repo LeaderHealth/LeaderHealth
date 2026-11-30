@@ -1,21 +1,24 @@
 import type { Metadata } from "next";
 import { AdminOverviewBoard, type OverviewActivity, type OverviewAffiliate, type OverviewAgreement, type OverviewCompareRow, type OverviewKpi, type OverviewPay, type OverviewStat, type OverviewTodo } from "@/components/affiliate/AdminOverviewBoard";
-import { agreementForMonth, agreementMonthEarning } from "@/lib/affiliate/agreement-earnings";
+import { agreementForMonth, agreementMonthEarning, agreementOverviewPill } from "@/lib/affiliate/agreement-earnings";
 import { loadAgreementPayouts, type AgreementPayoutRow } from "@/lib/affiliate/agreement-payouts";
 import { loadAffiliateAgreements, openAgreementQuestion, type AffiliateAgreement } from "@/lib/affiliate/agreements";
 import { LAB_COMMISSIONS_ENABLED } from "@/lib/affiliate/code";
 import { loadDeliverablePayments, type DeliverablePayment } from "@/lib/affiliate/deliverable-payments";
 import { formatCents } from "@/lib/affiliate/format";
 import { loadMarketingEvents, loadTrafficKeeps, loadWebsitePayouts } from "@/lib/affiliate/marketing-events";
+import { loadMarketingCampaignRecords } from "@/lib/affiliate/roi-store";
 import { eventPeriod, socialMonthCents, websiteMonthAmount, type PaymentRates } from "@/lib/affiliate/payment-rates";
 import { loadPaymentRates } from "@/lib/affiliate/payment-store";
 import { listOpenApplications } from "@/lib/affiliate/applications";
+import { campaignCentsInRange, campaignListRows, campaignOverviewCounts, campaignPayouts } from "@/lib/affiliate/campaign-list";
 import { memo } from "@/lib/affiliate/memo";
 import { agreementSlotRows, agreementSlotState, type AgreementBoardPost } from "@/lib/affiliate/post-agreement";
 import { loadContentSubmissions, type ContentSubmission } from "@/lib/affiliate/post-review";
 import { currentPayoutPeriod, formatPayoutMonth, loadPayoutRecords, payoutLines, previousPayoutPeriod, type PayoutLine, type PayoutRecord } from "@/lib/affiliate/payouts";
 import { adjustedCommissionCents, earnsLabCommission, remainingSalesCents } from "@/lib/affiliate/refunds";
-import { daySpan, rangeLabel, shortDay, shiftDay } from "@/lib/affiliate/stats-board";
+import { boardPlatform, daySpan, rangeLabel, shortDay, shiftDay, storedMetric, sumStored } from "@/lib/affiliate/stats-board";
+import { countCheckoutsIn } from "@/components/affiliate/UnfinishedCheckoutsTile";
 import { AffiliateStoreError, loadAffiliateOverview, loadUncommissionedPendingOrders, type AffiliateSummary, type ConversionSummary } from "@/lib/affiliate/store";
 import { trafficReview } from "@/lib/affiliate/traffic-review";
 import { adminHasFullAccess, adminSessionActor } from "@/lib/affiliate/session";
@@ -27,17 +30,18 @@ export const metadata: Metadata = {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type RangeId = "this" | "last" | "q" | "custom";
+type RangeId = "this" | "last" | "90" | "custom";
 
 const RANGE_LINKS: { id: RangeId; label: string }[] = [
   { id: "this", label: "This month" },
   { id: "last", label: "Last month" },
-  { id: "q", label: "Last 90 days" },
+  { id: "90", label: "Last 90 days" },
   { id: "custom", label: "Custom" },
 ];
 
 const PAY_COLORS = [
   ["Agreements (fixed monthly)", "#33130F"],
+  ["Campaign", "#6B4F4A"],
   ["Social performance", "#A8706A"],
   ["Website performance", "#E39A93"],
   ["Lab commission", "#C9A27E"],
@@ -45,7 +49,7 @@ const PAY_COLORS = [
 
 function rangeOf(value: string | undefined): RangeId {
   if (value === "last") return "last";
-  if (value === "q" || value === "90") return "q";
+  if (value === "q" || value === "90") return "90";
   if (value === "custom") return "custom";
   return "this";
 }
@@ -108,22 +112,6 @@ function countOf(value: number | null | undefined) {
 
 function engagementOf(post: ContentSubmission) {
   return countOf(post.likes) + countOf(post.comments) + countOf(post.shares) + countOf(post.saves);
-}
-
-function chartPlatform(post: ContentSubmission): "instagram" | "facebook" | "tiktok" | "youtube" | "other" {
-  if (post.format === "tiktok") return "tiktok";
-  if (post.format === "instagram_reel" || post.format === "instagram_post") return "instagram";
-  let host = "";
-  try {
-    host = new URL(post.postUrl ?? "").hostname.toLowerCase().replace(/^www\./, "");
-  } catch {
-    host = "";
-  }
-  if (host.endsWith("tiktok.com")) return "tiktok";
-  if (host.endsWith("instagram.com")) return "instagram";
-  if (host.endsWith("facebook.com") || host === "fb.com" || host === "fb.watch") return "facebook";
-  if (host.endsWith("youtube.com") || host === "youtu.be") return "youtube";
-  return "other";
 }
 
 function initials(name: string) {
@@ -206,7 +194,7 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
           : { start: shiftDay(selected.start, -90), end: shiftDay(selected.start, -1) };
   const eventMonths = [...new Set([currentPeriod, priorPeriod, beforePrior, ...selected.periods, ...monthsBetween(previous.start, previous.end, 7)])];
 
-  const [core, postsBundle, applications, websiteBundle, agreementBundle, unpaidResult, keepsResult] = await Promise.all([
+  const [core, postsBundle, applications, websiteBundle, agreementBundle, unpaidResult, keepsResult, campaignBundle] = await Promise.all([
     Promise.all([memo("admin-overview", () => loadAffiliateOverview()), memo("payout-records:all", () => loadPayoutRecords())]).then(
       (value) => ({ ok: true as const, value }),
       (caught: unknown) => ({ ok: false as const, caught }),
@@ -244,6 +232,10 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
     memo(`traffic-keeps:${currentPeriod}`, () => loadTrafficKeeps(currentPeriod)).then(
       (value) => value,
       () => [],
+    ),
+    memo("campaign-records", () => loadMarketingCampaignRecords()).then(
+      (value) => ({ ok: true as const, value }),
+      () => ({ ok: false as const }),
     ),
   ]);
 
@@ -287,11 +279,13 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
     [agreements, agreementPayouts] = agreementBundle.value;
   }
 
-  const unpaidByCode = new Map<string, number>();
-  if (unpaidResult.ok) {
-    for (const code of unpaidResult.value.values()) unpaidByCode.set(code, (unpaidByCode.get(code) ?? 0) + 1);
+  const campaignRecords = campaignBundle.ok ? campaignBundle.value : [];
+  function campaignIn(code: string, start: string, end: string) {
+    if (!postsReady) return 0;
+    return campaignCentsInRange(campaignPayouts({ records: campaignRecords, code, posts: contentPosts }), start, end);
   }
-  const unpaidTotal = unpaidResult.ok ? [...unpaidByCode.values()].reduce((sum, count) => sum + count, 0) : null;
+
+  const pendingCheckouts = unpaidResult.ok ? [...unpaidResult.value.values()] : null;
 
   const labLines: PayoutLine[] = loadError ? [] : payoutLines({ affiliates, orders: conversions, payouts });
   const names = new Map(affiliates.map((affiliate) => [affiliate.code, affiliate.name]));
@@ -364,21 +358,24 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
 
   function viewsFor(code: string, start: string, end: string) {
     if (!postsReady) return null;
-    return contentPosts
-      .filter((post) => post.code === code && inSpan(post.publishedAt, start, end))
-      .reduce((sum, post) => sum + countOf(post.views), 0);
+    return sumStored(contentPosts.filter((post) => post.code === code && inSpan(post.publishedAt, start, end)).map((post) => post.views));
   }
 
   function engagementsFor(code: string, start: string, end: string) {
     if (!postsReady) return null;
-    return contentPosts
-      .filter((post) => post.code === code && inSpan(post.publishedAt, start, end))
-      .reduce((sum, post) => sum + engagementOf(post), 0);
+    return sumStored(
+      contentPosts
+        .filter((post) => post.code === code && inSpan(post.publishedAt, start, end))
+        .flatMap((post) => [post.likes, post.comments, post.shares, post.saves]),
+    );
   }
 
-  const viewNow = affiliates.reduce((sum, affiliate) => sum + (viewsFor(affiliate.code, selected.start, selected.end) ?? 0), 0);
-  const viewThen = affiliates.reduce((sum, affiliate) => sum + (viewsFor(affiliate.code, previous.start, previous.end) ?? 0), 0);
-  const viewChange = changeNote(viewNow, viewThen, selected.previousName);
+  const viewNow = sumStored(affiliates.map((affiliate) => viewsFor(affiliate.code, selected.start, selected.end)));
+  const viewThen = sumStored(affiliates.map((affiliate) => viewsFor(affiliate.code, previous.start, previous.end)));
+  const viewChange = postsReady ? changeNote(viewNow ?? 0, viewThen ?? 0, selected.previousName) : { text: "Unavailable right now", className: "text-[#4A3A37]" };
+  const checkoutNow = countCheckoutsIn(pendingCheckouts, selected.start, selected.end);
+  const checkoutThen = countCheckoutsIn(pendingCheckouts, previous.start, previous.end);
+  const checkoutChange = checkoutNow == null || checkoutThen == null ? { text: "Unavailable right now", className: "text-[#4A3A37]" } : changeNote(checkoutNow, checkoutThen, selected.previousName);
   const labSaleOrders = conversions.filter(
     (conversion) => !conversion.dryRun && conversion.orderKind === "lab" && inSpan(conversion.createdAt, selected.start, selected.end) && remainingSalesCents(conversion.amountCents, conversion.refundedAmountCents) > 0,
   );
@@ -408,12 +405,13 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
     },
     { agreement: 0, social: 0, website: 0, lab: 0 },
   );
-  const payAmounts = [programParts.agreement, programParts.social, programParts.website, LAB_COMMISSIONS_ENABLED ? programParts.lab : 0];
+  const campaignEarned = affiliates.reduce((sum, affiliate) => sum + campaignIn(affiliate.code, selected.start, selected.end), 0);
+  const payAmounts = [programParts.agreement, campaignEarned, programParts.social, programParts.website, LAB_COMMISSIONS_ENABLED ? programParts.lab : 0];
   const payTotal = payAmounts.reduce((sum, value) => sum + value, 0);
   const paySegments: OverviewPay[] = PAY_COLORS.map(([label, color], index) => ({
     label,
     color,
-    value: index === 3 && !LAB_COMMISSIONS_ENABLED ? "Not active" : formatCents(payAmounts[index] ?? 0),
+    value: index === 4 && !LAB_COMMISSIONS_ENABLED ? "Not active" : formatCents(payAmounts[index] ?? 0),
     width: payTotal > 0 ? `${(((payAmounts[index] ?? 0) / payTotal) * 100).toFixed(1)}%` : "0%",
   }));
   const paidRecorded =
@@ -495,6 +493,20 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
     },
   ].map((item, index) => ({ ...item, urgent: index < 3 && item.active }));
 
+  const campaignCounts = postsReady
+    ? campaignOverviewCounts(
+        campaignListRows({
+          records: campaignRecords.filter((record) => {
+            const begins = record.startsOn || "0000-01-01";
+            const finishes = record.endsOn || "9999-12-31";
+            return begins <= selected.end && finishes >= selected.start;
+          }),
+          posts: contentPosts,
+          affiliates,
+          today: selected.end,
+        }),
+      )
+    : null;
   const kpis: OverviewKpi[] = [
     {
       label: "Active affiliates",
@@ -502,7 +514,7 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
       note: `${joined === 0 ? "None new" : `${joined} new joined`}${canInvite ? ` · ${applications.unavailable || applications.count == null ? "—" : applications.count} waiting` : ""}`,
       noteClass: "text-[#4A3A37]",
     },
-    { label: "Views", value: postsReady ? viewNow.toLocaleString("en-US") : "—", note: postsReady ? viewChange.text : "Unavailable right now", noteClass: postsReady ? viewChange.className : "text-[#4A3A37]" },
+    { label: "Views", value: postsReady ? (viewNow ?? 0).toLocaleString("en-US") : "—", note: viewChange.text, noteClass: viewChange.className },
     { label: "Verified link clicks", value: websiteReady ? clicks.toLocaleString("en-US") : "—", note: websiteReady ? "Payable clicks" : "Unavailable right now", noteClass: "text-[#4A3A37]" },
     {
       label: "Lab orders",
@@ -512,11 +524,29 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
     },
     {
       label: "Checkouts not finished",
-      value: unpaidTotal == null ? "—" : unpaidTotal.toLocaleString("en-US"),
-      note: unpaidTotal == null ? "Unavailable right now" : "Not counted",
-      noteClass: "text-[#7A4E00]",
+      value: checkoutNow == null ? "—" : checkoutNow.toLocaleString("en-US"),
+      note: checkoutChange.text,
+      noteClass: checkoutChange.className,
     },
     { label: "Posts verified", value: `${verifiedNow} of ${requiredNow}`, note: "Across all agreements", noteClass: "text-[#4A3A37]" },
+    {
+      label: "Active campaigns",
+      value: campaignCounts ? String(campaignCounts.active) : "—",
+      note: !campaignCounts ? "Unavailable right now" : campaignCounts.waiting === 0 ? "No others sent." : campaignCounts.waiting === 1 ? "1 more sent, no one has joined." : `${campaignCounts.waiting} more sent, no one has joined.`,
+      noteClass: "text-[#4A3A37]",
+    },
+    {
+      label: "Affiliates joined",
+      value: !campaignCounts ? "—" : campaignCounts.active === 0 ? "0" : `${campaignCounts.joined} of ${campaignCounts.invited}`,
+      note: !campaignCounts ? "Unavailable right now" : "Invited to active campaigns.",
+      noteClass: "text-[#4A3A37]",
+    },
+    {
+      label: "Campaign posts",
+      value: !campaignCounts ? "—" : campaignCounts.active === 0 ? "0" : `${campaignCounts.verified} of ${campaignCounts.required}`,
+      note: !campaignCounts ? "Unavailable right now" : "Owed by people who joined.",
+      noteClass: "text-[#4A3A37]",
+    },
   ];
 
   const stats: OverviewStat[] = [
@@ -529,7 +559,6 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
       noteClass: "text-[#6B5A57]",
       tip: "Paid orders that used the code. Commission is lab orders only.",
     },
-    { label: "Verified link clicks", value: websiteReady ? clicks.toLocaleString("en-US") : "—", note: "Payable clicks", noteClass: "text-[#6B5A57]", tip: "Verified link clicks" },
     { label: "Public page views", value: websiteReady ? pageViews.toLocaleString("en-US") : "—", note: "Approved Leader Health pages", noteClass: "text-[#6B5A57]", tip: "Public page views" },
   ];
 
@@ -537,7 +566,7 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
   const chartPosts = contentPosts.flatMap((post) => {
     const day = dayOf(post.publishedAt);
     if (!day || day < selected.start || day > selected.end) return [];
-    return [{ day, platform: chartPlatform(post), views: countOf(post.views), engagements: engagementOf(post) }];
+    return [{ day, platform: boardPlatform(post.format, post.postUrl), views: storedMetric(post.views) ?? 0, engagements: engagementOf(post) }];
   });
 
   const boardPosts: AgreementBoardPost[] = contentPosts.map((post) => ({
@@ -558,24 +587,26 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
     agreementPostType: post.agreementPostType,
     liveFixNote: post.liveFixNote,
   }));
+  const agreementPeriod = [...selected.periods].reverse().find((period) => affiliates.some((affiliate) => agreementForMonth(agreements, affiliate.code, period))) ?? selected.end.slice(0, 7);
   const agreementRows: OverviewAgreement[] = affiliates.flatMap((affiliate) => {
-    const agreement = agreementForMonth(agreements, affiliate.code, currentPeriod);
+    const period = [...selected.periods].reverse().find((item) => agreementForMonth(agreements, affiliate.code, item)) ?? agreementPeriod;
+    const agreement = agreementForMonth(agreements, affiliate.code, period);
     if (!agreement) return [];
     const required = agreementMonthEarning({
       agreements,
       posts: contentPosts,
       code: affiliate.code,
-      period: currentPeriod,
-      snapshot: agreementPayouts.find((row) => row.code === affiliate.code && row.period === currentPeriod) ?? null,
+      period,
+      snapshot: agreementPayouts.find((row) => row.code === affiliate.code && row.period === period) ?? null,
     }).requiredPosts;
-    const labels = agreementSlotRows(boardPosts, agreement.id, currentPeriod, required, agreement.posts).map((row) => agreementSlotState(row.post));
+    const labels = agreementSlotRows(boardPosts, agreement.id, period, required, agreement.posts).map((row) => agreementSlotState(row.post));
     const verified = labels.filter((label) => label === "Verified").length;
     const ready = labels.filter((label) => label === "Ready to publish").length;
     const review = labels.filter((label) => label === "In review").length;
     const checking = labels.filter((label) => label === "Checking the link" || label === "Checking the update").length;
     const changes = labels.filter((label) => label === "Changes requested").length;
     const fix = labels.filter((label) => label === "Needs a fix").length;
-    const left = Math.max(0, Number(monthEnd(currentPeriod).slice(8, 10)) - Number(today.slice(8, 10)));
+    const left = Math.max(0, Number(monthEnd(period).slice(8, 10)) - Number(today.slice(8, 10)));
     const parts = [
       verified ? `${verified} verified` : "",
       ready ? `${ready} ready to publish` : "",
@@ -585,8 +616,8 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
       labels.filter((label) => label === "Live but changes requested").length ? `${labels.filter((label) => label === "Live but changes requested").length} live with changes requested` : "",
       fix ? `${fix} ${fix === 1 ? "needs a fix" : "need a fix"}` : "",
     ].filter(Boolean);
-    if (today.slice(0, 7) === currentPeriod) parts.push(left === 0 ? "Month ends today" : `${left} ${left === 1 ? "day" : "days"} left`);
-    const complete = required > 0 && verified >= required;
+    if (today.slice(0, 7) === period) parts.push(left === 0 ? "Month ends today" : `${left} ${left === 1 ? "day" : "days"} left`);
+    const pill = agreementOverviewPill(required, verified, today.slice(0, 7) === period);
     const mix = agreement.posts
       .filter((post) => post.count > 0)
       .map((post) => `${post.count} ${post.platform} ${post.count === 1 ? "post" : "posts"}`)
@@ -598,47 +629,51 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
         terms: `${agreement.monthlyCents ? `${formatCents(agreement.monthlyCents)}/month` : "No monthly amount"}${mix ? ` · ${mix}` : ""}`,
         pips: labels.map(agreementPipColor),
         progress: parts.join(" · "),
-        label: complete ? "Complete" : "Behind",
-        pillClass: complete ? "bg-[#DDF0E4] text-[#1D6340]" : "bg-[#FBEFD6] text-[#7A4E00]",
+        label: pill.label,
+        pillClass: pill.pillClass,
         href: `/admin/affiliates/accounts?code=${encodeURIComponent(affiliate.code)}&view=agreements`,
       },
     ];
   });
 
   function compareRows(code: string): OverviewCompareRow[] {
-    const nowViews = viewsFor(code, `${currentPeriod}-01`, today) ?? 0;
-    const lastViews = viewsFor(code, `${priorPeriod}-01`, monthEnd(priorPeriod)) ?? 0;
-    const nowEng = engagementsFor(code, `${currentPeriod}-01`, today) ?? 0;
-    const lastEng = engagementsFor(code, `${priorPeriod}-01`, monthEnd(priorPeriod)) ?? 0;
-    const nowClicks = linkClicksFor(code, `${currentPeriod}-01`, today) ?? 0;
-    const lastClicks = linkClicksFor(code, `${priorPeriod}-01`, monthEnd(priorPeriod)) ?? 0;
-    const nowPaidOrders = paidOrders(code, `${currentPeriod}-01`, today);
-    const lastPaidOrders = paidOrders(code, `${priorPeriod}-01`, monthEnd(priorPeriod));
+    const lastPeriods = monthsBetween(previous.start, previous.end, 7);
+    const nowViews = viewsFor(code, selected.start, selected.end);
+    const lastViews = viewsFor(code, previous.start, previous.end);
+    const nowEng = engagementsFor(code, selected.start, selected.end);
+    const lastEng = engagementsFor(code, previous.start, previous.end);
+    const nowClicks = linkClicksFor(code, selected.start, selected.end) ?? 0;
+    const lastClicks = linkClicksFor(code, previous.start, previous.end) ?? 0;
+    const nowPaidOrders = paidOrders(code, selected.start, selected.end);
+    const lastPaidOrders = paidOrders(code, previous.start, previous.end);
     const nowLab = nowPaidOrders.filter((order) => earnsLabCommission(order)).length;
     const lastLab = lastPaidOrders.filter((order) => earnsLabCommission(order)).length;
-    const unpaid = unpaidByCode.get(code) ?? 0;
-    const nowPromo = promoUses(code, `${currentPeriod}-01`, today).length;
-    const lastPromo = promoUses(code, `${priorPeriod}-01`, monthEnd(priorPeriod)).length;
-    const nowEarn = earn(code, currentPeriod);
-    const lastEarn = earn(code, priorPeriod);
-    const counts: { label: string; now: number; last: number; invert?: boolean; note?: string }[] = [
-      { label: "Views", now: nowViews, last: lastViews },
-      { label: "Engagements", now: nowEng, last: lastEng },
+    const nowCampaign = campaignIn(code, selected.start, selected.end);
+    const lastCampaign = campaignIn(code, previous.start, previous.end);
+    const nowCheckouts = countCheckoutsIn(pendingCheckouts, selected.start, selected.end, code);
+    const lastCheckouts = countCheckoutsIn(pendingCheckouts, previous.start, previous.end, code);
+    const nowPromo = promoUses(code, selected.start, selected.end).length;
+    const lastPromo = promoUses(code, previous.start, previous.end).length;
+    const nowEarn = earnedParts(code, selected.periods);
+    const lastEarn = earnedParts(code, lastPeriods);
+    const counts: { label: string; now: number; last: number; nowText?: string; lastText?: string; note?: string }[] = [
+      { label: "Views", now: nowViews ?? 0, last: lastViews ?? 0, nowText: postsReady ? (nowViews ?? 0).toLocaleString("en-US") : "—", lastText: postsReady ? (lastViews ?? 0).toLocaleString("en-US") : "—" },
+      { label: "Engagements", now: nowEng ?? 0, last: lastEng ?? 0, nowText: postsReady ? (nowEng ?? 0).toLocaleString("en-US") : "—", lastText: postsReady ? (lastEng ?? 0).toLocaleString("en-US") : "—" },
       { label: "Verified link clicks", now: nowClicks, last: lastClicks },
       { label: "Paid orders", now: nowPaidOrders.length, last: lastPaidOrders.length },
       { label: "Lab orders", now: nowLab, last: lastLab },
       { label: "Orders without commission", now: nowPaidOrders.length - nowLab, last: lastPaidOrders.length - lastLab },
-      { label: "Checkouts not finished", now: unpaid, last: 0, invert: true, note: "All time. Not a promo use, and no commission." },
+      { label: "Checkouts not finished", now: nowCheckouts ?? 0, last: lastCheckouts ?? 0, nowText: nowCheckouts == null ? "—" : undefined, lastText: lastCheckouts == null ? "—" : undefined },
       { label: "Promo code uses", now: nowPromo, last: lastPromo },
     ];
     const rows: OverviewCompareRow[] = counts.map((row) => {
-      const delta = row.label === "Checkouts not finished" ? { text: "—", className: "bg-[#F7F3F2] text-[#6B5A57]" } : countDelta(row.now, row.last, row.invert);
+      const delta = countDelta(row.now, row.last);
       return {
         label: row.label,
         note: row.note ?? "",
-        now: row.now.toLocaleString("en-US"),
-        last: row.label === "Checkouts not finished" ? "—" : row.last.toLocaleString("en-US"),
-        nowClass: row.invert && row.now > 0 ? "text-[#7A4E00]" : "text-[#2A1714]",
+        now: row.nowText ?? row.now.toLocaleString("en-US"),
+        last: row.lastText ?? row.last.toLocaleString("en-US"),
+        nowClass: "text-[#2A1714]",
         strong: false,
         delta: delta.text,
         deltaClass: delta.className,
@@ -658,6 +693,7 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
     });
     const moneyRows = [
       ["Agreement earnings", nowEarn.agreement, lastEarn.agreement],
+      ["Campaign earnings", nowCampaign, lastCampaign],
       ["Social earnings", nowEarn.social ?? 0, lastEarn.social ?? 0],
       ["Website earnings", nowEarn.website ?? 0, lastEarn.website ?? 0],
       ["Lab earnings", nowEarn.lab ?? 0, lastEarn.lab ?? 0],
@@ -675,8 +711,8 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
         rowClass: "",
       });
     }
-    const nowTotal = nowEarn.agreement + (nowEarn.social ?? 0) + (nowEarn.website ?? 0) + (nowEarn.lab ?? 0);
-    const lastTotal = lastEarn.agreement + (lastEarn.social ?? 0) + (lastEarn.website ?? 0) + (lastEarn.lab ?? 0);
+    const nowTotal = nowEarn.agreement + nowCampaign + (nowEarn.social ?? 0) + (nowEarn.website ?? 0) + (nowEarn.lab ?? 0);
+    const lastTotal = lastEarn.agreement + lastCampaign + (lastEarn.social ?? 0) + (lastEarn.website ?? 0) + (lastEarn.lab ?? 0);
     rows.push({
       label: "Total earned",
       note: nowEarn.agreement ? "" : "Agreement pay comes once all posts are verified",
@@ -694,14 +730,14 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
   const ranked = affiliates
     .map((affiliate) => {
       const parts = earnedParts(affiliate.code, selected.periods);
-      const earned = parts.agreement + parts.social + parts.website + parts.lab;
+      const earned = parts.agreement + parts.social + parts.website + parts.lab + campaignIn(affiliate.code, selected.start, selected.end);
       return { affiliate, views: viewsFor(affiliate.code, selected.start, selected.end) ?? 0, earned };
     })
     .sort((left, right) => right.views - left.views || right.earned - left.earned || left.affiliate.name.localeCompare(right.affiliate.name))
     .slice(0, 5);
 
   const top: OverviewAffiliate[] = ranked.map((row, index) => {
-    const agreement = agreementForMonth(agreements, row.affiliate.code, currentPeriod);
+    const agreement = agreementForMonth(agreements, row.affiliate.code, selected.end.slice(0, 7));
     const mix = agreement?.platforms.filter(Boolean).join(", ");
     const sub = agreement
       ? `${row.affiliate.active ? "Active" : "Inactive"} · ${agreement.monthlyCents ? `${formatCents(agreement.monthlyCents)}/month agreement` : "Agreement"}${mix ? ` · ${mix}` : ""}`
@@ -712,9 +748,9 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
       code: row.affiliate.code,
       rank: String(index + 1),
       name: row.affiliate.name,
-      views: (viewsFor(row.affiliate.code, selected.start, selected.end) ?? 0).toLocaleString("en-US"),
+      views: postsReady ? (viewsFor(row.affiliate.code, selected.start, selected.end) ?? 0).toLocaleString("en-US") : "—",
       linkClicks: linkClicksFor(row.affiliate.code, selected.start, selected.end)?.toLocaleString("en-US") ?? "—",
-      engagements: engagements == null ? "—" : engagements.toLocaleString("en-US"),
+      engagements: postsReady ? (engagements ?? 0).toLocaleString("en-US") : "—",
       labOrders: String(labOrders),
       labClass: labOrders > 0 ? "text-[#1D6340]" : "text-[#B3A5A2]",
       earned: formatCents(row.earned),
@@ -738,13 +774,17 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
       return [{ at: payout.paidAt, text: `${formatPayoutMonth(payout.period)} payout recorded · ${name} · ${formatCents(payout.paidCents)}`, color: "#1D6340" }];
     }),
   ]
-    .filter((item) => !Number.isNaN(new Date(item.at).getTime()))
+    .filter((item) => inSpan(item.at, selected.start, selected.end))
     .sort((left, right) => right.at.localeCompare(left.at))
     .slice(0, 5)
     .map((item) => ({ text: item.text, when: shortWhen(item.at), color: item.color }));
 
   const openTodos = todos.filter((item) => item.active).length;
   const currentEnd = monthEnd(currentPeriod);
+  const compareNow = range === "this" ? "This month" : range === "last" ? "Last month" : range === "90" ? "Last 90 days" : "This range";
+  const compareLast = range === "this" ? "Last month" : range === "last" ? "Month before" : range === "90" ? "Previous 90 days" : "Previous range";
+  const agreementsTitle = selected.periods.length === 1 ? `Agreements for ${formatPayoutMonth(agreementPeriod)}` : "Agreements in this range";
+  const agreementsEmpty = selected.periods.length === 1 ? `No agreements for ${formatPayoutMonth(agreementPeriod)}.` : "No agreements in this range.";
 
   return (
     <div className="flex flex-col gap-4">
@@ -762,13 +802,17 @@ export default async function AffiliateOverviewPage({ searchParams }: { searchPa
         posts={chartPosts}
         stats={stats}
         agreements={agreementRows}
+        agreementsTitle={agreementsTitle}
+        agreementsEmpty={agreementsEmpty}
         owed={formatCents(payTotal)}
         periodWord={selected.word}
         payLabel={`Earnings by type: ${paySegments.map((segment) => `${segment.label} ${segment.value}`).join(", ")}`}
         paySegments={paySegments}
         paid={formatCents(paidRecorded)}
         affiliates={top}
-        monthNote={today < currentEnd ? `This month runs ${rangeLabel(`${currentPeriod}-01`, today)}, so it isn’t complete yet. Order numbers are counts only.` : "Order numbers are counts only."}
+        compareNow={compareNow}
+        compareLast={compareLast}
+        monthNote={selected.end >= today && today < currentEnd ? `This month runs ${rangeLabel(`${currentPeriod}-01`, today)}, so it isn’t complete yet. Order numbers are counts only.` : "Order numbers are counts only."}
         activity={activity}
       />
     </div>

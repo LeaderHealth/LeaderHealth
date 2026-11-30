@@ -24,7 +24,6 @@ type SocialMetric = Exclude<keyof ReportSection["months"][number], "month">;
 
 const SOCIAL_METRICS: [SocialMetric, string][] = [
   ["impressions", "Impressions"],
-  ["reach", "Reach"],
   ["likes", "Likes"],
   ["comments", "Comments"],
   ["shares", "Shares"],
@@ -161,7 +160,7 @@ export function AccountReports({
           </section>
 
           <section aria-labelledby={`${ids}-social`} className="flex flex-col gap-3 border-t border-[#F0E8E6] pt-4">
-            <SectionHeading id={`${ids}-social`} title="Social accounts" note="Reach and engagement from connected accounts" />
+            <SectionHeading id={`${ids}-social`} title="Social accounts" note="Impressions and engagement from connected accounts" />
             {sections.length ? (
               sections.map((section) => {
                 const shown = section.months.filter((month) => recent.some((item) => item.month === month.month));
@@ -171,7 +170,7 @@ export function AccountReports({
                     <span className="text-[13px] font-semibold">
                       {networkLabel(section.network)} · {section.accountName}
                     </span>
-                    <dl className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                    <dl className="grid grid-cols-3 gap-2 sm:grid-cols-5">
                       {SOCIAL_METRICS.map(([key, label]) => (
                         <div key={key} className="flex flex-col-reverse">
                           <dt className="text-[11px] text-[#6B5A57]">{label}</dt>

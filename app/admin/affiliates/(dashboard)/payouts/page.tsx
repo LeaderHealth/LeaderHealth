@@ -3,7 +3,7 @@ import Link from "next/link";
 import { MarkPaidButton } from "@/components/affiliate/MarkPaidButton";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { PayoutTable, type PayoutTableRow, type PayoutTableStatus } from "@/components/affiliate/PayoutTable";
-import { loadUnfinishedCheckoutCount, UnfinishedCheckoutsTile } from "@/components/affiliate/UnfinishedCheckoutsTile";
+import { checkoutMonthBounds, countCheckoutsIn, UnfinishedCheckoutsTile } from "@/components/affiliate/UnfinishedCheckoutsTile";
 import { LAB_COMMISSIONS_ENABLED } from "@/lib/affiliate/code";
 import {
   deliverableLines,
@@ -26,10 +26,12 @@ import {
   type PayoutLine,
 } from "@/lib/affiliate/payouts";
 import { memo } from "@/lib/affiliate/memo";
-import { AffiliateStoreError, loadAffiliateOverview } from "@/lib/affiliate/store";
+import { AffiliateStoreError, loadAffiliateOverview, loadUncommissionedPendingOrders } from "@/lib/affiliate/store";
 import { adminHasFullAccess, adminSessionActor } from "@/lib/affiliate/session";
 import { approveDeliverablePaymentAction, adjustDeliverableAction, approvePayoutAction, forfeitDeliverableAction, markDeliverablePaidAction, markPayoutPaidAction, recheckDeliverableAction, reinstateDeliverableAction } from "../../actions";
 import { approveAgreementPayoutAction, approveWebsitePayoutAction, markAgreementPayoutPaidAction, markWebsitePayoutPaidAction } from "../../payment-actions";
+import { campaignPerformanceUnlocked, campaignPayouts } from "@/lib/affiliate/campaign-list";
+import { loadMarketingCampaignRecords } from "@/lib/affiliate/roi-store";
 import { agreementMonthEarning } from "@/lib/affiliate/agreement-earnings";
 import { loadAgreementPayouts } from "@/lib/affiliate/agreement-payouts";
 import { loadAffiliateAgreements } from "@/lib/affiliate/agreements";
@@ -66,6 +68,16 @@ function bucketRank(status: PayoutTableStatus) {
   if (status === "hold") return 2;
   if (status === "waiting") return 3;
   return 4;
+}
+
+function paymentNotes(parts: { label: string; paidAt: string | null; reference: string }[]) {
+  return parts
+    .filter((part) => part.paidAt || part.reference.trim())
+    .map((part) => {
+      const when = formatPayoutDate(part.paidAt);
+      const body = [when === "—" ? "" : when, part.reference.trim()].filter(Boolean).join(" · ") || "Recorded";
+      return `${part.label} · ${body}`;
+    });
 }
 
 function postBucket(status: DeliverableLine["status"]): PayoutTableStatus | null {
@@ -258,9 +270,12 @@ export default async function AffiliatePayoutsPage({
   let rates: Awaited<ReturnType<typeof loadPaymentRates>> | null = null;
   let agreements: Awaited<ReturnType<typeof loadAffiliateAgreements>> = [];
   let agreementPayouts: Awaited<ReturnType<typeof loadAgreementPayouts>> = [];
+  let records: Awaited<ReturnType<typeof loadMarketingCampaignRecords>> = [];
   let marketingError = "";
   const month = normalizePayoutPeriod(query.month) ?? currentPayoutPeriod();
-  const unfinishedCheckouts = await loadUnfinishedCheckoutCount();
+  const bounds = checkoutMonthBounds(month);
+  const pending = await memo("unpaid-orders", () => loadUncommissionedPendingOrders()).catch(() => null);
+  const unfinishedCheckouts = countCheckoutsIn(pending ? pending.values() : null, bounds.start, bounds.end);
   try {
     const [overview, payouts] = await Promise.all([
       memo("admin-overview", () => loadAffiliateOverview()),
@@ -275,7 +290,7 @@ export default async function AffiliatePayoutsPage({
     });
     lines = allLines.filter((line) => line.period === month);
     try {
-      const [loadedPosts, loadedPayments, loadedEvents, loadedWebsite, loadedRates, loadedAgreements, loadedAgreementPayouts] = await Promise.all([
+      const [loadedPosts, loadedPayments, loadedEvents, loadedWebsite, loadedRates, loadedAgreements, loadedAgreementPayouts, loadedRecords] = await Promise.all([
         memo("submissions:all", () => loadContentSubmissions()),
         memo("payments:all", () => loadDeliverablePayments()),
         memo(`marketing-events:${month}`, () => loadMarketingEvents({ period: month })),
@@ -283,6 +298,7 @@ export default async function AffiliatePayoutsPage({
         memo("payment-rates", () => loadPaymentRates()),
         memo("agreements:all", () => loadAffiliateAgreements()),
         memo(`agreement-payouts-period:${month}`, () => loadAgreementPayouts(month)),
+        memo("campaign-records", () => loadMarketingCampaignRecords()),
       ]);
       agreements = loadedAgreements;
       agreementPayouts = loadedAgreementPayouts;
@@ -291,7 +307,17 @@ export default async function AffiliatePayoutsPage({
       events = loadedEvents;
       websitePayouts = loadedWebsite;
       rates = loadedRates;
-      marketing = deliverableLines({ affiliates: overview.affiliates, posts, payments });
+      records = loadedRecords;
+      const payoutsByCode = new Map<string, ReturnType<typeof campaignPayouts>>();
+      const payoutsFor = (code: string) => {
+        const found = payoutsByCode.get(code);
+        if (found) return found;
+        const next = campaignPayouts({ records, code, posts });
+        payoutsByCode.set(code, next);
+        return next;
+      };
+      const payablePosts = posts.filter((post) => campaignPerformanceUnlocked(payoutsFor(post.code), post.campaign));
+      marketing = deliverableLines({ affiliates: overview.affiliates, posts: payablePosts, payments });
     } catch (caught) {
       marketingError = caught instanceof Error ? "Could not load marketing payments." : "Could not load marketing payments.";
     }
@@ -302,9 +328,13 @@ export default async function AffiliatePayoutsPage({
 
   const approvedCodes = new Set(lines.filter((line) => line.status === "approved").map((line) => line.code));
   const rows: PayoutTableRow[] = affiliates.flatMap((affiliate) => {
+    const campaignRows = campaignPayouts({ records, code: affiliate.code, posts });
+    const campaignCents = campaignRows
+      .filter((row) => row.earnedCents > 0 && (row.earnedOn || paidOn).startsWith(month))
+      .reduce((sum, row) => sum + row.earnedCents, 0);
     const social = socialMonthCents({
       period: month,
-      posts: posts.filter((post) => post.code === affiliate.code),
+      posts: posts.filter((post) => post.code === affiliate.code && campaignPerformanceUnlocked(campaignRows, post.campaign)),
       payments: payments.filter((payment) => payment.code === affiliate.code),
     });
     const snapshot = websitePayouts.find((row) => row.code === affiliate.code) ?? null;
@@ -336,8 +366,8 @@ export default async function AffiliatePayoutsPage({
       socialNote: monthPosts.length === 1 ? monthPosts[0].label : monthPosts.length > 1 ? `${monthPosts.length} posts this month` : "Views and engagements this month",
       baseNote: monthly.status === "none" ? "No monthly posting rate this month" : `Posting rate ${formatCents(monthly.rateCents)} · ${monthly.verifiedPosts} of ${monthly.requiredPosts} posts verified`,
     });
-    const totalCents = marketingPay.socialAndBaseCents + website.amountCents + labCents;
-    if (totalCents === 0 && counts === 0 && monthPosts.length === 0 && monthly.status === "none") return [];
+    const totalCents = marketingPay.socialAndBaseCents + website.amountCents + labCents + campaignCents;
+    if (totalCents === 0 && counts === 0 && monthPosts.length === 0 && monthly.status === "none" && campaignCents === 0) return [];
     const buckets: PayoutTableStatus[] = [];
     if (labPayable?.status === "pending") buckets.push("needs");
     if (labPayable?.status === "approved") buckets.push("approved");
@@ -345,6 +375,7 @@ export default async function AffiliatePayoutsPage({
     if (website.status === "paid") buckets.push("paid");
     else if (website.status === "approved") buckets.push("approved");
     else if (counts > 0) buckets.push("needs");
+    if (campaignCents > 0) buckets.push("needs");
     if (monthly.status === "earned") buckets.push("needs");
     else if (monthly.status === "approved") buckets.push("approved");
     else if (monthly.status === "paid") buckets.push("paid");
@@ -364,10 +395,15 @@ export default async function AffiliatePayoutsPage({
       if (post.status === "pending" || post.status === "approved") steps.push(post.postId);
     }
     const primary = steps[0] ?? "";
-    const paidLine = labPaid ?? monthPosts.find((post) => post.status === "paid");
-    const paidWhen = paidLine && "paidAt" in paidLine ? formatPayoutDate(paidLine.paidAt) : "";
-    const paidRef = paidLine && "reference" in paidLine ? paidLine.reference : "";
-    const detail = status === "paid" ? [paidWhen === "—" ? "" : paidWhen, paidRef].filter(Boolean).join(" · ") : status === "waiting" ? "Still counting" : status === "approved" ? "Not sent yet" : status === "hold" ? "" : month === currentPayoutPeriod() ? "Month still open" : "Earned, not approved yet";
+    const websiteSaved = websitePayouts.find((row) => row.code === affiliate.code) ?? null;
+    const agreementSaved = agreementPayouts.find((row) => row.code === affiliate.code) ?? null;
+    const notes = paymentNotes([
+      ...(agreementSaved?.status === "paid" ? [{ label: "Agreement", paidAt: agreementSaved.paidAt, reference: agreementSaved.reference }] : []),
+      ...monthPosts.filter((post) => post.status === "paid").map((post) => ({ label: post.label || "Social", paidAt: post.paidAt, reference: post.reference })),
+      ...(websiteSaved?.status === "paid" ? [{ label: "Website", paidAt: websiteSaved.paidAt, reference: websiteSaved.reference }] : []),
+      ...(labPaid ? [{ label: "Lab", paidAt: labPaid.paidAt, reference: labPaid.reference }] : []),
+    ]);
+    const detail = status === "paid" ? "" : status === "waiting" ? "Still counting" : status === "approved" ? "Not sent yet" : status === "hold" ? "" : month === currentPayoutPeriod() ? "Month still open" : "Earned, not approved yet";
     const websiteApprove = (
       <form action={approveWebsitePayoutAction}>
         <input type="hidden" name="code" value={affiliate.code} />
@@ -445,12 +481,14 @@ export default async function AffiliatePayoutsPage({
         key: affiliate.code,
         name: affiliate.name,
         agreementCents: monthly.earnedCents,
+        campaignCents,
         socialCents: social.socialCents + social.adjustmentCents,
         websiteCents: website.amountCents,
         labCents,
         totalCents,
         status,
         detail,
+        notes,
         action,
         record,
         extra:
@@ -509,7 +547,7 @@ export default async function AffiliatePayoutsPage({
         <div className="min-w-[16rem] flex-1">
           <h2 className="text-[30px] font-normal">Payouts</h2>
           <p className="mt-1.5 max-w-xl text-[15px] text-[#4a3a37]">
-            {canPay ? "Each total adds agreement pay, social performance, website traffic, and lab commission. Approve it, send the money, then record it here." : "Approving and recording a payment is limited to main admins and admins."}
+            {canPay ? "Each total adds agreement pay, campaign pay, social performance, website traffic, and lab commission. An earned campaign fee stays in Needs approval. Approve the other amounts, send the money, then record it here." : "Approving and recording a payment is limited to main admins and admins."}
             {LAB_COMMISSIONS_ENABLED ? "" : " Lab commission is not active."}
           </p>
         </div>
@@ -562,7 +600,7 @@ export default async function AffiliatePayoutsPage({
           <p className="text-[28px]">{formatCents(waitingCents)}</p>
           <p className="text-[13px] text-[#6b5a57]">Still counting</p>
         </section>
-        <UnfinishedCheckoutsTile count={unfinishedCheckouts} className="border-2 border-transparent" />
+        <UnfinishedCheckoutsTile count={unfinishedCheckouts} note={formatPayoutMonth(month)} className="border-2 border-transparent" />
       </div>
 
       <PayoutTable month={month} title={formatPayoutMonth(month)} rows={rows} />

@@ -83,7 +83,6 @@ export default async function WebsiteTrafficPage({
       notice={notice}
       error={query.error === "traffic" ? "That change could not be saved." : ""}
       openCode={review.rows.some((row) => row.code === query.review && row.status === "flagged") ? query.review ?? "" : ""}
-      steps={review.steps}
       rows={review.rows}
       days={review.days}
       totals={review.totals}

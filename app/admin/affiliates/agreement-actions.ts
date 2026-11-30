@@ -47,6 +47,7 @@ function termsFrom(formData: FormData) {
     effectiveOn: formData.get("effectiveOn"),
     expiresOn: formData.get("expiresOn"),
     monthlyAmount: formData.get("monthlyAmount"),
+    campaignAmount: formData.get("campaignAmount"),
     platforms: formData.getAll("platform"),
     postMix: formData.getAll("postMix"),
     guidelines: formData.get("guidelines"),
@@ -69,6 +70,11 @@ function pdfFrom(formData: FormData) {
 function wizardStep(formData: FormData) {
   const step = formData.get("returnStep");
   return step === "1" || step === "2" || step === "3" ? step : "";
+}
+
+function agreementTarget(formData: FormData) {
+  const id = formData.get("agreementId");
+  return typeof id === "string" ? id : "";
 }
 
 function agreementsPage(code: string, kind: "error" | "notice", value: string, step = "") {
@@ -105,7 +111,7 @@ export async function saveAgreementAction(formData: FormData) {
   const name = await affiliateName(code);
   const terms = termsFrom(formData);
   try {
-    await saveAgreementDraft(code, terms, pdfFrom(formData));
+    await saveAgreementDraft(code, terms, pdfFrom(formData), agreementTarget(formData));
   } catch (error) {
     fail(code, error, step);
   }
@@ -121,11 +127,11 @@ export async function markAgreementWaitingAction(formData: FormData) {
   const terms = termsFrom(formData);
   if (agreementSendError(terms)) redirect(agreementsPage(code, "error", "agreement-invalid", step));
   try {
-    await markAgreementAwaiting(code, terms, pdfFrom(formData));
+    await markAgreementAwaiting(code, terms, pdfFrom(formData), agreementTarget(formData));
   } catch (error) {
     if (error instanceof AgreementError && error.code === "pdf") {
       try {
-        await saveAgreementDraft(code, terms);
+        await saveAgreementDraft(code, terms, { file: null, remove: false }, agreementTarget(formData));
       } catch (saveError) {
         fail(code, saveError, step);
       }

@@ -1,6 +1,7 @@
 import { campaignAnswer, type MarketingCampaignRecord } from "./campaign-record";
-import { campaignPostState, type CampaignPostState } from "./campaign-list";
+import { campaignFeeCents, campaignPayTerms, campaignPostState, campaignVerifiedCount, type CampaignPostState } from "./campaign-list";
 import { awaitsManualLinkCheck, type PostFormat } from "./post-format";
+import { DISCLOSURE_LINE } from "./post-review";
 
 export type AffiliateCampaignPost = {
   id: string;
@@ -13,6 +14,13 @@ export type AffiliateCampaignPost = {
   liveFixNote: string;
   hasFile: boolean;
   createdAt: string | null;
+  slot?: number | null;
+};
+
+export type CampaignContentKind = {
+  platform: string;
+  type: string;
+  format: PostFormat;
 };
 
 export type AffiliateCampaignSlot = {
@@ -37,6 +45,7 @@ export type AffiliateCampaignInvite = {
   guidelines: string;
   terms: string;
   total: string;
+  postsRequired: number;
   performance: string;
 };
 
@@ -96,7 +105,7 @@ function rateCents(record: MarketingCampaignRecord, code: string) {
   return record.affiliatePay.find((row) => row.code === code)?.amountCents ?? record.baseAmountCents;
 }
 
-function contentLabel(record: MarketingCampaignRecord) {
+export function campaignRequirementLine(record: Pick<MarketingCampaignRecord, "postsRequired" | "contentTypes" | "platforms">) {
   const count = record.postsRequired;
   const type = (record.contentTypes[0] ?? "post").toLowerCase();
   const platform = record.platforms.length === 1 ? `${record.platforms[0]} ` : "";
@@ -105,7 +114,59 @@ function contentLabel(record: MarketingCampaignRecord) {
   return `${count} ${platform}${word}`.replace(/\s+/g, " ");
 }
 
-export function campaignUploadFormats(record: MarketingCampaignRecord): PostFormat[] {
+export function campaignContentKinds(record: Pick<MarketingCampaignRecord, "platforms" | "contentTypes">): CampaignContentKind[] {
+  const kinds: CampaignContentKind[] = [];
+  const add = (platform: string, type: string, format: PostFormat) => {
+    if (!kinds.some((item) => item.platform === platform && item.type === type)) kinds.push({ platform, type, format });
+  };
+  const types = record.contentTypes;
+  const platforms = record.platforms;
+  if (types.includes("Reel")) {
+    if (platforms.includes("Facebook")) add("Facebook", "Reel", "facebook_reel");
+    if (platforms.includes("Instagram") || platforms.length === 0 || !platforms.includes("Facebook")) add("Instagram", "Reel", "instagram_reel");
+  }
+  if (types.includes("Video")) {
+    if (platforms.includes("TikTok") || platforms.length === 0) add("TikTok", "Video", "tiktok");
+    if (platforms.includes("Instagram") || platforms.length === 0) add("Instagram", "Video", "instagram_reel");
+    if (platforms.includes("Facebook")) add("Facebook", "Video", "facebook_video");
+    if (platforms.includes("YouTube")) add("YouTube", "Video", "youtube_video");
+  }
+  if (types.includes("Short") && (platforms.includes("YouTube") || platforms.length === 0)) add("YouTube", "Short", "youtube_short");
+  if (types.includes("Post") && (platforms.includes("Facebook") || platforms.length === 0)) add("Facebook", "Post", "facebook_post");
+  if (types.includes("Image post")) {
+    if (platforms.includes("Instagram") || platforms.length === 0 || !platforms.includes("Facebook")) add("Instagram", "Image post", "instagram_post");
+    if (platforms.includes("Facebook")) add("Facebook", "Image post", "facebook_post");
+  }
+  if (types.includes("Carousel")) add("Instagram", "Carousel", "instagram_post");
+  if (types.includes("Story")) add(platforms.includes("Facebook") && !platforms.includes("Instagram") ? "Facebook" : "Instagram", "Story", "instagram_post");
+  if (kinds.length === 0) {
+    const format = campaignUploadFormats(record)[0] ?? "instagram_reel";
+    add(platforms[0] || "Instagram", types[0] || "Reel", format);
+  }
+  return kinds;
+}
+
+export function campaignPostIssue(input: {
+  startsOn: string;
+  endsOn: string;
+  postsRequired: number;
+  proposedOn: string;
+  platform: string;
+  type: string;
+  format: string | null;
+  slot: number | null;
+  takenSlots: readonly number[];
+  kinds: readonly { platform: string; type: string; format: string }[];
+}) {
+  if (!input.proposedOn || (input.startsOn && input.proposedOn < input.startsOn) || (input.endsOn && input.proposedOn > input.endsOn)) return "date" as const;
+  const match = input.kinds.some((kind) => kind.platform === input.platform && kind.type === input.type && kind.format === input.format);
+  if (!match) return "kind" as const;
+  const limit = input.postsRequired > 0 ? input.postsRequired : 1;
+  if (input.slot == null || input.slot < 1 || input.slot > limit || input.takenSlots.includes(input.slot)) return "requirement" as const;
+  return "";
+}
+
+export function campaignUploadFormats(record: Pick<MarketingCampaignRecord, "platforms" | "contentTypes">): PostFormat[] {
   const formats: PostFormat[] = [];
   const add = (format: PostFormat) => {
     if (!formats.includes(format)) formats.push(format);
@@ -134,6 +195,17 @@ export function campaignUploadFormats(record: MarketingCampaignRecord): PostForm
   return formats;
 }
 
+function slotTitle(post: AffiliateCampaignPost | null, index: number) {
+  const fallback = `Post ${index + 1}`;
+  if (!post) return fallback;
+  const line = post.caption
+    .split("\n")
+    .map((part) => part.trim())
+    .find((part) => part && part.toLowerCase() !== DISCLOSURE_LINE.toLowerCase() && !/^https?:\/\//i.test(part));
+  if (!line) return fallback;
+  return line.length > 80 ? `${line.slice(0, 77)}...` : line;
+}
+
 function slotFor(post: AffiliateCampaignPost | null, index: number, campaign: string): AffiliateCampaignSlot {
   const state = post ? campaignPostState(post) : "todo";
   const fixing = Boolean(post?.liveFixNote) && (state === "verified" || state === "published" || state === "failed");
@@ -144,7 +216,7 @@ function slotFor(post: AffiliateCampaignPost | null, index: number, campaign: st
       : post?.liveFixNote || "Update the live post, then paste the link."
     :
     state === "pending"
-      ? "Leader Health is reviewing it"
+      ? "Leader Health is checking it. Don’t publish yet."
       : state === "changes"
         ? post?.reviewNote || "See the note, then resubmit"
         : state === "ready"
@@ -157,16 +229,16 @@ function slotFor(post: AffiliateCampaignPost | null, index: number, campaign: st
                 ? post?.reviewNote || "This post was not approved"
                 : state === "failed"
                   ? post?.reviewNote || "Needs a fix"
-                  : "Create and submit this post";
+                  : "Fill it in and send it for approval.";
   const action: AffiliateCampaignSlot["action"] = fixing
     ? waitingOnCheck ? "" : "link"
     : state === "todo" || state === "changes" ? "submit" : state === "ready" || state === "failed" || (state === "published" && awaitsManualLinkCheck(post?.format ?? null)) ? "link" : "";
-  const actionLabel = fixing ? (waitingOnCheck ? "" : "Paste the updated link") : state === "changes" ? "Resubmit" : state === "ready" || state === "failed" || action === "link" ? "Add live link" : "Submit content";
+  const actionLabel = fixing ? (waitingOnCheck ? "" : "Paste the updated link") : state === "changes" ? "Resubmit" : state === "ready" || state === "failed" || action === "link" ? "Add live link" : "Fill in";
   return {
     key: post?.id || `${campaign}-${index}`,
     postId: post?.id ?? "",
     number: `#${index + 1}`,
-    title: `Post ${index + 1}`,
+    title: slotTitle(post, index),
     note,
     label: fixing
       ? state === "published" ? "Waiting for a check" : state === "verified" ? "Live but changes requested" : "Paste the updated link"
@@ -193,6 +265,23 @@ function slotFor(post: AffiliateCampaignPost | null, index: number, campaign: st
   };
 }
 
+function orderedCampaignPosts(own: AffiliateCampaignPost[], required: number) {
+  const goal = required > 0 ? required : Math.max(own.length, 1);
+  const placed: (AffiliateCampaignPost | null)[] = Array.from({ length: goal }, () => null);
+  const rest: AffiliateCampaignPost[] = [];
+  for (const post of own) {
+    const slot = post.slot ?? 0;
+    if (slot >= 1 && slot <= goal && !placed[slot - 1]) placed[slot - 1] = post;
+    else rest.push(post);
+  }
+  for (const post of rest) {
+    const hole = placed.findIndex((item) => !item);
+    if (hole >= 0) placed[hole] = post;
+    else placed.push(post);
+  }
+  return placed;
+}
+
 export function newCampaignInvitations(records: MarketingCampaignRecord[], code: string, posts: { campaign: string; contentStatus: string }[]) {
   return records.filter((record) => {
     if (record.status === "draft" || !record.assignedCodes.includes(code)) return false;
@@ -215,11 +304,11 @@ export function affiliateCampaignBoard(input: { records: MarketingCampaignRecord
     const rate = rateCents(record, input.code);
     const required = record.postsRequired;
     const totalCents = rate;
-    const terms = `${money(rate)} for the campaign`;
+    const terms = campaignPayTerms(rate, required);
     const performance = record.performancePay
-      ? "Also paid from recorded views, engagements, verified link clicks, and eligible page views."
+      ? "Views, engagements, verified link clicks, and page views are paid on their own rates and are not part of the campaign price."
       : "";
-    const content = contentLabel(record);
+    const content = campaignRequirementLine(record);
     const due = dueLabel(record.endsOn);
     if (answer === "declined" && own.length === 0) {
       past.push({ name: record.name, meta: `${content} · ${due}`, label: "Declined", tone: "declined" });
@@ -235,11 +324,12 @@ export function affiliateCampaignBoard(input: { records: MarketingCampaignRecord
         guidelines: record.guidelines,
         terms: `${terms} · total`,
         total: money(totalCents),
+        postsRequired: required,
         performance,
       });
       continue;
     }
-    const verified = own.filter((post) => campaignPostState(post) === "verified").length;
+    const verified = campaignVerifiedCount(own);
     const goal = required > 0 ? required : Math.max(own.length, 1);
     const ended = Boolean(record.endsOn && record.endsOn < today);
     const finished = required > 0 ? verified >= required : own.length > 0 && verified >= own.length;
@@ -247,10 +337,8 @@ export function affiliateCampaignBoard(input: { records: MarketingCampaignRecord
       past.push({ name: record.name, meta: `${content} · ${due} · ${money(totalCents)} earned`, label: "Completed", tone: "completed" });
       continue;
     }
-    const slots = own.map((post, index) => slotFor(post, index, record.name));
-    const slotsNeeded = required > 0 ? required : slots.length === 0 ? 1 : slots.length;
-    for (let index = slots.length; index < slotsNeeded; index += 1) slots.push(slotFor(null, index, record.name));
-    const earned = required > 0 && verified >= required ? rate : 0;
+    const slots = orderedCampaignPosts(own, required).map((post, index) => slotFor(post, index, record.name));
+    const earned = campaignFeeCents(required, verified, rate);
     active.push({
       name: record.name,
       content,

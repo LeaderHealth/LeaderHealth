@@ -50,6 +50,7 @@ export type AgreementTerms = {
   effectiveOn: string | null;
   expiresOn: string | null;
   monthlyCents: number | null;
+  campaignPayCents: number | null;
   platforms: AgreementPlatform[];
   posts: AgreementPostCount[];
   guidelines: string | null;
@@ -130,6 +131,32 @@ export function agreementShowsExpired(status: AgreementStatus, expiresOn: string
   return status === "signed" && expiresOn != null && expiresOn < today;
 }
 
+export function agreementClaimsCurrent(
+  stored: readonly { id: string; status: AgreementStatus; current: boolean; effectiveOn: string | null; expiresOn: string | null }[],
+  acceptedId: string,
+  today: string,
+) {
+  const accepted = stored.find((item) => item.id === acceptedId);
+  const startsLater = Boolean(accepted?.effectiveOn && accepted.effectiveOn > today);
+  const otherLive = stored.some(
+    (item) => item.id !== acceptedId && item.status === "signed" && item.current && !agreementShowsExpired(item.status, item.expiresOn, today),
+  );
+  return !(startsLater && otherLive);
+}
+
+export function currentCampaignPayCents(
+  agreements: readonly { code: string; current: boolean; status: AgreementStatus; campaignPayCents: number | null; createdAt?: string | null }[],
+  code: string,
+) {
+  const priced = agreements.filter(
+    (agreement) => agreement.code === code && agreement.status !== "declined" && agreement.status !== "ended" && (agreement.campaignPayCents ?? 0) > 0,
+  );
+  const current = priced.find((agreement) => agreement.current);
+  if (current?.campaignPayCents) return current.campaignPayCents;
+  const newest = priced.slice().sort((left, right) => (right.createdAt ?? "").localeCompare(left.createdAt ?? ""))[0];
+  return newest?.campaignPayCents ?? null;
+}
+
 export function agreementStatusLabel(status: AgreementStatus, expiresOn: string | null, today: string) {
   if (agreementShowsExpired(status, expiresOn, today)) return "Expired";
   if (status === "draft") return "Draft";
@@ -187,6 +214,7 @@ export function parseAgreementTerms(input: {
   effectiveOn: unknown;
   expiresOn: unknown;
   monthlyAmount?: unknown;
+  campaignAmount?: unknown;
   platforms?: unknown[];
   postMix?: unknown[];
   guidelines?: unknown;
@@ -201,6 +229,7 @@ export function parseAgreementTerms(input: {
   const expires = optionalDate(input.expiresOn);
   const deliverables = parseAgreementDeliverables(input);
   const monthly = parseAgreementAmount(input.monthlyAmount);
+  const campaignPay = parseAgreementAmount(input.campaignAmount);
   const platforms: AgreementPlatform[] = [];
   for (const value of input.platforms ?? []) {
     const platform = agreementPlatform(value);
@@ -208,13 +237,14 @@ export function parseAgreementTerms(input: {
     platforms.push(platform);
   }
   const posts = parseAgreementPosts(platforms, input.postMix ?? []);
-  if (!effective.ok || !expires.ok || !deliverables || monthly === "invalid" || !posts) return null;
+  if (!effective.ok || !expires.ok || !deliverables || monthly === "invalid" || campaignPay === "invalid" || !posts) return null;
   if (effective.date && expires.date && agreementDateRule(effective.date, expires.date)) return null;
   return {
     title: cleanText(input.title, 120),
     effectiveOn: effective.date,
     expiresOn: expires.date,
     monthlyCents: monthly,
+    campaignPayCents: campaignPay != null && campaignPay > 0 ? campaignPay : null,
     platforms,
     posts,
     guidelines: cleanText(input.guidelines, TEXT_LIMIT),
@@ -234,6 +264,7 @@ export function agreementDraftPayload(input: AgreementTerms & { code: string }) 
     effectiveOn: input.effectiveOn,
     expiresOn: input.expiresOn,
     monthlyCents: input.monthlyCents,
+    campaignPayCents: input.campaignPayCents,
     platforms: input.platforms,
     posts: input.posts,
     guidelines: input.guidelines,
@@ -260,6 +291,7 @@ function agreementTermsFields(terms: AgreementTerms) {
     effectiveOn: terms.effectiveOn,
     expiresOn: terms.expiresOn,
     monthlyCents: terms.monthlyCents,
+    campaignPayCents: terms.campaignPayCents,
     platforms: terms.platforms,
     posts: terms.posts,
     guidelines: terms.guidelines,
@@ -276,6 +308,7 @@ function emptyTerms(): AgreementTerms {
     effectiveOn: null,
     expiresOn: null,
     monthlyCents: null,
+    campaignPayCents: null,
     platforms: [],
     posts: [],
     guidelines: null,
@@ -338,6 +371,7 @@ function agreementFrom(id: string, data: DocumentData | undefined): AffiliateAgr
     effectiveOn: data.effectiveOn == null || data.effectiveOn === "" ? null : agreementDate(data.effectiveOn),
     expiresOn: data.expiresOn == null || data.expiresOn === "" ? null : agreementDate(data.expiresOn),
     monthlyCents: data.monthlyCents == null ? null : typeof data.monthlyCents === "number" && Number.isInteger(data.monthlyCents) && data.monthlyCents >= 0 ? data.monthlyCents : null,
+    campaignPayCents: data.campaignPayCents == null ? null : typeof data.campaignPayCents === "number" && Number.isInteger(data.campaignPayCents) && data.campaignPayCents > 0 ? data.campaignPayCents : null,
     platforms,
     posts,
     guidelines: cleanText(data.guidelines, TEXT_LIMIT),
@@ -410,15 +444,17 @@ async function uploadAgreementPdf(code: string, id: string, file: File) {
   return { filePath, fileName: cleanText(file.name, 120) ?? "agreement.pdf", contentType: "application/pdf" as const };
 }
 
-async function prepareCurrent(code: string, pdf: AgreementPdfInput) {
+async function prepareTarget(code: string, pdf: AgreementPdfInput, agreementId: string) {
   const db = requireDb();
-  const existing = (await readStored(code)).find((item) => item.agreement.current) ?? null;
-  if (existing && !editable(existing.agreement.status)) throw new AgreementError("status");
-  const ref = existing?.ref ?? db.collection("affiliateAgreements").doc();
+  const stored = await readStored(code);
+  const target = agreementId ? (stored.find((item) => item.agreement.id === agreementId) ?? null) : null;
+  if (agreementId && !target) throw new AgreementError("missing");
+  if (target && !editable(target.agreement.status)) throw new AgreementError("status");
+  const ref = target?.ref ?? db.collection("affiliateAgreements").doc();
   const upload = pdf.file && pdf.file.size > 0 ? await uploadAgreementPdf(code, ref.id, pdf.file) : null;
   const pdfFields = upload ?? (pdf.remove ? { filePath: null, fileName: null, contentType: null } : {});
-  const keptPath = upload ? upload.filePath : pdf.remove ? null : (existing?.agreement.filePath ?? null);
-  return { db, ref, hadCurrent: Boolean(existing), pdfFields, keptPath };
+  const keptPath = upload ? upload.filePath : pdf.remove ? null : (target?.agreement.filePath ?? null);
+  return { db, ref, creating: !target, pdfFields, keptPath };
 }
 
 function assertPostingMonths(stored: { agreement: AffiliateAgreement }[], id: string, terms: AgreementTerms) {
@@ -427,25 +463,27 @@ function assertPostingMonths(stored: { agreement: AffiliateAgreement }[], id: st
   }
 }
 
-export async function saveAgreementDraft(code: string, terms: AgreementTerms, pdf: AgreementPdfInput = NO_PDF_CHANGE) {
+export async function saveAgreementDraft(code: string, terms: AgreementTerms, pdf: AgreementPdfInput = NO_PDF_CHANGE, agreementId = "") {
   const normalized = normalizeAffiliateCode(code);
-  if (!normalized) throw new AgreementError("invalid");
-  const { db, ref, hadCurrent, pdfFields } = await prepareCurrent(normalized, pdf);
+  const id = knownAgreementId(agreementId);
+  if (!normalized || (agreementId && !id)) throw new AgreementError("invalid");
+  const { db, ref, creating, pdfFields } = await prepareTarget(normalized, pdf, id);
   await db.runTransaction(async (transaction) => {
     const stored = await readStored(normalized, transaction);
-    const current = stored.find((item) => item.agreement.current);
-    assertPostingMonths(stored, current?.agreement.id ?? ref.id, terms);
-    if (!current) {
-      if (hadCurrent) throw new AgreementError("status");
+    assertPostingMonths(stored, creating ? ref.id : id, terms);
+    if (creating) {
+      const occupied = stored.some((item) => item.agreement.current);
       transaction.set(ref, {
         ...agreementDraftPayload({ code: normalized, ...terms }),
         ...pdfFields,
+        current: !occupied,
         createdAt: new Date(),
       });
       return;
     }
-    if (current.ref.id !== ref.id || !editable(current.agreement.status)) throw new AgreementError("status");
-    transaction.update(current.ref, { ...agreementTermsFields(terms), ...pdfFields, ...revisedQuestions(current.agreement), ...agreementSentHold(current.agreement) });
+    const match = stored.find((item) => item.agreement.id === id);
+    if (!match || !editable(match.agreement.status)) throw new AgreementError("status");
+    transaction.update(match.ref, { ...agreementTermsFields(terms), ...pdfFields, ...revisedQuestions(match.agreement), ...agreementSentHold(match.agreement) });
   });
 }
 
@@ -505,33 +543,35 @@ export async function replyAgreementQuestion(input: { code: string; questionId: 
   return reply;
 }
 
-export async function markAgreementAwaiting(code: string, terms: AgreementTerms, pdf: AgreementPdfInput = NO_PDF_CHANGE) {
+export async function markAgreementAwaiting(code: string, terms: AgreementTerms, pdf: AgreementPdfInput = NO_PDF_CHANGE, agreementId = "") {
   const normalized = normalizeAffiliateCode(code);
-  if (!normalized) throw new AgreementError("invalid");
-  const { db, ref, hadCurrent, pdfFields, keptPath } = await prepareCurrent(normalized, pdf);
+  const id = knownAgreementId(agreementId);
+  if (!normalized || (agreementId && !id)) throw new AgreementError("invalid");
+  const { db, ref, creating, pdfFields, keptPath } = await prepareTarget(normalized, pdf, id);
   if (!keptPath) throw new AgreementError("pdf");
   await db.runTransaction(async (transaction) => {
     const stored = await readStored(normalized, transaction);
-    const current = stored.find((item) => item.agreement.current);
-    assertPostingMonths(stored, current?.agreement.id ?? ref.id, terms);
-    if (!current) {
-      if (hadCurrent) throw new AgreementError("status");
+    assertPostingMonths(stored, creating ? ref.id : id, terms);
+    if (creating) {
+      const occupied = stored.some((item) => item.agreement.current);
       transaction.set(ref, {
         ...agreementDraftPayload({ code: normalized, ...terms }),
         ...pdfFields,
+        current: !occupied,
         status: "awaiting_signature",
         sentAt: new Date(),
         createdAt: new Date(),
       });
       return;
     }
-    if (current.ref.id !== ref.id || !editable(current.agreement.status)) throw new AgreementError("status");
-    transaction.update(current.ref, {
+    const match = stored.find((item) => item.agreement.id === id);
+    if (!match || !editable(match.agreement.status)) throw new AgreementError("status");
+    transaction.update(match.ref, {
       ...agreementTermsFields(terms),
       ...pdfFields,
-      ...revisedQuestions(current.agreement),
+      ...revisedQuestions(match.agreement),
       status: "awaiting_signature",
-      ...(current.agreement.sentAt ? {} : { sentAt: new Date() }),
+      ...(match.agreement.sentAt ? {} : { sentAt: new Date() }),
     });
   });
 }
@@ -547,8 +587,10 @@ export async function acceptAgreement(code: string, signerName: unknown, id: unk
     const current = awaitingAgreement(stored, id);
     if (!current.agreement.filePath) throw new AgreementError("status");
     if (openAgreementQuestion(current.agreement)) throw new AgreementError("question");
-    claimCurrent(transaction, stored, current.ref.id);
-    transaction.update(current.ref, { status: "signed", signerName: signer, signedAt: new Date(), current: true });
+    const today = utcAgreementToday();
+    const claim = agreementClaimsCurrent(stored.map((item) => item.agreement), current.ref.id, today);
+    if (claim) claimCurrent(transaction, stored, current.ref.id);
+    transaction.update(current.ref, { status: "signed", signerName: signer, signedAt: new Date(), current: claim });
   });
 }
 
@@ -652,10 +694,12 @@ export async function signAgreement(input: { code: string; signerName: unknown; 
     if (!match || (match.agreement.status !== "draft" && match.agreement.status !== "awaiting_signature") || match.agreement.filePath) {
       throw new AgreementError("status");
     }
-    claimCurrent(transaction, fresh, match.agreement.id);
+    const today = utcAgreementToday();
+    const claim = agreementClaimsCurrent(fresh.map((item) => item.agreement), match.agreement.id, today);
+    if (claim) claimCurrent(transaction, fresh, match.agreement.id);
     transaction.update(match.ref, {
       status: "signed",
-      current: true,
+      current: claim,
       signerName,
       signedAt: new Date(),
       filePath: path,

@@ -1,4 +1,4 @@
-export const IMAGE_BYTES = 8 * 1024 * 1024;
+export const IMAGE_BYTES = 200 * 1024 * 1024;
 export const VIDEO_BYTES = 200 * 1024 * 1024;
 export const PHOTO_FILE_ACCEPT = "image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp";
 export const VIDEO_FILE_ACCEPT = "video/mp4,video/webm,video/quicktime,video/x-m4v,.mp4,.mov,.m4v,.webm";
@@ -42,8 +42,8 @@ export function postUploadKind(file: { type: string; name: string }) {
 export function postUploadIssue(file: { type: string; name: string; size: number }) {
   const kind = postUploadKind(file);
   if (!kind) return "Use a PNG, JPEG, or WebP photo, or an MP4, MOV, or WebM video. A saved TikTok video is usually an MP4.";
-  if (file.size <= 0) return kind.video ? "This video needs to be under 200 MB." : "This photo needs to be under 8 MB.";
+  if (file.size <= 0) return kind.video ? "This video needs to be under 200 MB." : "This photo needs to be under 200 MB.";
   if (kind.video && file.size > VIDEO_BYTES) return "This video needs to be under 200 MB.";
-  if (!kind.video && file.size > IMAGE_BYTES) return "This photo needs to be under 8 MB.";
+  if (!kind.video && file.size > IMAGE_BYTES) return "This photo needs to be under 200 MB.";
   return "";
 }

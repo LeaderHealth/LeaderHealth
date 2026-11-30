@@ -12,8 +12,9 @@ import {
   signAgreementAction,
   withdrawAgreementAction,
 } from "@/app/admin/affiliates/agreement-actions";
+import { FilterDatePicker } from "@/components/affiliate/FilterDatePicker";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
-import { agreementCutMonths, agreementMonthPeriods } from "@/lib/affiliate/agreement-earnings";
+import { agreementCutMonths, agreementMonthPeriods, postingMonthsOverlap, reservedPostingMonths } from "@/lib/affiliate/agreement-earnings";
 import { SPONSORSHIP_DISCLOSURE_TERMS } from "@/lib/affiliate/agreement-disclosure";
 import { AGREEMENT_PLATFORMS, AGREEMENT_POST_TYPES, agreementDateRule, type AgreementPlatform } from "@/lib/affiliate/agreement-partnership";
 import { AgreementQuestions } from "./AgreementQuestions";
@@ -26,12 +27,28 @@ const fieldClass = `h-[54px] w-full rounded-[14px] border bg-white px-4 text-[17
 
 const RULES = ["@myleaderhealth in the caption, so the post can track", "“Paid partnership with Leader Health” in the caption, optional", "Their own tracking link in the caption, optional", "Approval from an admin before it goes live"];
 const STEPS = ["1 Basics", "2 Pay and posts", "3 Content", "4 Review and send"];
+const BLANK_SEED: AgreementDraftSeed = {
+  title: "",
+  effectiveOn: "",
+  expiresOn: "",
+  monthly: "",
+  campaignPay: "",
+  platforms: [],
+  posts: [],
+  guidelines: "",
+  deliverables: [{ description: "", dueOn: "", amount: "" }],
+  compensationNote: "",
+  licensing: "",
+  paymentConditions: "",
+};
+const OVERLAP_NOTE = "Those dates include a month already covered by another agreement. Choose months that don't overlap.";
 
 type Draft = {
   title: string;
   effectiveOn: string;
   expiresOn: string;
   monthly: string;
+  campaignPay: string;
   platforms: AgreementPlatform[];
   counts: Record<string, number>;
   guidelines: string;
@@ -49,10 +66,18 @@ function draftFrom(seed: AgreementDraftSeed): Draft {
     effectiveOn: seed.effectiveOn,
     expiresOn: seed.expiresOn,
     monthly: seed.monthly,
+    campaignPay: seed.campaignPay,
     platforms: seed.platforms.filter((platform): platform is AgreementPlatform => AGREEMENT_PLATFORMS.includes(platform as AgreementPlatform)),
     counts,
     guidelines: seed.guidelines,
   };
+}
+
+function campaignPayIssue(value: string) {
+  const raw = value.trim();
+  if (!raw) return "";
+  if (!/^\d+(\.\d{1,2})?$/.test(raw) || Number(raw) <= 0) return "Enter the campaign price as dollars and cents, or leave it blank.";
+  return "";
 }
 
 function moneyLabel(value: string) {
@@ -90,6 +115,33 @@ function cutNotes(start: string, end: string) {
       ? `Starts ${dayLabel(cut.date)}, so ${monthTitle(cut.period)} is not a posting month.`
       : `Ends ${dayLabel(cut.date)}, so ${monthTitle(cut.period)} is not a posting month.`,
   );
+}
+
+function agreementSpan(agreement: AgreementView) {
+  const status =
+    agreement.phase === "draft"
+      ? "draft"
+      : agreement.phase === "waiting"
+        ? "awaiting_signature"
+        : agreement.phase === "ended"
+          ? "ended"
+          : agreement.phase === "declined" || agreement.phase === "replaced"
+            ? "declined"
+            : "signed";
+  return {
+    id: agreement.id,
+    status,
+    effectiveOn: agreement.effectiveValue || null,
+    expiresOn: agreement.expiresValue || null,
+    signedAt: null,
+    endedAt: agreement.endedValue ? `${agreement.endedValue}T00:00:00.000Z` : null,
+  } as const;
+}
+
+function takenMonthLabel(period: string) {
+  const [year, month] = period.split("-").map(Number);
+  if (!year || !month) return period;
+  return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, 1)));
 }
 
 function coveredMonths(start: string, end: string) {
@@ -157,6 +209,7 @@ function HiddenTerms({ code, draft, seed, copy = false }: { code: string; draft:
       <input type="hidden" name="effectiveOn" value={draft.effectiveOn} />
       <input type="hidden" name="expiresOn" value={draft.expiresOn} />
       <input type="hidden" name="monthlyAmount" value={draft.monthly} />
+      <input type="hidden" name="campaignAmount" value={draft.campaignPay} />
       <input type="hidden" name="guidelines" value={draft.guidelines} />
       {draft.platforms.map((platform) => (
         <input key={platform} type="hidden" name="platform" value={platform} />
@@ -228,7 +281,7 @@ export function AccountAgreement({
   const id = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState(initialStep);
-  const [draft, setDraft] = useState<Draft>(() => draftFrom(seed));
+  const [draft, setDraft] = useState<Draft>(() => draftFrom(startNew ? BLANK_SEED : seed));
   const [error, setError] = useState("");
   const [showServer, setShowServer] = useState(true);
   const keepList = toast === "Draft deleted.";
@@ -240,19 +293,21 @@ export function AccountAgreement({
   const [submitReady, setSubmitReady] = useState(true);
   const [openId, setOpenId] = useState<string | null>(() => {
     if (keepList) return null;
-    if (startNew && agreements.length === 0) return "new";
+    if (startNew) return "new";
     if (initialStep > 0 || serverError || toast) return editableId ?? (agreements.length === 0 ? "new" : null);
     return null;
   });
-  const [holdNew, setHoldNew] = useState(false);
   const first = name.trim().split(/\s+/)[0] || name;
   const selected = agreements.find((agreement) => agreement.id === openId) ?? null;
   const current = agreements.filter((agreement) => agreement.phase === "active");
   const sent = agreements.filter((agreement) => agreement.phase === "waiting");
   const drafts = agreements.filter((agreement) => agreement.phase === "draft");
   const past = agreements.filter((agreement) => agreement.phase === "expired" || agreement.phase === "ended" || agreement.phase === "declined" || agreement.phase === "replaced");
-  const editing = !unavailable && ((openId === editableId && selected?.phase === "draft") || (openId === "new" && agreements.length === 0));
+  const editing = !unavailable && (openId === "new" || selected?.phase === "draft");
+  const editingId = openId === "new" ? "" : (openId ?? "");
+  const takenMonths = reservedPostingMonths(agreements.map(agreementSpan), editingId);
   const paid = moneyLabel(draft.monthly);
+  const campaignPaid = moneyLabel(draft.campaignPay);
   const total = postTotal(draft);
   const kinds = breakdown(draft);
   const draftMonths = coveredMonths(draft.effectiveOn, draft.expiresOn);
@@ -288,15 +343,37 @@ export function AccountAgreement({
     setError("");
   }
 
+  function dayTaken(day: string, edge: "start" | "end") {
+    if (takenMonths.includes(day.slice(0, 7))) return true;
+    const start = edge === "start" ? day : draft.effectiveOn;
+    const end = edge === "end" ? day : draft.expiresOn;
+    if (!start || !end || start > end) return false;
+    return postingMonthsOverlap(agreements.map(agreementSpan), { id: editingId, effectiveOn: start, expiresOn: end });
+  }
+
+  function dateIssue() {
+    const dates = agreementDateRule(draft.effectiveOn || null, draft.expiresOn || null);
+    if (dates) return dates;
+    if (
+      draft.effectiveOn &&
+      draft.expiresOn &&
+      postingMonthsOverlap(agreements.map(agreementSpan), { id: editingId, effectiveOn: draft.effectiveOn, expiresOn: draft.expiresOn })
+    ) {
+      return OVERLAP_NOTE;
+    }
+    return "";
+  }
+
   function stepError(index: number) {
     if (index === 0) {
       if (!draft.title.trim()) return "Give it a name.";
       if (!draft.effectiveOn || !draft.expiresOn) return "Add start and end dates.";
-      const dates = agreementDateRule(draft.effectiveOn, draft.expiresOn);
+      const dates = dateIssue();
       if (dates) return dates;
     }
     if (index === 1) {
       if (!paid) return "Enter the monthly amount.";
+      if (campaignPayIssue(draft.campaignPay)) return campaignPayIssue(draft.campaignPay);
       if (draft.platforms.length === 0) return "Turn on at least one platform.";
       const empty = draft.platforms.filter((platform) => !AGREEMENT_POST_TYPES[platform].some((type) => (draft.counts[countKey(platform, type)] || 0) > 0));
       if (empty.length > 0) return `Add posts for ${joinAnd(empty)}, or turn it off.`;
@@ -403,9 +480,8 @@ export function AccountAgreement({
     setConfirmEnd(false);
     setConfirmDelete(false);
     setShowServer(false);
-    setHoldNew(false);
     const agreement = agreements.find((item) => item.id === agreementId);
-    if (agreement?.phase === "draft" && agreement.id === editableId) {
+    if (agreement?.phase === "draft") {
       setDraft(draftFrom(agreement.source));
       clearPicked();
       setRemovedPdf(false);
@@ -455,14 +531,14 @@ export function AccountAgreement({
           past={past}
           toast={toast && showServer ? toast : ""}
           onCloseNotice={clearNotice}
-          holdNew={holdNew}
-          onHoldNew={() => setHoldNew(true)}
           onOpen={openAgreement}
           onStartBlank={() => {
             setOpenId("new");
             setStep(0);
             setError("");
-            setHoldNew(false);
+            setDraft(draftFrom(BLANK_SEED));
+            clearPicked();
+            setRemovedPdf(false);
           }}
         />
       ) : null}
@@ -491,6 +567,7 @@ export function AccountAgreement({
               <>
               <form id={`${id}-wizard`} action={saveAgreementAction} className="flex flex-col gap-[22px]">
                 <HiddenTerms code={code} draft={draft} seed={seed} />
+                {editingId ? <input type="hidden" name="agreementId" value={editingId} /> : null}
                 <input type="hidden" name="returnStep" value={String(step)} />
                 {removedPdf && !pickedPdf ? <input type="hidden" name="removePdf" value="1" /> : null}
                 <ol aria-label="Steps" className="grid grid-cols-4 gap-2">
@@ -522,19 +599,44 @@ export function AccountAgreement({
                     </div>
                     <div className="flex flex-wrap gap-4">
                       <div className="flex flex-[1_1_220px] flex-col gap-2">
-                        <label htmlFor={`${id}-start`} className="text-base font-semibold">
-                          Starts
-                        </label>
-                        <input id={`${id}-start`} type="date" value={draft.effectiveOn} onChange={(event) => patch({ effectiveOn: event.target.value })} className={`${fieldClass} ${error && agreementDateRule(draft.effectiveOn, draft.expiresOn)?.includes("start") ? "border-[#9B2C1F]" : "border-[#CDBDBA]"}`} />
+                        <span className="text-base font-semibold">Starts</span>
+                        <FilterDatePicker
+                          variant="composer"
+                          label="Starts"
+                          placeholder="Start date"
+                          value={draft.effectiveOn}
+                          max={draft.expiresOn || undefined}
+                          unavailable={(day) => dayTaken(day, "start")}
+                          invalid={Boolean(error && (dateIssue().includes("start") || dateIssue() === OVERLAP_NOTE))}
+                          onChange={(value) => patch({ effectiveOn: value })}
+                        />
                       </div>
                       <div className="flex flex-[1_1_220px] flex-col gap-2">
-                        <label htmlFor={`${id}-end`} className="text-base font-semibold">
-                          Ends
-                        </label>
-                        <input id={`${id}-end`} type="date" value={draft.expiresOn} onChange={(event) => patch({ expiresOn: event.target.value })} className={`${fieldClass} ${error && agreementDateRule(draft.effectiveOn, draft.expiresOn)?.includes("end") ? "border-[#9B2C1F]" : "border-[#CDBDBA]"}`} />
+                        <span className="text-base font-semibold">Ends</span>
+                        <FilterDatePicker
+                          variant="composer"
+                          label="Ends"
+                          placeholder="End date"
+                          value={draft.expiresOn}
+                          min={draft.effectiveOn || undefined}
+                          unavailable={(day) => dayTaken(day, "end")}
+                          invalid={Boolean(error && (dateIssue().includes("end") || dateIssue() === OVERLAP_NOTE))}
+                          onChange={(value) => patch({ expiresOn: value })}
+                        />
                       </div>
                     </div>
                     <p className="text-sm text-[#4A3A37]">Start on the 1st. End on the last day of the month. The post count applies to each of those months.</p>
+                    {takenMonths.length ? (
+                      <div className="rounded-2xl bg-[#F7F3F2] px-4 py-3.5">
+                        <p className="text-[15px] font-semibold">Already covered</p>
+                        <ul className="mt-2 flex flex-wrap gap-2">
+                          {takenMonths.map((month) => (
+                            <li key={month} className="rounded-full bg-white px-3 py-1 text-sm font-medium text-ink">{takenMonthLabel(month)}</li>
+                          ))}
+                        </ul>
+                        <p className="mt-2 text-sm leading-normal text-[#4A3A37]">Those days stay unavailable, so this agreement cannot overlap another one.</p>
+                      </div>
+                    ) : null}
                     {datesSet ? (
                       <div className="rounded-2xl bg-[#F7F3F2] px-4 py-3.5">
                         {draftMonths.length > 0 ? (
@@ -575,6 +677,25 @@ export function AccountAgreement({
                           value={draft.monthly}
                           onChange={(event) => patch({ monthly: event.target.value })}
                           className="min-w-0 flex-1 border-0 bg-transparent text-2xl font-semibold text-ink outline-none"
+                        />
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <label htmlFor={`${id}-campaign-pay`} className="text-base font-semibold">
+                        Campaign price <span className="text-sm font-normal text-[#6B5A57]">Optional</span>
+                      </label>
+                      <span className="text-sm text-[#4A3A37]">Sets {first}’s campaign price. A campaign can still use a different amount.</span>
+                      <span className={`flex h-[60px] w-[220px] items-center rounded-[14px] border bg-white px-4 ${campaignPayIssue(draft.campaignPay) ? "border-[#9B2C1F]" : "border-[#CDBDBA]"}`}>
+                        <span aria-hidden="true" className="pr-1.5 text-[22px] text-[#6B5A57]">
+                          $
+                        </span>
+                        <input
+                          id={`${id}-campaign-pay`}
+                          inputMode="decimal"
+                          value={draft.campaignPay}
+                          onChange={(event) => patch({ campaignPay: event.target.value })}
+                          placeholder="Leave blank to skip"
+                          className="min-w-0 flex-1 border-0 bg-transparent text-2xl font-semibold text-ink outline-none placeholder:text-base placeholder:font-normal"
                         />
                       </span>
                     </div>
@@ -713,6 +834,7 @@ export function AccountAgreement({
                         ["Dates", draft.effectiveOn && draft.expiresOn ? `${dayLabel(draft.effectiveOn)} – ${dayLabel(draft.expiresOn)}` : "—", 0],
                         ["Months", draftMonths.length ? `${draftMonths.length} · ${joinAnd(draftMonths)}` : datesSet ? "No full month" : "—", 0],
                         ["Paid each month", paid || "—", 1],
+                        ["Campaign price", campaignPaid || "Not set", 1],
                         ["Posts each month", `${total} · ${kinds.join(" · ") || "—"}`, 1],
                         ["Where", draft.platforms.join(", ") || "—", 1],
                         ["Sponsorship disclosure", "Included", 2],
@@ -817,7 +939,7 @@ export function AccountAgreement({
                   disabled={!submitReady}
                   onClick={(event) => {
                     restoreFile();
-                    const dates = agreementDateRule(draft.effectiveOn || null, draft.expiresOn || null);
+                    const dates = dateIssue() || campaignPayIssue(draft.campaignPay);
                     if (!dates) return;
                     event.preventDefault();
                     setError(dates);
@@ -899,7 +1021,9 @@ export function AccountAgreement({
 
 function agreementMeta(agreement: AgreementView) {
   const posts = `${agreement.postTotal} ${agreement.postTotal === 1 ? "post" : "posts"}`;
-  return agreement.monthly ? `${agreement.monthly}/month · ${posts}` : posts;
+  const campaign = agreement.campaignPay ? `${agreement.campaignPay} per campaign` : "";
+  const base = agreement.monthly ? `${agreement.monthly}/month · ${posts}` : posts;
+  return campaign ? `${base} · ${campaign}` : base;
 }
 
 function agreementDates(agreement: AgreementView) {
@@ -934,8 +1058,6 @@ function AgreementList({
   past,
   toast,
   onCloseNotice,
-  holdNew,
-  onHoldNew,
   onOpen,
   onStartBlank,
 }: {
@@ -950,12 +1072,9 @@ function AgreementList({
   past: AgreementView[];
   toast: string;
   onCloseNotice: () => void;
-  holdNew: boolean;
-  onHoldNew: () => void;
   onOpen: (id: string) => void;
   onStartBlank: () => void;
 }) {
-  const fresh = current.length + sent.length + drafts.length + past.length === 0;
   return (
     <div className="flex flex-col gap-[18px]">
       <div className="flex flex-wrap items-end gap-3.5">
@@ -963,20 +1082,9 @@ function AgreementList({
           <h2 className="text-[28px] font-normal leading-tight">Agreements</h2>
           <p className="text-[15px] text-[#4A3A37]">{first}’s current agreement, drafts you’re working on, and agreements already sent.</p>
         </div>
-        {fresh ? (
-          <button type="button" onClick={onStartBlank} className={inkButton}>+ New agreement</button>
-        ) : canReplace ? (
-          <form action={replaceAgreementAction}>
-            <input type="hidden" name="code" value={code} />
-            {replaceNeedsNote ? <input type="hidden" name="note" value="Replaced with a new agreement." /> : null}
-            <button type="submit" className={inkButton}>+ New agreement</button>
-          </form>
-        ) : (
-          <button type="button" onClick={onHoldNew} className={inkButton}>+ New agreement</button>
-        )}
+        <button type="button" onClick={onStartBlank} className={inkButton}>+ New agreement</button>
       </div>
       {toast ? <FlashNotice message={toast} onClose={onCloseNotice} /> : null}
-      {holdNew ? <p className="text-sm text-[#4A3A37]">{sent.length ? `The sent agreement is still waiting on ${first}. A reply does not replace it. Withdraw it to send it back to Drafts.` : "End the active agreement before starting another. It is under Current."}</p> : null}
 
       <section aria-labelledby="current-agreements" className="flex flex-col gap-2.5">
         <h3 id="current-agreements" className="text-lg font-semibold">Current</h3>
@@ -1013,7 +1121,7 @@ function AgreementList({
         </h3>
         {drafts.map((agreement) => (
           <div key={agreement.id} className="flex flex-col gap-3 rounded-[22px] border-[1.5px] border-dashed border-[#CDBDBA] bg-white px-[22px] py-[18px]">
-            <AgreementCard agreement={agreement} first={first} bare onOpen={onOpen} action={agreement.id === editableId ? "Continue editing" : "View"} />
+            <AgreementCard agreement={agreement} first={first} bare onOpen={onOpen} action="Continue editing" />
             <DraftDelete code={code} agreement={agreement} first={first} />
           </div>
         ))}
@@ -1204,6 +1312,7 @@ function ReadAgreement({
   ].filter(Boolean).join(", ");
   const glance = [
     ["Paid each month", agreement.monthly || "—"],
+    ["Campaign price", agreement.campaignPay || "Not set"],
     ["Posts each month", String(total)],
     ["Where", agreement.platforms.join(", ") || "—"],
     ["What kind", kinds],

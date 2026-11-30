@@ -9,6 +9,7 @@ import {
   CAMPAIGN_PLATFORMS,
   DEFAULT_CAMPAIGN_DISCLOSURE,
   DEFAULT_CAMPAIGN_LINK_INSTRUCTIONS,
+  REQUIRED_CAMPAIGN_TAG,
   campaignStepError,
   type CampaignFlowInput,
 } from "@/lib/affiliate/campaign-record";
@@ -17,6 +18,7 @@ export type CampaignAffiliateOption = {
   code: string;
   name: string;
   email: string;
+  campaignPay?: string;
 };
 
 export type CampaignPerformanceRates = {
@@ -78,13 +80,13 @@ function paymentCents(value: string) {
   return Math.round(dollars * 100);
 }
 
-function Chip({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: string }) {
+function Chip({ pressed, onClick, children, compact = false }: { pressed: boolean; onClick: () => void; children: string; compact?: boolean }) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
       onClick={onClick}
-      className={`inline-flex h-10 items-center rounded-full border px-4 text-sm font-medium ${pressed ? "border-ink bg-ink text-white" : "border-[#CDBDBA] bg-white text-ink"}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-full border font-medium leading-none ${compact ? "h-9 px-3 text-[13px]" : "h-10 px-4 text-sm"} ${pressed ? "border-ink bg-ink text-white" : "border-[#CDBDBA] bg-white text-ink"}`}
     >
       {children}
     </button>
@@ -108,6 +110,8 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
   const [amt, setAmt] = useState("");
   const [sel, setSel] = useState<string[]>([]);
   const [over, setOver] = useState<Record<string, string>>({});
+  const [customPrice, setCustomPrice] = useState<string[]>([]);
+  const [campaignChoice, setCampaignChoice] = useState<string[]>([]);
   const campaignPrice = useRef(amt);
   const [err, setErr] = useState("");
   const [toast, setToast] = useState("");
@@ -116,6 +120,19 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
   const [saving, setSaving] = useState(false);
 
   const postsN = /^\d+$/.test(posts.trim()) ? Number(posts) : 0;
+  const agreedPay = (code: string) => affiliates.find((affiliate) => affiliate.code === code)?.campaignPay ?? "";
+  const choiceFor = (code: string) => {
+    if (customPrice.includes(code)) return "custom" as const;
+    if (campaignChoice.includes(code)) return "campaign" as const;
+    if (paymentCents(agreedPay(code)) > 0) return "agreement" as const;
+    return "campaign" as const;
+  };
+  const priceFor = (code: string) => {
+    const choice = choiceFor(code);
+    if (choice === "agreement") return agreedPay(code);
+    if (choice === "custom") return over[code] ?? (paymentCents(agreedPay(code)) > 0 ? agreedPay(code) : amt);
+    return amt;
+  };
   const flow = (): CampaignFlowInput => ({
     mode: "sent",
     name,
@@ -132,11 +149,10 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
     baseMode: "campaign",
     amount: amt,
     performancePay: performance,
-    affiliates: sel.map((code) => ({ code, amount: over[code] ?? amt })),
+    affiliates: sel.map((code) => ({ code, amount: priceFor(code) })),
   });
   const firstBad = [0, 1, 2, 3].find((item) => campaignStepError(item, flow())) ?? -1;
   const badBorder = (empty: boolean) => (err && empty ? "#9B2C1F" : "#CDBDBA");
-  const priceFor = (code: string) => over[code] ?? amt;
   const unitCents = (code: string) => paymentCents(priceFor(code));
   const budget = sel.reduce((sum, code) => sum + unitCents(code), 0);
   const baseCents = paymentCents(amt);
@@ -165,6 +181,29 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
       if (value === amt) delete next[code];
       else next[code] = value;
       return next;
+    });
+    setErr("");
+  }
+
+  function chooseCampaignPrice(code: string) {
+    setCustomPrice((current) => current.filter((item) => item !== code));
+    setCampaignChoice((current) => (current.includes(code) ? current : [...current, code]));
+    setAffiliatePrice(code, amt);
+  }
+
+  function chooseAgreementPrice(code: string) {
+    setCustomPrice((current) => current.filter((item) => item !== code));
+    setCampaignChoice((current) => current.filter((item) => item !== code));
+    setAffiliatePrice(code, agreedPay(code));
+  }
+
+  function chooseDifferentPrice(code: string) {
+    setCampaignChoice((current) => current.filter((item) => item !== code));
+    setCustomPrice((current) => (current.includes(code) ? current : [...current, code]));
+    setOver((current) => {
+      if (current[code] != null) return current;
+      const agreed = agreedPay(code);
+      return { ...current, [code]: paymentCents(agreed) > 0 ? agreed : amt };
     });
     setErr("");
   }
@@ -367,15 +406,20 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
                     <span>Guidelines and instructions <span className="text-[#9B2C1F]">*</span></span>
                     <textarea id="cGuide" rows={3} value={guide} onChange={(event) => { setGuide(event.target.value); setErr(""); }} placeholder="What to show, key points, anything to avoid" className="resize-y rounded-xl border bg-white px-3.5 py-2.5 text-[15px] font-normal leading-normal text-ink outline-none" style={{ borderColor: badBorder(!guide.trim()) }} />
                   </label>
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-sm font-semibold">Caption tag <span className="text-[#9B2C1F]">*</span></span>
+                    <p className="flex h-[46px] items-center rounded-xl border border-[#CDBDBA] bg-[#F7F3F2] px-3.5 text-[15px] font-medium text-ink">{REQUIRED_CAMPAIGN_TAG}</p>
+                    <span className="text-[13px] font-normal text-[#6B5A57]">Required in the caption so the post can track.</span>
+                  </div>
                   <label htmlFor="cDisc" className="flex flex-col gap-1.5 text-sm font-semibold">
-                    <span>Required FTC disclosure <span className="text-[#9B2C1F]">*</span></span>
+                    <span>FTC disclosure <span className={quiet}>(optional)</span></span>
                     <input id="cDisc" value={disc} onChange={(event) => { setDisc(event.target.value); setErr(""); }} className={inputClass} style={{ borderColor: "#CDBDBA" }} />
-                    <span className="text-[13px] font-normal text-[#6B5A57]">Optional in the caption. It is not required for the post to track.</span>
+                    <span className="text-[13px] font-normal text-[#6B5A57]">Optional in the caption.</span>
                   </label>
                   <label htmlFor="cLink" className="flex flex-col gap-1.5 text-sm font-semibold">
-                    <span>Tracking link instructions <span className="text-[#9B2C1F]">*</span></span>
+                    <span>Tracking link instructions <span className={quiet}>(optional)</span></span>
                     <input id="cLink" value={linkI} onChange={(event) => { setLinkI(event.target.value); setErr(""); }} className={inputClass} style={{ borderColor: "#CDBDBA" }} />
-                    <span className="text-[13px] font-normal text-[#6B5A57]">Optional in the caption. The post tracks when it tags @myleaderhealth.</span>
+                    <span className="text-[13px] font-normal text-[#6B5A57]">Optional in the caption.</span>
                   </label>
                 </div>
               ) : null}
@@ -401,9 +445,9 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
                         aria-checked={performance}
                         aria-label="Performance-based payments"
                         onClick={() => { setPerformance((on) => !on); setErr(""); }}
-                        className={`relative mt-0.5 h-6 w-10 shrink-0 rounded-full ${performance ? "bg-ink" : "bg-[#DCCFCC]"}`}
+                        className={`relative mt-0.5 h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ease-out motion-reduce:transition-none ${performance ? "bg-ink" : "bg-[#DCCFCC]"}`}
                       >
-                        <span className={`absolute top-[3px] size-[18px] rounded-full bg-white ${performance ? "left-[19px]" : "left-[3px]"}`} />
+                        <span className={`absolute top-[3px] left-[3px] size-[18px] rounded-full bg-white shadow-[0_1px_2px_rgba(51,19,15,0.18)] transition-transform duration-200 ease-out motion-reduce:transition-none ${performance ? "translate-x-4" : "translate-x-0"}`} />
                       </button>
                       <span className="flex flex-col gap-1">
                         <span className="text-[15px] font-semibold text-ink">Add performance-based payments</span>
@@ -429,8 +473,8 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
                     <span className="text-sm text-[#4A3A37]">Estimated payment per affiliate</span>
                     <span className="text-[26px] font-semibold">{money(estimate)}</span>
                     <span className="text-[13px] text-[#6B5A57]">
-                      One payment when all posts are verified
-                      {performance ? " · performance pay is added after results" : ""}
+                      One payment when all posts are verified. An affiliate with a campaign price set on their agreement uses that amount instead.
+                      {performance ? " Performance pay is added after results." : ""}
                     </span>
                   </div>
                 </div>
@@ -438,39 +482,69 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
               {step === 3 ? (
                 <div className="flex flex-col gap-4">
                   <h3 className="text-[22px] font-semibold">Invite affiliates <span className="text-[#9B2C1F]">*</span></h3>
-                  <p className="text-sm text-[#4A3A37]">Invite at least one affiliate. Only these affiliates will see the campaign. Each one is paid the campaign price. Change the amount only when that affiliate has a different price.</p>
+                  <p className="text-sm text-[#4A3A37]">Invite at least one affiliate. Someone with a campaign price set on their agreement starts on that amount. Choose this campaign’s price, or a different price, only when they should be paid something else.</p>
                   {affiliates.length === 0 ? <p className="text-sm text-[#6B5A57]">No affiliate accounts yet.</p> : null}
                   {affiliates.map((affiliate) => {
                     const on = sel.includes(affiliate.code);
                     return (
-                      <div key={affiliate.code} className="flex flex-wrap items-center gap-3.5 rounded-2xl border-[1.5px] px-3.5 py-3" style={{ borderColor: on ? "#33130F" : "#E8DEDC" }}>
-                        <label className="flex min-h-11 min-w-[260px] flex-1 cursor-pointer items-center gap-3">
-                          <input
-                            type="checkbox"
-                            checked={on}
-                            onChange={() => {
-                              setSel(on ? sel.filter((code) => code !== affiliate.code) : [...sel, affiliate.code]);
-                              setErr("");
-                            }}
-                            className="size-5 accent-ink"
-                          />
-                          <span className="flex size-9 items-center justify-center rounded-full bg-[#F3CFCB] text-xs font-semibold">{initials(affiliate.name)}</span>
-                          <span className="flex flex-col">
-                            <span className="text-base font-semibold">{affiliate.name}</span>
-                            <span className="text-[13px] text-[#6B5A57]">{affiliate.email}</span>
-                          </span>
-                        </label>
-                        {on ? (
-                          <div className="flex items-center gap-2">
-                            <span className="text-[13px] text-[#6B5A57]">for the campaign</span>
-                            <span className="flex h-10 items-center rounded-[10px] border border-[#CDBDBA] px-2.5">
+                      <div key={affiliate.code} className="@container flex flex-col rounded-2xl border-[1.5px] px-3.5 py-3" style={{ borderColor: on ? "#33130F" : "#E8DEDC" }}>
+                        <div className="flex flex-col gap-3 @min-[740px]:flex-row @min-[740px]:items-center @min-[740px]:justify-between">
+                          <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3">
+                            <input
+                              type="checkbox"
+                              checked={on}
+                              onChange={() => {
+                                setSel(on ? sel.filter((code) => code !== affiliate.code) : [...sel, affiliate.code]);
+                                setErr("");
+                              }}
+                              className="size-5 shrink-0 accent-ink"
+                            />
+                            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#F3CFCB] text-xs font-semibold">{initials(affiliate.name)}</span>
+                            <span className="flex min-w-0 flex-col">
+                              <span className="truncate text-base font-semibold leading-5">{affiliate.name}</span>
+                              <span className="text-[13px] leading-5 text-[#6B5A57]">
+                                {affiliate.email.includes("@") ? (
+                                  <>
+                                    {affiliate.email.slice(0, affiliate.email.lastIndexOf("@"))}
+                                    <wbr />
+                                    {affiliate.email.slice(affiliate.email.lastIndexOf("@"))}
+                                  </>
+                                ) : (
+                                  affiliate.email
+                                )}
+                              </span>
+                            </span>
+                          </label>
+                          {on ? (
+                            <div className="flex flex-wrap items-center gap-1.5 pl-20 @min-[740px]:shrink-0 @min-[740px]:flex-nowrap @min-[740px]:pl-0">
+                              {paymentCents(affiliate.campaignPay ?? "") > 0 ? (
+                                <Chip compact pressed={choiceFor(affiliate.code) === "agreement"} onClick={() => chooseAgreementPrice(affiliate.code)}>
+                                  {`${money(paymentCents(affiliate.campaignPay ?? ""))} campaign price on agreement`}
+                                </Chip>
+                              ) : null}
+                              <Chip compact pressed={choiceFor(affiliate.code) === "campaign"} onClick={() => chooseCampaignPrice(affiliate.code)}>
+                                {baseCents > 0 ? `${money(baseCents)} this campaign` : "This campaign"}
+                              </Chip>
+                              <Chip compact pressed={choiceFor(affiliate.code) === "custom"} onClick={() => chooseDifferentPrice(affiliate.code)}>
+                                Different price
+                              </Chip>
+                            </div>
+                          ) : null}
+                        </div>
+                        {on && customPrice.includes(affiliate.code) ? (
+                          <div className="mt-3 flex items-center gap-3 border-t border-[#EFE7E5] pt-3 pl-20 @min-[740px]:justify-end @min-[740px]:pl-0">
+                            <label htmlFor={`price-${affiliate.code}`} className="text-[13px] text-[#6B5A57]">
+                              Campaign price for {affiliate.name}
+                            </label>
+                            <span className="flex h-9 items-center rounded-full border border-[#CDBDBA] bg-white px-3 focus-within:border-ink">
                               <span aria-hidden="true" className="text-[#6B5A57]">$</span>
                               <input
-                                aria-label={`Payment for ${affiliate.name}`}
+                                id={`price-${affiliate.code}`}
                                 inputMode="decimal"
+                                placeholder="0"
                                 value={priceFor(affiliate.code)}
                                 onChange={(event) => setAffiliatePrice(affiliate.code, event.target.value)}
-                                className="w-[70px] border-0 bg-transparent text-[15px] font-semibold text-ink outline-none"
+                                className="w-[72px] border-0 bg-transparent pl-1 text-[15px] font-semibold text-ink outline-none"
                               />
                             </span>
                           </div>
@@ -485,14 +559,14 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
                   <h3 className="text-[22px] font-semibold">Review and send</h3>
                   {[
                     { title: "Details", lines: [name, `${showDay(start)} – ${showDay(end)} · ${plats.join(", ")}`, ...(goal.trim() ? [`Goal: ${goal.trim()}`] : [])], edit: 0 },
-                    { title: "Content", lines: [`${postsN} × ${types.join(" or ")} per affiliate`, `Disclosure: “${disc}”`], edit: 1 },
+                    { title: "Content", lines: [`${postsN} × ${types.join(" or ")} per affiliate`, `Tag ${REQUIRED_CAMPAIGN_TAG} in the caption`, ...(disc.trim() ? [`Disclosure: “${disc.trim()}”`] : []), ...(linkI.trim() ? [`Tracking link: ${linkI.trim()}`] : [])], edit: 1 },
                     { title: "Payment", lines: [`${money(baseCents)} per campaign, fixed`, performance ? "Performance-based pay: on. Views, engagements, verified link clicks, and eligible page views." : "Performance-based pay: off"], edit: 2 },
                     {
                       title: "Affiliates",
                       lines: sel.length ? sel.map((code) => {
                         const affiliate = affiliates.find((item) => item.code === code);
                         const unit = money(unitCents(code));
-                        const total = `${unit} for the campaign`;
+                        const total = choiceFor(code) === "agreement" ? `${unit} campaign price on agreement` : `${unit} this campaign`;
                         return `${affiliate?.name ?? code} · ${total}`;
                       }) : ["Invite at least one affiliate."],
                       edit: 3,

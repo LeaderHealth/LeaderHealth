@@ -478,7 +478,7 @@ export async function savePendingAffiliateOrder(input: { code: string; orderId: 
     const affiliate = await tx.get(affiliateRef);
     if (!affiliate.exists || affiliate.data()?.active !== true) return "inactive" as const;
     const campaign = storedCampaign(input.campaign, code);
-    tx.set(orderRef, { code, orderId, commissioned: false, ...(campaign ? { campaign } : {}) });
+    tx.set(orderRef, { code, orderId, commissioned: false, createdAt: new Date().toISOString(), ...(campaign ? { campaign } : {}) });
     return "saved" as const;
   });
 }
@@ -501,14 +501,24 @@ export async function pendingAffiliateCode(orderId: string) {
   return normalizeAffiliateCode(snap.data()?.code);
 }
 
+export type UncommissionedPendingOrder = { code: string; createdAt: string };
+
+function pendingStamp(value: unknown) {
+  if (typeof value === "string" && value) return value;
+  if (value && typeof value === "object" && "toDate" in value && typeof value.toDate === "function") return value.toDate().toISOString();
+  return "";
+}
+
 export async function loadUncommissionedPendingOrders() {
-  const rows = new Map<string, string>();
+  const rows = new Map<string, UncommissionedPendingOrder>();
   if (!affiliateFirebaseConfigured()) return rows;
   const snap = await affiliateFirestore().collection("pendingOrders").where("commissioned", "==", false).get();
   for (const doc of snap.docs) {
-    const code = normalizeAffiliateCode(doc.data().code);
+    const data = doc.data();
+    const code = normalizeAffiliateCode(data.code);
     const orderId = orderDocId(doc.id);
-    if (code && orderId) rows.set(orderId, code);
+    const createdAt = pendingStamp(data.createdAt) || doc.createTime?.toDate().toISOString() || "";
+    if (code && orderId) rows.set(orderId, { code, createdAt });
   }
   return rows;
 }

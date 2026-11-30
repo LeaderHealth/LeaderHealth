@@ -47,6 +47,7 @@ test("campaign send requires each step before it stores a brief", () => {
   assert.equal(campaignStepError(0, { ...ready, name: "" }), "Add a campaign name.");
   assert.equal(campaignStepError(0, { ...ready, platforms: [] }), "Pick at least one platform.");
   assert.equal(campaignStepError(1, { ...ready, posts: "0" }), "Posts required must be 1 or more.");
+  assert.equal(campaignStepError(1, { ...ready, disclosure: "", linkInstructions: "" }), "");
   assert.equal(campaignStepError(2, { ...ready, amount: "0" }), "Enter a base payment, like 150.");
   assert.equal(campaignStepError(3, { ...ready, affiliates: [] }), "Invite at least one affiliate.");
   const saved = readCampaignFlow(ready);

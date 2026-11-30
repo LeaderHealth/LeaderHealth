@@ -2,24 +2,31 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { DateRangeBar } from "./DateRangeBar";
 import {
+  appliedBounds,
+  appliedVersus,
   axisCount,
   chartMax,
   compactCount,
-  daySpan,
   deltaLabel,
+  inclusiveDays,
   linePath,
+  metricFigure,
   postEngagement,
   postsIn,
+  previousBounds,
   rangeLabel,
   shortDay,
+  storedMetric,
+  sumStored,
+  type AppliedRange,
   type BoardPlatform,
   type StatsBoardPost,
 } from "@/lib/affiliate/stats-board";
 
 export type AdminSocialPost = StatsBoardPost & { code: string; name: string };
 
-const ranges = ["7", "30", "90"] as const;
 const platforms = [
   ["all", "All"],
   ["instagram", "Instagram"],
@@ -29,12 +36,6 @@ const platforms = [
 ] as const;
 const selectedChip = "border-ink bg-ink text-white";
 const quietChip = "border-[#CDBDBA] bg-white text-ink";
-
-function shiftBefore(day: string) {
-  const date = new Date(`${day}T00:00:00.000Z`);
-  date.setUTCDate(date.getUTCDate() - 1);
-  return date.toISOString().slice(0, 10);
-}
 
 function sum(posts: AdminSocialPost[], value: (post: AdminSocialPost) => number) {
   return posts.reduce((total, post) => total + value(post), 0);
@@ -58,46 +59,48 @@ function Chip({ pressed, onClick, children }: { pressed: boolean; onClick: () =>
 }
 
 export function AdminSocialStats({ today, posts }: { today: string; posts: AdminSocialPost[] }) {
-  const [range, setRange] = useState<(typeof ranges)[number]>("30");
+  const [range, setRange] = useState<AppliedRange>("this");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
   const [platform, setPlatform] = useState<BoardPlatform>("all");
-  const days = Number(range);
-  const currentDays = useMemo(() => daySpan(today, days), [today, days]);
-  const previousDays = useMemo(() => daySpan(shiftBefore(currentDays[0] ?? today), days), [currentDays, today, days]);
+  const bounds = appliedBounds(today, range, customFrom, customTo);
+  const currentDays = useMemo(() => inclusiveDays(bounds.start, bounds.end), [bounds.start, bounds.end]);
+  const earlier = previousBounds(bounds, range);
+  const previousDays = useMemo(() => inclusiveDays(earlier.start, earlier.end), [earlier.start, earlier.end]);
   const current = postsIn(posts, currentDays, platform) as AdminSocialPost[];
   const previous = postsIn(posts, previousDays, platform) as AdminSocialPost[];
-  const views = sum(current, (post) => post.views);
-  const previousViews = sum(previous, (post) => post.views);
+  const views = sumStored(current.map((post) => post.views));
+  const previousViews = sumStored(previous.map((post) => post.views));
   const engagements = sum(current, postEngagement);
   const previousEngagements = sum(previous, postEngagement);
-  const rate = views > 0 ? (engagements / views) * 100 : 0;
-  const previousRate = previousViews > 0 ? (previousEngagements / previousViews) * 100 : 0;
-  const viewSeries = currentDays.map((day) => sum(current.filter((post) => post.postedOn === day), (post) => post.views));
+  const viewCount = views ?? 0;
+  const previousViewCount = previousViews ?? 0;
+  const rate = viewCount > 0 ? (engagements / viewCount) * 100 : 0;
+  const previousRate = previousViewCount > 0 ? (previousEngagements / previousViewCount) * 100 : 0;
+  const viewSeries = currentDays.map((day) => sumStored(current.filter((post) => post.postedOn === day).map((post) => post.views)) ?? 0);
   const engagementSeries = currentDays.map((day) => sum(current.filter((post) => post.postedOn === day), postEngagement));
   const viewMax = chartMax(viewSeries);
   const engagementMax = chartMax(engagementSeries);
   const viewLine = linePath(viewSeries, viewMax, 10, 190);
-  const likes = sum(current, (post) => post.likes);
-  const comments = sum(current, (post) => post.comments);
-  const shares = sum(current, (post) => post.shares);
-  const saves = sum(current, (post) => post.saves);
   const breakdown = [
-    ["Likes", likes],
-    ["Comments", comments],
-    ["Shares", shares],
-    ["Saves", saves],
+    ["Likes", sumStored(current.map((post) => post.likes)), true],
+    ["Comments", sumStored(current.map((post) => post.comments)), true],
+    ["Shares", sumStored(current.map((post) => post.shares)), true],
+    ["Saves", sumStored(current.map((post) => post.saves)), true],
   ] as const;
   const affiliates = [...current.reduce((rows, post) => {
-    const row = rows.get(post.code) ?? { code: post.code, name: post.name, posts: 0, views: 0, engagements: 0 };
+    const row = rows.get(post.code) ?? { code: post.code, name: post.name, posts: 0, views: null as number | null, engagements: 0 };
     row.posts += 1;
-    row.views += post.views;
+    const storedViews = storedMetric(post.views);
+    if (storedViews != null) row.views = (row.views ?? 0) + storedViews;
     row.engagements += postEngagement(post);
     rows.set(post.code, row);
     return rows;
-  }, new Map<string, { code: string; name: string; posts: number; views: number; engagements: number }>()).values()].sort((a, b) => b.views - a.views || b.engagements - a.engagements || a.name.localeCompare(b.name));
+  }, new Map<string, { code: string; name: string; posts: number; views: number | null; engagements: number }>()).values()].sort((a, b) => (b.views ?? 0) - (a.views ?? 0) || b.engagements - a.engagements || a.name.localeCompare(b.name));
   const start = currentDays[0] ?? today;
   const middle = currentDays[Math.floor(currentDays.length / 2)] ?? today;
   const end = currentDays.at(-1) ?? today;
-  const versus = `vs. previous ${days} days`;
+  const versus = appliedVersus(range);
 
   return (
     <div className="flex flex-col gap-5">
@@ -106,18 +109,22 @@ export function AdminSocialStats({ today, posts }: { today: string; posts: Admin
           <h2 className="text-2xl">Social media</h2>
           <p className="mt-2 max-w-2xl text-sm text-brown">Same views and engagements used for social pay. Approving and sending money stays in Payouts.</p>
         </div>
-        <div className="flex flex-col items-start gap-1.5 sm:items-end">
-          <div role="group" aria-label="Date range" className="flex flex-wrap gap-2">
-            {ranges.map((item) => (
-              <Chip key={item} pressed={range === item} onClick={() => setRange(item)}>{`${item} days`}</Chip>
-            ))}
-          </div>
-          <span className="text-[13px] text-[#6B5A57]">{rangeLabel(start, end)}</span>
-        </div>
+        <DateRangeBar
+          range={range}
+          label={rangeLabel(start, end)}
+          onChange={(next) => {
+            setRange(next);
+            if (next === "custom" && !customFrom) {
+              setCustomFrom(start);
+              setCustomTo(end);
+            }
+          }}
+          custom={range === "custom" ? { from: customFrom || start, to: customTo || end, onFrom: setCustomFrom, onTo: setCustomTo, onApply: () => setRange("custom") } : null}
+        />
       </div>
 
       <section aria-label="Social media totals" className="grid grid-cols-2 gap-2.5 sm:gap-3.5 xl:grid-cols-4">
-        <Tile label="Views" value={compactCount(views)} detail={versus} current={views} previous={previousViews} />
+        <Tile label="Views" value={metricFigure(views)} detail={versus} current={viewCount} previous={previousViewCount} />
         <Tile label="Engagements" value={compactCount(engagements)} detail="Likes, comments, shares, saves" current={engagements} previous={previousEngagements} />
         <Tile label="Engagement rate" value={`${rate.toFixed(1)}%`} detail="Engagements ÷ views" current={rate} previous={previousRate} points />
         <Tile label="Published posts" value={compactCount(current.length)} detail={versus} current={current.length} previous={previous.length} />
@@ -133,7 +140,7 @@ export function AdminSocialStats({ today, posts }: { today: string; posts: Admin
           </div>
         </div>
         <div className="flex flex-wrap gap-5 text-sm text-[#4A3A37]">
-          <span className="inline-flex items-center gap-2"><span className="h-[3px] w-[18px] rounded-sm bg-ink" />Views <b className="text-ink">{compactCount(views)}</b></span>
+          <span className="inline-flex items-center gap-2"><span className="h-[3px] w-[18px] rounded-sm bg-ink" />Views <b className="text-ink">{metricFigure(views)}</b></span>
           <span className="inline-flex items-center gap-2"><span className="h-0 w-[18px] border-t-2 border-dashed border-[#D9534A]" />Engagements <b className="text-ink">{compactCount(engagements)}</b></span>
         </div>
         <div className="flex gap-2.5">
@@ -164,17 +171,17 @@ export function AdminSocialStats({ today, posts }: { today: string; posts: Admin
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
-          {breakdown.map(([label, value]) => {
-            const share = engagements > 0 ? Math.round((value / engagements) * 100) : 0;
+          {breakdown.map(([label, value, inEngagement]) => {
+            const share = inEngagement && value != null && engagements > 0 ? Math.round((value / engagements) * 100) : null;
             return (
               <div key={label} className="flex min-w-0 flex-col gap-2 rounded-2xl bg-[#F7F3F2] px-3.5 py-3 sm:px-4 sm:py-3.5">
                 <div className="flex items-baseline justify-between">
                   <span className="text-sm text-[#4A3A37]">{label}</span>
-                  <span className="text-[13px] text-[#6B5A57]">{share}%</span>
+                  <span className="text-[13px] text-[#6B5A57]">{share == null ? "" : `${share}%`}</span>
                 </div>
-                <span className="text-2xl font-medium">{compactCount(value)}</span>
+                <span className="text-2xl font-medium">{metricFigure(value)}</span>
                 <div className="h-1.5 rounded-full bg-[#E8DEDC]">
-                  <div className="h-1.5 rounded-full bg-ink" style={{ width: `${share}%` }} />
+                  <div className="h-1.5 rounded-full bg-ink" style={{ width: `${share ?? 0}%` }} />
                 </div>
               </div>
             );
@@ -198,9 +205,9 @@ export function AdminSocialStats({ today, posts }: { today: string; posts: Admin
                 <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm">
                   {[
                     ["Posts", compactCount(affiliate.posts)],
-                    ["Views", compactCount(affiliate.views)],
+                    ["Views", metricFigure(affiliate.views)],
                     ["Engagements", compactCount(affiliate.engagements)],
-                    ["Rate", affiliate.views > 0 ? `${((affiliate.engagements / affiliate.views) * 100).toFixed(1)}%` : "—"],
+                    ["Rate", (affiliate.views ?? 0) > 0 ? `${((affiliate.engagements / (affiliate.views ?? 0)) * 100).toFixed(1)}%` : "—"],
                   ].map(([label, value]) => (
                     <div key={label} className="min-w-0">
                       <dt className="text-xs font-semibold uppercase tracking-wide text-[#6B5A57]">{label}</dt>
@@ -230,9 +237,9 @@ export function AdminSocialStats({ today, posts }: { today: string; posts: Admin
                     </Link>
                   </td>
                   <td className="px-2 py-3 text-right tabular-nums">{compactCount(affiliate.posts)}</td>
-                  <td className="px-2 py-3 text-right font-semibold tabular-nums">{compactCount(affiliate.views)}</td>
+                  <td className="px-2 py-3 text-right font-semibold tabular-nums">{metricFigure(affiliate.views)}</td>
                   <td className="px-2 py-3 text-right tabular-nums">{compactCount(affiliate.engagements)}</td>
-                  <td className="px-2 py-3 text-right tabular-nums">{affiliate.views > 0 ? `${((affiliate.engagements / affiliate.views) * 100).toFixed(1)}%` : "—"}</td>
+                  <td className="px-2 py-3 text-right tabular-nums">{(affiliate.views ?? 0) > 0 ? `${((affiliate.engagements / (affiliate.views ?? 0)) * 100).toFixed(1)}%` : "—"}</td>
                 </tr>
               ))}
             </tbody>

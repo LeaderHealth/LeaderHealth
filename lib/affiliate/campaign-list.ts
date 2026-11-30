@@ -14,6 +14,17 @@ export type CampaignListPost = {
   postUrl?: string | null;
   publishedAt?: string | null;
   caption?: string;
+  liveFixNote?: string;
+};
+
+export type CampaignPayout = {
+  name: string;
+  requiredPosts: number;
+  verifiedPosts: number;
+  rateCents: number;
+  earnedCents: number;
+  earnedOn: string;
+  performance: boolean;
 };
 
 export type CampaignLivePost = {
@@ -151,6 +162,79 @@ function rateCents(record: MarketingCampaignRecord, code: string) {
   return record.affiliatePay.find((row) => row.code === code)?.amountCents ?? record.baseAmountCents;
 }
 
+export function campaignPayTerms(cents: number, required: number) {
+  const amount = money(cents);
+  if (required === 1) return `${amount} for the campaign, when the post is verified`;
+  if (required > 1) return `${amount} for the campaign, when all ${required} posts are verified`;
+  return `${amount} for the campaign`;
+}
+
+export function campaignVerifiedCount(posts: { contentStatus: string; publicationStatus: string | null; liveFixNote?: string }[]) {
+  return posts.filter((post) => campaignPostState(post) === "verified" && !post.liveFixNote?.trim()).length;
+}
+
+export function campaignFeeCents(required: number, verified: number, rate: number) {
+  if (required < 1 || verified < required || rate <= 0) return 0;
+  return rate;
+}
+
+export function campaignPayouts(input: {
+  records: MarketingCampaignRecord[];
+  code: string;
+  posts: { code: string; campaign: string; contentStatus: string; publicationStatus: string | null; publishedAt?: string | null; liveFixNote?: string }[];
+}): CampaignPayout[] {
+  return input.records.flatMap((record) => {
+    if (record.status === "draft") return [];
+    const own = input.posts.filter((post) => post.code === input.code && sameCampaign(post.campaign, record.name));
+    const invited = record.assignedCodes.includes(input.code);
+    const answer = record.responses.find((row) => row.code === input.code)?.status ?? null;
+    if (!invited || (answer === "declined" && own.length === 0)) return [];
+    const verifiedPosts = campaignVerifiedCount(own);
+    const requiredPosts = record.postsRequired;
+    const rate = rateCents(record, input.code);
+    const earnedCents = campaignFeeCents(requiredPosts, verifiedPosts, rate);
+    const earnedOn = earnedCents > 0
+      ? own
+          .filter((post) => campaignPostState(post) === "verified" && !post.liveFixNote?.trim())
+          .map((post) => (post.publishedAt ?? "").slice(0, 10))
+          .filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day))
+          .sort()
+          .at(-1) ?? ""
+      : "";
+    return [{
+      name: record.name,
+      requiredPosts,
+      verifiedPosts,
+      rateCents: rate,
+      earnedCents,
+      earnedOn,
+      performance: record.performancePay,
+    }];
+  });
+}
+
+function earnedDay(value: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
+}
+
+export function campaignCentsInRange(rows: readonly CampaignPayout[], start: string, end: string) {
+  const from = earnedDay(start);
+  const to = earnedDay(end);
+  if (!from || !to || from > to) return 0;
+  return rows.reduce((sum, row) => sum + (row.earnedCents > 0 && earnedDay(row.earnedOn) && row.earnedOn >= from && row.earnedOn <= to ? row.earnedCents : 0), 0);
+}
+
+export function campaignEarnedCents(rows: readonly CampaignPayout[]) {
+  return rows.reduce((sum, row) => sum + (row.earnedCents > 0 && earnedDay(row.earnedOn) ? row.earnedCents : 0), 0);
+}
+
+export function campaignPerformanceUnlocked(rows: CampaignPayout[], campaign: string) {
+  const name = campaign.trim().toLowerCase();
+  if (!name) return true;
+  const row = rows.find((item) => item.name.trim().toLowerCase() === name);
+  return Boolean(row && row.performance && row.earnedCents > 0);
+}
+
 function sameCampaign(left: string, right: string) {
   return left.trim().toLowerCase() === right.trim().toLowerCase();
 }
@@ -197,7 +281,7 @@ export function campaignListRows(input: {
         const invited = assigned.has(code);
         const own = byCode.get(code) ?? [];
         const states = own.map(campaignPostState);
-        const verified = states.filter((state) => state === "verified").length;
+        const verified = campaignVerifiedCount(own);
         const required = record.postsRequired;
         const answer = record.responses.find((row) => row.code === code)?.status ?? null;
         const state: CampaignAffiliateState =
@@ -208,7 +292,7 @@ export function campaignListRows(input: {
         }
         if (chips.length === 0) chips.push({ text: state === "declined" ? "Declined" : "Waiting for answer", state: "todo" });
         const rate = rateCents(record, code);
-        const earned = invited && required > 0 && verified >= required ? rate : 0;
+        const earned = invited ? campaignFeeCents(required, verified, rate) : 0;
         return {
           code,
           invited,
@@ -216,7 +300,7 @@ export function campaignListRows(input: {
           initials: initials(names.get(code) ?? code),
           state,
           posts: chips,
-          terms: invited ? `${money(rate)} for the campaign` : "Not invited · no campaign pay",
+          terms: invited ? campaignPayTerms(rate, required) : "Not invited · no campaign pay",
           earned,
           verified,
         };
@@ -280,4 +364,35 @@ export function campaignListRows(input: {
         })),
       };
     });
+}
+
+function countPair(value: string) {
+  const match = /^(\d+) of (\d+)/.exec(value);
+  return { current: match ? Number(match[1]) : 0, total: match ? Number(match[2]) : 0 };
+}
+
+export function campaignOverviewCounts(rows: readonly CampaignListModel[]) {
+  const active = rows.filter((row) => row.status === "active");
+  const joined = active.reduce(
+    (sum, row) => {
+      const pair = countPair(row.affiliateLine);
+      return { current: sum.current + pair.current, total: sum.total + pair.total };
+    },
+    { current: 0, total: 0 },
+  );
+  const posts = active.reduce(
+    (sum, row) => {
+      const pair = countPair(row.progress);
+      return { current: sum.current + pair.current, total: sum.total + pair.total };
+    },
+    { current: 0, total: 0 },
+  );
+  return {
+    active: active.length,
+    waiting: rows.filter((row) => row.status === "sent").length,
+    joined: joined.current,
+    invited: joined.total,
+    verified: posts.current,
+    required: posts.total,
+  };
 }

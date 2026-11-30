@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agreementCutMonths, agreementMonthEarning, agreementMonthPeriods, agreementPostMonth, postingMonthsOverlap, type AgreementForEarning, type PostForEarning } from "./agreement-earnings";
+import { agreementCutMonths, agreementMonthEarning, agreementMonthPeriods, agreementOverviewPill, agreementPostMonth, postingMonthsOverlap, reservedPostingMonths, type AgreementForEarning, type PostForEarning } from "./agreement-earnings";
 test("a post counts toward one month, and a later publish month wins", () => {
   assert.equal(earn([agreement()], four, "2026-12").verifiedPosts, 0);
   assert.equal(earn([agreement()], four, "2026-12").status, "short");
@@ -29,6 +29,17 @@ test("a new agreement cannot cover a month another agreement already covers", ()
   assert.equal(postingMonthsOverlap([existing], { effectiveOn: "2026-12-01", expiresOn: "2026-12-31" }), false);
   assert.equal(postingMonthsOverlap([agreement({ id: "old", expiresOn: "2027-01-05" })], { effectiveOn: "2027-01-06", expiresOn: "2027-01-31" }), false);
   assert.equal(postingMonthsOverlap([agreement({ status: "ended", endedAt: "2026-10-15T00:00:00.000Z" })], { effectiveOn: "2026-11-01", expiresOn: "2026-11-30" }), false);
+  assert.equal(postingMonthsOverlap([agreement({ id: "draft", status: "draft", effectiveOn: "2026-12-01", expiresOn: "2026-12-31" })], { effectiveOn: "2026-12-01", expiresOn: "2027-01-31" }), true);
+  assert.equal(postingMonthsOverlap([agreement({ id: "waiting", status: "awaiting_signature", effectiveOn: "2026-12-01", expiresOn: "2027-01-31" })], { effectiveOn: "2027-02-01", expiresOn: "2027-02-28" }), false);
+  assert.equal(postingMonthsOverlap([agreement({ status: "declined" })], { effectiveOn: "2026-11-01", expiresOn: "2026-12-31" }), false);
+  assert.deepEqual(
+    reservedPostingMonths([
+      agreement({ id: "live", effectiveOn: "2026-12-01", expiresOn: "2027-01-31" }),
+      agreement({ id: "draft", status: "draft", effectiveOn: "2026-11-01", expiresOn: "2026-11-30" }),
+    ]),
+    ["2026-11", "2026-12", "2027-01"],
+  );
+  assert.deepEqual(reservedPostingMonths([agreement({ id: "live", effectiveOn: "2026-12-01", expiresOn: "2027-01-31" })], "live"), []);
 });
 
 test("only a month covered from the 1st through the last day is a posting month", () => {
@@ -139,6 +150,14 @@ test("an expired or ended agreement earns nothing for later months", () => {
 test("draft or unsigned agreements earn nothing", () => {
   assert.equal(earn([agreement({ status: "draft" })], four).status, "none");
   assert.equal(earn([agreement({ status: "awaiting_signature" })], four).status, "none");
+});
+
+test("the agreement pill stays in progress until the month has ended", () => {
+  assert.equal(agreementOverviewPill(4, 4, true).label, "Complete");
+  assert.equal(agreementOverviewPill(4, 1, true).label, "In progress");
+  assert.equal(agreementOverviewPill(4, 1, false).label, "Behind");
+  assert.equal(agreementOverviewPill(0, 0, true).label, "No posts required");
+  assert.equal(agreementOverviewPill(0, 0, false).label, "No posts required");
 });
 
 test("an approved or paid snapshot wins over the live count", () => {

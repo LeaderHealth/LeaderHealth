@@ -2,7 +2,17 @@ import { deliverablePhase, type DeliverableLineStatus } from "./deliverable-flow
 import { formatCents } from "./format";
 import { resolvedTrackingDays, socialPayCents } from "./manual-checkpoint";
 
-export type PayoutBoardKind = "base" | "social" | "web" | "lab";
+export type PayoutBoardKind = "base" | "campaign" | "social" | "web" | "lab";
+
+export type PayoutBoardCampaign = {
+  name: string;
+  requiredPosts: number;
+  verifiedPosts: number;
+  rateCents: number;
+  earnedCents: number;
+  earnedOn: string;
+  performance: boolean;
+};
 export type PayoutBoardStatus = "review" | "approved" | "paid" | "hold";
 export type PayoutBoardRange = "30" | "90" | "all";
 
@@ -71,7 +81,8 @@ export type PayoutBoardWebsite = {
 };
 
 export const PAYOUT_KINDS: Record<PayoutBoardKind, { label: string; color: string; detail: string }> = {
-  base: { label: "Agreement", color: "#33130F", detail: "Monthly posting rate and fixed post fees" },
+  base: { label: "Agreement", color: "#33130F", detail: "Monthly posting rate" },
+  campaign: { label: "Campaign", color: "#6B4F4A", detail: "Paid once every required post is verified" },
   social: { label: "Social performance", color: "#A8706A", detail: "Views and engagement" },
   web: { label: "Website performance", color: "#E39A93", detail: "Clicks and page views" },
   lab: { label: "Lab commission", color: "#C9A27E", detail: "Monthly total from lab orders" },
@@ -84,7 +95,7 @@ export const PAYOUT_STATUSES: Record<PayoutBoardStatus, { label: string; backgro
   hold: { label: "On hold", background: "#FBE3DF", color: "#9B2C1F" },
 };
 
-const KIND_ORDER: PayoutBoardKind[] = ["base", "social", "web", "lab"];
+const KIND_ORDER: PayoutBoardKind[] = ["base", "campaign", "social", "web", "lab"];
 
 export function payoutDay(value: string | null | undefined) {
   if (!value) return "";
@@ -369,18 +380,45 @@ function monthEnd(period: string) {
   return `${period}-${String(last).padStart(2, "0")}`;
 }
 
+function campaignItem(row: PayoutBoardCampaign): PayoutBoardItem | null {
+  if (row.earnedCents <= 0) return null;
+  const posts = row.requiredPosts === 1 ? "the post is" : `all ${row.requiredPosts} posts are`;
+  return {
+    id: `campaign-${row.name.trim().toLowerCase()}`,
+    title: row.name,
+    kind: "campaign",
+    amountCents: row.earnedCents,
+    earnedOn: row.earnedOn,
+    status: "review",
+    terms: `${formatCents(row.rateCents)} for the campaign, when ${posts} verified`,
+    work: `${row.verifiedPosts} of ${row.requiredPosts} posts verified. The campaign is paid once every required post is verified.`,
+    approved: "Not yet",
+    paymentNote: "After approval",
+    paidOn: null,
+    reference: "",
+  };
+}
+
 export function buildPayoutItems(input: {
   posts: PayoutBoardPost[];
   payments: PayoutBoardPayment[];
   websites: PayoutBoardWebsite[];
   labs?: PayoutLabInput[];
   monthlies?: PayoutBoardMonthly[];
+  campaigns?: PayoutBoardCampaign[];
   today: string;
 }) {
   const payments = new Map(input.payments.map((payment) => [payment.postId, payment]));
+  const ready = new Set(
+    (input.campaigns ?? [])
+      .filter((row) => row.performance && row.earnedCents > 0)
+      .map((row) => row.name.trim().toLowerCase()),
+  );
   const seen = new Set<string>();
   const items: PayoutBoardItem[] = [];
   for (const post of input.posts) {
+    const campaign = post.campaign.trim().toLowerCase();
+    if (campaign && !ready.has(campaign)) continue;
     seen.add(post.id);
     const item = postItem(post, payments.get(post.id), input.today);
     if (item) items.push(item);
@@ -411,6 +449,10 @@ export function buildPayoutItems(input: {
   }
   for (const monthly of input.monthlies ?? []) {
     const item = monthlyItem(monthly, input.today);
+    if (item) items.push(item);
+  }
+  for (const campaign of input.campaigns ?? []) {
+    const item = campaignItem(campaign);
     if (item) items.push(item);
   }
   items.push(...labPayoutRows(input.labs ?? [], input.today).items);
@@ -445,6 +487,7 @@ export type PayoutPeriodTotal = {
   label: string;
   total: number;
   base: number;
+  campaign: number;
   social: number;
   web: number;
   lab: number;
@@ -455,8 +498,7 @@ export type PayoutPeriodTotal = {
 export function payoutPeriodTotals(items: PayoutBoardItem[]): PayoutPeriodTotal[] {
   const groups = new Map<string, PayoutBoardItem[]>();
   for (const item of items) {
-    const period = item.earnedOn.slice(0, 7);
-    if (!/^\d{4}-\d{2}$/.test(period)) continue;
+    const period = /^\d{4}-\d{2}-\d{2}$/.test(item.earnedOn) ? item.earnedOn.slice(0, 7) : "";
     const rows = groups.get(period) ?? [];
     rows.push(item);
     groups.set(period, rows);
@@ -468,8 +510,9 @@ export function payoutPeriodTotals(items: PayoutBoardItem[]): PayoutPeriodTotal[
       const status = statuses.size === 1 ? [...statuses][0] : "mixed";
       return {
         period,
-        label: payoutMonthLabel(period),
+        label: period ? payoutMonthLabel(period) : "No earned day",
         base: payoutCents(rows.filter((row) => row.kind === "base")),
+        campaign: payoutCents(rows.filter((row) => row.kind === "campaign")),
         social: payoutCents(rows.filter((row) => row.kind === "social")),
         web: payoutCents(rows.filter((row) => row.kind === "web")),
         lab: payoutCents(rows.filter((row) => row.kind === "lab")),
@@ -501,11 +544,12 @@ export function payoutMonths(items: PayoutBoardItem[], today: string, range: Pay
     const rows = earned.filter((item) => item.earnedOn.slice(0, 7) === period);
     const amounts = {
       base: payoutCents(rows.filter((item) => item.kind === "base")),
+      campaign: payoutCents(rows.filter((item) => item.kind === "campaign")),
       social: payoutCents(rows.filter((item) => item.kind === "social")),
       web: payoutCents(rows.filter((item) => item.kind === "web")),
       lab: payoutCents(rows.filter((item) => item.kind === "lab")),
     };
-    return { period, label: payoutMonthShort(period), ...amounts, total: amounts.base + amounts.social + amounts.web + amounts.lab };
+    return { period, label: payoutMonthShort(period), ...amounts, total: amounts.base + amounts.campaign + amounts.social + amounts.web + amounts.lab };
   });
 }
 

@@ -4,7 +4,8 @@ import { publishDateValue } from "./format";
 export const CAMPAIGN_PLATFORMS = ["Instagram", "TikTok", "YouTube", "Facebook"] as const;
 export const CAMPAIGN_CONTENT_TYPES = ["Reel", "Video", "Image post", "Carousel", "Story"] as const;
 export const DEFAULT_CAMPAIGN_DISCLOSURE = "Paid partnership with Leader Health";
-export const DEFAULT_CAMPAIGN_LINK_INSTRUCTIONS = "Optional. The post tracks when the caption tags @myleaderhealth. A tracking link in the caption is not required.";
+export const DEFAULT_CAMPAIGN_LINK_INSTRUCTIONS = "A tracking link in the caption is not required.";
+export const REQUIRED_CAMPAIGN_TAG = "@myleaderhealth";
 
 export type CampaignBaseMode = "post" | "campaign";
 export type CampaignStatus = "draft" | "sent";
@@ -217,8 +218,6 @@ export function campaignStepError(step: number, input: CampaignFlowInput) {
     if (picked(input.contentTypes, CAMPAIGN_CONTENT_TYPES).length === 0) return "Pick at least one content type.";
     if (posts < 1) return "Posts required must be 1 or more.";
     if (!text(input.guidelines)) return "Add guidelines so affiliates know what to make.";
-    if (!text(input.disclosure)) return "Add the required FTC disclosure.";
-    if (!text(input.linkInstructions)) return "Add tracking link instructions.";
     return "";
   }
   if (step === 2) return amount == null ? "Enter a base payment, like 150." : "";

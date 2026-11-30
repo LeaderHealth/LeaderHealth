@@ -74,7 +74,7 @@ export const ADMIN_ERRORS: Record<string, string> = {
   "agreement-overlap": "Those dates include a month already covered by another agreement. Choose months that don't overlap.",
   "post-invalid": "Add a caption and a picture or video.",
   "post-counts": "Enter views, likes, comments, or shares as a whole number.",
-  "post-file": "Use a PNG, JPEG, or WebP image under 8 MB, or an MP4, MOV, or WebM video under 200 MB. A saved TikTok video is usually an MP4.",
+  "post-file": "Use a PNG, JPEG, or WebP image under 200 MB, or an MP4, MOV, or WebM video under 200 MB. A saved TikTok video is usually an MP4.",
   "post-storage": "Post storage is not set up. Set FIREBASE_STORAGE_BUCKET.",
   "post-missing": "That post was not found.",
   "post-unavailable": "That post could not be saved right now.",

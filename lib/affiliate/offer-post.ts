@@ -54,3 +54,10 @@ export function offerPostTaken(
 export function postSourceLabel(offerId: string) {
   return offerId ? "Marketing offer" : "Independent";
 }
+
+export function reviewPlaceLabel(post: { offerId: string; campaign: string; agreementId: string; agreementLabel: string }) {
+  if (post.offerId) return "Marketing offer";
+  if (post.campaign.trim()) return "Campaign";
+  if (post.agreementId || post.agreementLabel.trim()) return "Agreement";
+  return "Independent";
+}

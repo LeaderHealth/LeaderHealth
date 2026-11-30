@@ -140,9 +140,9 @@ function NetworkRow({
           </SocialConnectLink>
         ) : null}
         {ready && (disconnect === "tiktok" || disconnect === "youtube") && status === "Connected" ? (
-          <a href={connectHref} className={quietClass}>
+          <SocialConnectLink href={connectHref} className={quietClass}>
             {disconnect === "youtube" ? "Change YouTube channel" : "Change TikTok account"}
-          </a>
+          </SocialConnectLink>
         ) : null}
         {!ready && accounts.length === 0 ? (
           <button type="button" disabled className={`${buttonClass} cursor-not-allowed opacity-70`}>
@@ -325,7 +325,6 @@ export function MarketingAccountSections({
             months={section.months.map((month) => ({ id: month.month, label: shortReportMonth(month.month) }))}
             series={[
               { id: "impressions", label: "Impressions", color: "#33130F", values: section.months.map((month) => month.impressions) },
-              { id: "reach", label: "Reach", color: "#33130F", values: section.months.map((month) => month.reach) },
               { id: "likes", label: "Likes", color: "#33130F", values: section.months.map((month) => month.likes) },
               { id: "comments", label: "Comments", color: "#33130F", values: section.months.map((month) => month.comments) },
               { id: "shares", label: "Shares", color: "#33130F", values: section.months.map((month) => month.shares) },

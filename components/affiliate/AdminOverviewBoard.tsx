@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { chartMax, compactCount, linePath } from "@/lib/affiliate/stats-board";
-import { FilterDatePicker } from "./FilterDatePicker";
+import { DateRangeBar } from "./DateRangeBar";
 import { SegmentedControl } from "./SegmentedControl";
 
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#33130F]";
@@ -102,12 +102,16 @@ export function AdminOverviewBoard({
   posts,
   stats,
   agreements,
+  agreementsTitle,
+  agreementsEmpty,
   owed,
   periodWord,
   payLabel,
   paySegments,
   paid,
   affiliates,
+  compareNow,
+  compareLast,
   monthNote,
   activity,
 }: {
@@ -123,12 +127,16 @@ export function AdminOverviewBoard({
   posts: OverviewChartPost[];
   stats: OverviewStat[];
   agreements: OverviewAgreement[];
+  agreementsTitle: string;
+  agreementsEmpty: string;
   owed: string;
   periodWord: string;
   payLabel: string;
   paySegments: OverviewPay[];
   paid: string;
   affiliates: OverviewAffiliate[];
+  compareNow: string;
+  compareLast: string;
   monthNote: string;
   activity: OverviewActivity[];
 }) {
@@ -219,35 +227,17 @@ export function AdminOverviewBoard({
           <h2 className="text-[30px] font-normal leading-tight">Overview</h2>
           <p className="text-[15px] text-[#4A3A37]">What needs you today, and how the affiliate program is doing.</p>
         </div>
-        <div className="flex flex-col items-end gap-2">
-          <div role="group" aria-label="Date range" className="flex flex-wrap justify-end gap-2">
-            {ranges.map((item) => (
-              <Link
-                key={item.id}
-                href={item.href}
-                aria-current={item.current ? "true" : undefined}
-                className={`inline-flex h-10 items-center rounded-full border px-4 text-sm font-medium ${item.current ? "border-[#33130F] bg-[#33130F] text-white" : "border-[#CDBDBA] bg-white text-[#33130F] hover:bg-[#F7F3F2]"} ${focusRing}`}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </div>
-          {customRange ? (
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <div className="w-[11.5rem]">
-                <FilterDatePicker label="From" placeholder="Start date" value={from} onChange={setFrom} variant="field" />
-              </div>
-              <div className="w-[11.5rem]">
-                <FilterDatePicker label="To" placeholder="End date" value={to} onChange={setTo} variant="field" />
-              </div>
-              <button type="button" onClick={applyCustomRange} className={`inline-flex h-11 items-center rounded-full bg-[#33130F] px-4 text-sm font-medium text-white hover:bg-[#4A1E19] ${focusRing}`}>
-                Apply
-              </button>
-            </div>
-          ) : null}
-          <span className="text-[13px] text-[#6B5A57]">{rangeText}</span>
-          <span className="max-w-sm text-right text-[13px] text-[#6B5A57]">This range covers Program at a glance, Marketing and sales, and the top affiliates.</span>
-        </div>
+        <DateRangeBar
+          range={(ranges.find((item) => item.current)?.id ?? "this") as "this" | "last" | "90" | "custom"}
+          label={rangeText}
+          links={{
+            this: ranges.find((item) => item.id === "this")?.href ?? "/admin/affiliates/overview",
+            last: ranges.find((item) => item.id === "last")?.href ?? "/admin/affiliates/overview?range=last",
+            "90": ranges.find((item) => item.id === "90")?.href ?? "/admin/affiliates/overview?range=90",
+            custom: ranges.find((item) => item.id === "custom")?.href ?? "/admin/affiliates/overview?range=custom",
+          }}
+          custom={customRange ? { from, to, onFrom: setFrom, onTo: setTo, onApply: applyCustomRange } : null}
+        />
       </div>
 
       <section aria-labelledby="todo-h" className="flex flex-col gap-3 rounded-[24px] bg-white px-6 py-[22px]">
@@ -283,14 +273,17 @@ export function AdminOverviewBoard({
         <h3 id="kpi-h" className="text-lg font-semibold">
           Program at a glance
         </h3>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
-          {kpis.map((item) => (
-            <div key={item.label} className="flex min-w-0 flex-col gap-1 rounded-2xl bg-[#F7F3F2] px-4 py-3.5">
-              <span className="truncate text-sm text-[#4A3A37]">{item.label}</span>
-              <span className="text-[28px] font-medium tabular-nums leading-none">{item.value}</span>
-              <span className={`text-[13px] leading-snug ${item.noteClass}`}>{item.note}</span>
-            </div>
-          ))}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          {kpis.map((item, index) => {
+            const aloneOnPhone = kpis.length % 2 === 1 && index === kpis.length - 1;
+            return (
+              <div key={item.label} className={`flex min-w-0 flex-col gap-1 rounded-2xl bg-[#F7F3F2] px-4 py-3.5 ${aloneOnPhone ? "col-span-2 sm:col-span-1" : ""}`}>
+                <span className="text-sm leading-snug text-[#4A3A37]">{item.label}</span>
+                <span className="min-h-7 text-[28px] font-medium tabular-nums leading-none">{item.value}</span>
+                <span className={`min-h-[1.125rem] text-[13px] leading-snug ${item.noteClass}`}>{item.note}</span>
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -365,14 +358,14 @@ export function AdminOverviewBoard({
         <section aria-labelledby="ag-h" className="flex min-w-0 flex-[1.4] flex-col gap-1 self-stretch rounded-[24px] bg-white px-6 py-[22px]">
           <div className="flex items-baseline pb-2">
             <h3 id="ag-h" className="flex-1 text-lg font-semibold">
-              Agreements this month
+              {agreementsTitle}
             </h3>
             <Link href="/admin/affiliates/accounts" className={`text-sm ${focusRing}`}>
               All agreements →
             </Link>
           </div>
           {agreements.length === 0 ? (
-            <p className="border-t border-[#F0E8E6] py-3.5 text-sm text-[#6B5A57]">No agreements this month.</p>
+            <p className="border-t border-[#F0E8E6] py-3.5 text-sm text-[#6B5A57]">{agreementsEmpty}</p>
           ) : (
             agreements.map((item) => (
               <Link key={item.href + item.name} href={item.href} className={`grid grid-cols-1 items-center gap-3 border-t border-[#F0E8E6] py-3.5 text-[#2A1714] sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_auto] sm:gap-4 ${focusRing}`}>
@@ -438,7 +431,7 @@ export function AdminOverviewBoard({
               <h3 id="top-h" className="text-lg font-semibold">
                 Top affiliates
               </h3>
-              <span className="text-sm text-[#4A3A37]">Select anyone to compare this month with last month.</span>
+              <span className="text-sm text-[#4A3A37]">Select anyone to compare {compareNow.toLowerCase()} with {compareLast.toLowerCase()}.</span>
             </div>
             <Link href="/admin/affiliates/accounts" className={`whitespace-nowrap text-sm ${focusRing}`}>
               All affiliates →
@@ -462,7 +455,7 @@ export function AdminOverviewBoard({
                   key={affiliate.code}
                   type="button"
                   onClick={() => openCompare(affiliate.code)}
-                  aria-label={`Compare ${affiliate.name}’s stats: this month and last month`}
+                  aria-label={`Compare ${affiliate.name}’s stats: ${compareNow.toLowerCase()} and ${compareLast.toLowerCase()}`}
                   className={`grid w-full grid-cols-[minmax(0,1.3fr)_3.4rem_9.5rem_6.2rem_5.2rem_4.4rem_2.25rem] items-center gap-3 border-b border-[#F0E8E6] bg-transparent py-3 text-left text-[15px] whitespace-nowrap text-[#2A1714] tabular-nums ${focusRing}`}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
@@ -493,7 +486,7 @@ export function AdminOverviewBoard({
             Recent activity
           </h3>
           {activity.length === 0 ? (
-            <p className="border-t border-[#F0E8E6] py-2.5 text-sm text-[#6B5A57]">No activity yet.</p>
+            <p className="border-t border-[#F0E8E6] py-2.5 text-sm text-[#6B5A57]">No activity in this range.</p>
           ) : (
             activity.map((item) => (
               <div key={`${item.when}-${item.text}`} className="flex gap-3 border-t border-[#F0E8E6] py-2.5 text-sm">
@@ -548,8 +541,8 @@ export function AdminOverviewBoard({
             </div>
             <div className="mt-[18px] grid grid-cols-[minmax(0,1.4fr)_repeat(2,minmax(0,1fr))_minmax(0,0.9fr)] gap-3 rounded-xl bg-[#F7F3F2] px-3 py-2 text-[13px] font-semibold text-[#4A3A37]">
               <span />
-              <span className="text-right">This month</span>
-              <span className="text-right">Last month</span>
+              <span className="text-right">{compareNow}</span>
+              <span className="text-right">{compareLast}</span>
               <span className="text-right">Change</span>
             </div>
             <div className="mt-1 flex flex-col">

@@ -267,13 +267,13 @@ export function PostReviewQueue({ posts, initialId, notice, view }: { posts: Rev
                         <span className="rounded-full bg-[#EFEAE9] px-2 py-0.5 text-[11px] text-[#4A3A37]">{post.kindShort}</span>
                         <span className="rounded-full bg-[#F3E6E3] px-2 py-0.5 text-[11px] text-[#4A3A37]">{post.source}</span>
                         {post.campaign ? <span className="rounded-full bg-[#EFEAE9] px-2 py-0.5 text-[11px] text-[#4A3A37]">{post.campaign}</span> : null}
-                        {post.agreement ? <span className="rounded-full bg-[#EFEAE9] px-2 py-0.5 text-[11px] text-[#4A3A37]">Agreement</span> : null}
+                        {post.agreement && post.source !== "Agreement" ? <span className="rounded-full bg-[#EFEAE9] px-2 py-0.5 text-[11px] text-[#4A3A37]">Agreement</span> : null}
                         {post.flagCount ? <span className="rounded-full bg-[#FBEFD6] px-2 py-0.5 text-[11px] font-medium text-[#7A4E00]">{post.flagCount} flag{post.flagCount === 1 ? "" : "s"}</span> : null}
-                        {!post.flagCount && post.checksPass ? <span className="rounded-full bg-[#DDF0E4] px-2 py-0.5 text-[11px] font-medium text-[#1D6340]">Checks pass</span> : null}
+                        {!post.flagCount && post.checksPass ? <span className="rounded-full bg-[#DDF0E4] px-2 py-0.5 text-[11px] font-medium text-[#1D6340]">Tag found</span> : null}
                         {post.batchLabel ? <span className="text-[11px] text-brown">{post.batchLabel}</span> : null}
                         {post.version > 1 ? <span className="rounded-full bg-[#EFEAE9] px-2 py-0.5 text-[11px] text-[#4A3A37]">Resubmitted · v{post.version}</span> : null}
                         {post.fixNote && post.queue === "checking" ? <span className="rounded-full bg-[#FBEFD6] px-2 py-0.5 text-[11px] font-medium text-[#7A4E00]">Updated link</span> : null}
-                        {post.fixNote && post.queue !== "checking" ? <span className="rounded-full bg-[#FBEFD6] px-2 py-0.5 text-[11px] font-medium text-[#7A4E00]">Waiting on a link</span> : null}
+                        {post.fixNote && post.queue !== "checking" ? <span className="rounded-full bg-[#FBEFD6] px-2 py-0.5 text-[11px] font-medium text-[#7A4E00]">Paste the updated link</span> : null}
                       </span>
                     </span>
                     </button>
@@ -336,7 +336,7 @@ export function PostReviewQueue({ posts, initialId, notice, view }: { posts: Rev
                       ) : selected.queue === "checking" ? (
                         <span className="self-start rounded-full bg-[#F3E6E3] px-2.5 py-1 text-[11px] font-medium text-[#5A2A24]">{selected.fixNote ? "Checking the update" : "Checking the link"}</span>
                       ) : selected.queue === "live" ? (
-                        <span className={`self-start rounded-full px-2.5 py-1 text-[11px] font-medium ${selected.fixNote ? "bg-[#FBE3DF] text-[#9B2C1F]" : "bg-[#DDF0E4] text-[#1D6340]"}`}>{selected.fixNote ? "Live but changes requested" : "Live"}</span>
+                        <span className={`self-start rounded-full px-2.5 py-1 text-[11px] font-medium ${selected.fixNote ? "bg-[#FBE3DF] text-[#9B2C1F]" : "bg-[#DDF0E4] text-[#1D6340]"}`}>{selected.fixNote ? "Live but changes requested" : "Verified"}</span>
                       ) : null}
                       {selected.postUrl ? (
                         <a href={selected.postUrl} target="_blank" rel="noopener noreferrer" className="block break-all text-[13px] leading-relaxed underline decoration-[#CDBDBA] underline-offset-4">{selected.postUrl}</a>
@@ -390,7 +390,7 @@ export function PostReviewQueue({ posts, initialId, notice, view }: { posts: Rev
                       <button type="button" className="text-[13px] underline underline-offset-4" onClick={() => addReply(selected.suggestedNote || "Please remove the treatment claim. We can’t make treatment claims in affiliate posts.")}>Treatment claim</button>
                       <button type="button" className="text-[13px] underline underline-offset-4" onClick={() => addReply("Please add “Paid partnership with Leader Health” in the caption. A link in your bio is not enough.")}>Missing disclosure</button>
                       <button type="button" className="text-[13px] underline underline-offset-4" onClick={() => addReply("Please tag @myleaderhealth in the caption. The post will not track without that tag.")}>Missing @myleaderhealth</button>
-                      <button type="button" className="text-[13px] underline underline-offset-4" onClick={() => addReply("Please resend the video as an MP4, MOV, or WebM under 200 MB. A video saved from TikTok is fine when it is an MP4. Photos need to be under 8 MB.")}>Media quality</button>
+                      <button type="button" className="text-[13px] underline underline-offset-4" onClick={() => addReply("Please resend the video as an MP4, MOV, or WebM under 200 MB. A video saved from TikTok is fine when it is an MP4. Photos need to be under 200 MB.")}>Media quality</button>
                     </div>
                   </div>
                 ) : null}

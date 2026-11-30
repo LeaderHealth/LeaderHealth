@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatForOfferKind, lockedOfferFee, lockedPayTerms, offerPostTaken, offerSlideBounds, postSourceLabel } from "./offer-post";
+import { formatForOfferKind, lockedOfferFee, lockedPayTerms, offerPostTaken, offerSlideBounds, postSourceLabel, reviewPlaceLabel } from "./offer-post";
 
 test("offer kind maps onto the existing post formats", () => {
   assert.equal(formatForOfferKind("tiktok"), "tiktok");
@@ -49,4 +49,8 @@ test("a locked rate, maximum, and period are not replaced and one open post clai
   assert.equal(offerPostTaken([{ id: "b", offerId: "offer", contentStatus: "rejected" }], "offer", "new"), false);
   assert.equal(postSourceLabel("offer"), "Marketing offer");
   assert.equal(postSourceLabel(""), "Independent");
+  assert.equal(reviewPlaceLabel({ offerId: "offer", campaign: "Holiday", agreementId: "a", agreementLabel: "November" }), "Marketing offer");
+  assert.equal(reviewPlaceLabel({ offerId: "", campaign: "Holiday check", agreementId: "", agreementLabel: "" }), "Campaign");
+  assert.equal(reviewPlaceLabel({ offerId: "", campaign: "", agreementId: "a", agreementLabel: "November" }), "Agreement");
+  assert.equal(reviewPlaceLabel({ offerId: "", campaign: "", agreementId: "", agreementLabel: "" }), "Independent");
 });

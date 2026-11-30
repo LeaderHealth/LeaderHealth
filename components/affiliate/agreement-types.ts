@@ -17,12 +17,14 @@ export type AgreementView = {
   expiresValue: string;
   monthly: string;
   monthlyInput: string;
+  campaignPay: string;
   platforms: string[];
   posts: { platform: string; type: string; count: number }[];
   postTotal: number;
   guidelines: string;
   sentAt: string;
   endedAt: string;
+  endedValue: string;
   createdAt: string;
   deliverables: AgreementDeliverableView[];
   compensationNote: string;
@@ -51,6 +53,7 @@ export type AgreementDraftSeed = {
   effectiveOn: string;
   expiresOn: string;
   monthly: string;
+  campaignPay: string;
   platforms: string[];
   posts: { platform: string; type: string; count: number }[];
   guidelines: string;

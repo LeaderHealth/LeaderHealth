@@ -11,11 +11,12 @@ import { rateFor, standingViewRateCents } from "@/lib/affiliate/payment-rates";
 import { loadPaymentRates } from "@/lib/affiliate/payment-store";
 import { affiliateTrackingLink } from "@/lib/affiliate/link";
 import { postSourceLabel } from "@/lib/affiliate/offer-post";
-import { adminRequestLog, DISCLOSURE_LINE, instagramCheckCopy, instagramLinkChecks, loadContentSubmissions, manualReportDue, metricLines, metricsOriginLabel, networkConnectedForPost, type ContentSubmission } from "@/lib/affiliate/post-review";
+import { adminRequestLog, DISCLOSURE_LINE, instagramCheckCopy, instagramLinkChecks, loadContentSubmissions, manualReportDue, metricLinesForFormat, metricsOriginLabel, networkConnectedForPost, type ContentSubmission } from "@/lib/affiliate/post-review";
 import { formatPlatform } from "@/lib/affiliate/post-format";
+import { campaignContentKinds, campaignRequirementLine } from "@/lib/affiliate/affiliate-campaigns";
 import { affiliateCanAttachCampaign } from "@/lib/affiliate/campaign-record";
 import { loadMarketingCampaignRecords } from "@/lib/affiliate/roi-store";
-import { instagramConfigured, tiktokConfigured } from "@/lib/affiliate/social-oauth";
+import { instagramConfigured, metaConfigured, tiktokConfigured, youtubeConfigured } from "@/lib/affiliate/social-oauth";
 import { loadSocialAccounts, type SocialAccountView } from "@/lib/affiliate/social-store";
 import { hasAcceptedAgreement, loadAffiliateAgreements, utcAgreementToday } from "@/lib/affiliate/agreements";
 import { agreementPostMonth, agreementMonthPeriods } from "@/lib/affiliate/agreement-earnings";
@@ -37,7 +38,7 @@ const postErrors: Record<string, string> = {
   tag: "Tag @myleaderhealth in the caption. Your agreement requires this tag.",
   link: "Put your tracking link in the caption. A link in your bio is not enough.",
   url: "Paste the link from the TikTok, Instagram post, or Instagram reel you published.",
-  file: "Use a PNG, JPEG, or WebP image under 8 MB, or an MP4, MOV, or WebM video under 200 MB. A saved TikTok video is usually an MP4.",
+  file: "Use a PNG, JPEG, or WebP image under 200 MB, or an MP4, MOV, or WebM video under 200 MB. A saved TikTok video is usually an MP4.",
   storage: "Post storage is not set up. Set FIREBASE_STORAGE_BUCKET.",
   status: "That post can no longer be changed that way.",
   counts: "Enter views, likes, comments, shares, or saves as a whole number.",
@@ -46,11 +47,11 @@ const postErrors: Record<string, string> = {
   offer: "That marketing offer is already attached to a post.",
   terms: "Accept the rate and payment terms before sending the post.",
   campaign: "Choose a campaign assigned to you, or leave it blank.",
-  date: "Choose a proposed publishing date in the month these posts count toward.",
+  date: "Choose a proposed publishing date inside the campaign, or in the agreement month.",
   agreement: "A signed agreement has to be on your account before you can send a post.",
   month: "Choose a full month of this agreement that still has room for these posts.",
-  requirement: "Choose an agreement post that still needs to be filled in.",
-  kind: "Choose a post type this agreement still has room for.",
+  requirement: "Choose a post that still needs to be filled in.",
+  kind: "Choose a post type that still has room.",
 };
 
 const notices: Record<string, string> = {
@@ -59,8 +60,8 @@ const notices: Record<string, string> = {
   campaign: "Campaign saved.",
   revised: "Sent back for review. We’ll email you when it’s approved.",
   tracked: "Your post is live.",
-  pending: "Link saved. An admin will confirm the TikTok.",
-  check: "We could not confirm that Instagram post.",
+  pending: "Link saved. An admin will confirm it.",
+  check: "We could not confirm that post.",
   withdrawn: "Post withdrawn.",
   drafts: "Drafts saved.",
   counts: "Numbers saved.",
@@ -118,7 +119,8 @@ function captionsForSlides(post: ContentSubmission, count: number) {
   return [post.caption, ...Array.from({ length: Math.max(count - 1, 0) }, () => "")];
 }
 
-function paymentCopy(post: ContentSubmission, payment: DeliverablePayment | undefined) {
+function paymentCopy(post: ContentSubmission, payment: DeliverablePayment | undefined, hidePerformancePay: boolean) {
+  if (hidePerformancePay) return { payLabel: "", payDetail: "", payAmount: "" };
   const snapshot = {
     contentStatus: post.contentStatus,
     publicationStatus: post.publicationStatus,
@@ -155,20 +157,21 @@ function paymentCopy(post: ContentSubmission, payment: DeliverablePayment | unde
   };
 }
 
-function hubPost(post: ContentSubmission, accounts: SocialAccountView[], payment: DeliverablePayment | undefined): HubPost {
+function hubPost(post: ContentSubmission, accounts: SocialAccountView[], payment: DeliverablePayment | undefined, hidePerformancePay: boolean): HubPost {
   const platform = formatPlatform(post.format);
   const copy = instagramCheckCopy(post.publicationStatus, post.verificationNote, platform || "Instagram");
-  const detail = post.publicationStatus === "tracking_active" && platform && platform !== "Instagram"
-    ? `${platform} engagement for this post shows in Stats. It does not change commission or payouts.`
-    : copy.detail;
   const files = post.files.length ? post.files : post.filePath ? [{ path: post.filePath, contentType: post.contentType }] : [];
   const captions = captionsForSlides(post, files.length);
   const connected = networkConnectedForPost(post.format, accounts);
   const connectHref = post.format === "tiktok"
     ? (tiktokConfigured() ? "/api/affiliate/social/tiktok/start" : null)
-    : post.format === "instagram_post" || post.format === "instagram_reel" || post.format == null
-      ? (instagramConfigured() ? "/api/affiliate/social/instagram/start" : null)
-      : null;
+    : post.format === "facebook_post" || post.format === "facebook_reel" || post.format === "facebook_video"
+      ? (metaConfigured() ? "/api/affiliate/social/meta/start" : null)
+      : post.format === "youtube_short" || post.format === "youtube_video"
+        ? (youtubeConfigured() ? "/api/affiliate/social/youtube/start" : null)
+        : post.format === "instagram_post" || post.format === "instagram_reel" || post.format == null
+          ? (instagramConfigured() ? "/api/affiliate/social/instagram/start" : null)
+          : null;
   return {
     id: post.id,
     title: titleOf(post.caption),
@@ -196,8 +199,8 @@ function hubPost(post: ContentSubmission, accounts: SocialAccountView[], payment
     })),
     checks: instagramLinkChecks(post.publicationStatus, post.verificationNote),
     headline: copy.headline,
-    detail,
-    metrics: post.publicationStatus === "tracking_active" ? metricLines(post, platform && platform !== "Instagram" ? "Not available yet" : undefined) : [],
+    detail: copy.detail,
+    metrics: post.publicationStatus === "tracking_active" ? metricLinesForFormat(post, post.format) : [],
     metricsNote: metricsOriginLabel(post.metricsSource, post.metricsRecordedAt),
     counts: { views: post.views, likes: post.likes, comments: post.comments, shares: post.shares, saves: post.saves },
     hasManual: post.metricsSource === "manual",
@@ -222,7 +225,7 @@ function hubPost(post: ContentSubmission, accounts: SocialAccountView[], payment
     agreementId: post.agreementId,
     agreementPlatform: post.agreementPlatform,
     agreementPostType: post.agreementPostType,
-    ...paymentCopy(post, payment),
+    ...paymentCopy(post, payment, hidePerformancePay),
     trackingDays: resolvedTrackingDays(post.trackingDays),
   };
 }
@@ -230,7 +233,7 @@ function hubPost(post: ContentSubmission, accounts: SocialAccountView[], payment
 export default async function AffiliatePostsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; notice?: string; post?: string; compose?: string; campaign?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string; post?: string; compose?: string; campaign?: string; return?: string; slot?: string }>;
 }) {
   const affiliate = await currentAffiliate();
   if (!affiliate) redirect("/affiliates");
@@ -243,6 +246,16 @@ export default async function AffiliatePostsPage({
   let accounts: SocialAccountView[] = [];
   let payments: DeliverablePayment[] = [];
   let assignedCampaigns: string[] = [];
+  let campaignBriefs: {
+    name: string;
+    guidelines: string;
+    disclosure: string;
+    startsOn: string;
+    endsOn: string;
+    postsRequired: number;
+    content: string;
+    kinds: ReturnType<typeof campaignContentKinds>;
+  }[] = [];
   let postsUnavailable = false;
   let posting: PostingAgreement | null = null;
   let monthPosts: {
@@ -256,6 +269,7 @@ export default async function AffiliatePostsPage({
   } | null = null;
   let agreementsUnavailable = false;
   let viewRate: Awaited<ReturnType<typeof loadPaymentRates>> | null = null;
+  const performanceOff = new Set<string>();
   if (acknowledged) {
     const [loadedPosts, loadedAccounts, loadedPayments, records, agreements, rates] = await Promise.all([
       memo(`submissions:${code}`, () => loadContentSubmissions(code)).catch(() => null),
@@ -273,9 +287,21 @@ export default async function AffiliatePostsPage({
     }
     viewRate = rates;
     if (records) {
-      assignedCampaigns = records
-        .filter((record) => affiliateCanAttachCampaign(record, code, posts.some((post) => post.contentStatus !== "withdrawn" && post.campaign.trim().toLowerCase() === record.name.toLowerCase())))
-        .map((record) => record.name);
+      for (const record of records) {
+        if (!record.performancePay) performanceOff.add(record.name.trim().toLowerCase());
+      }
+      const attached = records.filter((record) => affiliateCanAttachCampaign(record, code, posts.some((post) => post.contentStatus !== "withdrawn" && post.campaign.trim().toLowerCase() === record.name.toLowerCase())));
+      assignedCampaigns = attached.map((record) => record.name);
+      campaignBriefs = attached.map((record) => ({
+        name: record.name,
+        guidelines: record.guidelines,
+        disclosure: record.disclosure,
+        startsOn: record.startsOn,
+        endsOn: record.endsOn,
+        postsRequired: record.postsRequired,
+        content: campaignRequirementLine(record),
+        kinds: campaignContentKinds(record),
+      }));
     }
     if (!agreements) agreementsUnavailable = true;
     else {
@@ -307,7 +333,7 @@ export default async function AffiliatePostsPage({
       {acknowledged && !postsUnavailable ? (
         <PostsHub
           key={query.compose === "1" ? "compose" : focusPostId || "hub"}
-          posts={posts.map((post) => hubPost(post, accounts, paymentByPost.get(post.id)))}
+          posts={posts.map((post) => hubPost(post, accounts, paymentByPost.get(post.id), Boolean(post.campaign.trim()) && performanceOff.has(post.campaign.trim().toLowerCase())))}
           trackingUrl={affiliateTrackingLink(affiliate.code)}
           disclosureLine={DISCLOSURE_LINE}
           affiliateCode={affiliate.code}
@@ -322,6 +348,9 @@ export default async function AffiliatePostsPage({
           focusPostId={focusPostId}
           startCompose={query.compose === "1"}
           startCampaign={query.campaign ?? ""}
+          startSlot={Number(query.slot) > 0 ? Number(query.slot) : 0}
+          campaignBriefs={campaignBriefs}
+          returnTo={query.return === "campaigns" ? "campaigns" : ""}
           posting={posting}
           agreementsUnavailable={agreementsUnavailable}
           agreementPosts={monthPosts ? { id: monthPosts.id, monthName: monthPosts.monthName, period: monthPosts.period, noMonth: monthPosts.noMonth, slots: monthPosts.slots } : null}

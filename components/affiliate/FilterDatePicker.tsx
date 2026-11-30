@@ -51,14 +51,18 @@ type DatePickerProps = {
   onChange?: (value: string) => void;
   name?: string;
   required?: boolean;
-  variant?: "filter" | "field";
+  variant?: "filter" | "field" | "composer";
+  min?: string;
   max?: string;
+  unavailable?: (day: string) => boolean;
+  invalid?: boolean;
 };
 
-export function FilterDatePicker({ label, placeholder, value: controlled, defaultValue = "", onChange, name, required, variant = "filter", max }: DatePickerProps) {
+export function FilterDatePicker({ label, placeholder, value: controlled, defaultValue = "", onChange, name, required, variant = "filter", min, max, unavailable, invalid = false }: DatePickerProps) {
   const [ownValue, setOwnValue] = useState(defaultValue);
   const value = controlled ?? ownValue;
-  const field = variant === "field";
+  const field = variant === "field" || variant === "composer";
+  const composer = variant === "composer";
   const [open, setOpen] = useState(false);
   const [focusDay, setFocusDay] = useState(() => fromKey(value) ?? new Date());
   const rootRef = useRef<HTMLDivElement>(null);
@@ -94,7 +98,12 @@ export function FilterDatePicker({ label, placeholder, value: controlled, defaul
     buttonRef.current?.focus();
   }
 
+  function blockedDay(key: string) {
+    return Boolean((min && key < min) || (max && key > max) || unavailable?.(key));
+  }
+
   function choose(key: string) {
+    if (key && blockedDay(key)) return;
     setOwnValue(key);
     onChange?.(key);
     close();
@@ -114,9 +123,10 @@ export function FilterDatePicker({ label, placeholder, value: controlled, defaul
     const move = moves[event.key];
     if (!move) return;
     event.preventDefault();
-    const next = move();
-    const limit = max && toKey(next) > max ? fromKey(max) : null;
-    setFocusDay(limit ?? next);
+    let next = move();
+    if (max && toKey(next) > max) next = fromKey(max) ?? next;
+    if (min && toKey(next) < min) next = fromKey(min) ?? next;
+    setFocusDay(next);
   }
 
   const month = new Date(focusDay.getFullYear(), focusDay.getMonth(), 1);
@@ -132,12 +142,14 @@ export function FilterDatePicker({ label, placeholder, value: controlled, defaul
         aria-expanded={open}
         aria-controls={dialogId}
         onClick={() => (open ? setOpen(false) : show())}
-        className={`flex h-11 items-center justify-between gap-3 rounded-full border pl-[18px] pr-4 text-sm transition-colors duration-[140ms] ${
-          field
-            ? `w-full border-ink/40 bg-background hover:border-ink/60 ${selected ? "text-ink" : "text-brown"}`
+        className={`flex items-center justify-between gap-3 border text-left transition-colors duration-[140ms] ${
+          composer
+            ? `h-[54px] w-full rounded-[14px] bg-white px-4 text-[17px] hover:border-ink ${invalid ? "border-[#9B2C1F]" : "border-[#CDBDBA]"} ${selected ? "text-ink" : "text-[#6B5A57]"}`
+            : field
+            ? `h-11 w-full rounded-full pl-[18px] pr-4 text-sm border-ink/40 bg-background hover:border-ink/60 ${selected ? "text-ink" : "text-brown"}`
             : active
-              ? "min-w-[9.5rem] border-ink bg-ink font-medium text-white"
-              : "min-w-[9.5rem] border-[#E8DEDC] bg-white font-medium text-ink hover:border-[#CDBDBA] hover:bg-[#FBF9F8]"
+              ? "h-11 min-w-[9.5rem] rounded-full pl-[18px] pr-4 text-sm border-ink bg-ink font-medium text-white"
+              : "h-11 min-w-[9.5rem] rounded-full border-[#E8DEDC] bg-white pl-[18px] pr-4 text-sm font-medium text-ink hover:border-[#CDBDBA] hover:bg-[#FBF9F8]"
         } ${focusRing}`}
       >
         <span className="flex items-center gap-2">
@@ -167,6 +179,8 @@ export function FilterDatePicker({ label, placeholder, value: controlled, defaul
         id={dialogId}
         role="dialog"
         aria-label={label}
+        aria-hidden={open ? undefined : true}
+        inert={open ? undefined : true}
         className={`absolute left-0 top-[calc(100%+6px)] z-30 w-[18.5rem] rounded-[20px] border border-[#E8DEDC] bg-white p-3 shadow-[0_12px_32px_-12px_rgba(51,19,15,0.28)] transition-[opacity,transform] duration-[140ms] ease-out ${
           open ? "translate-y-0 opacity-100" : "pointer-events-none invisible -translate-y-1 opacity-0"
         }`}
@@ -191,7 +205,7 @@ export function FilterDatePicker({ label, placeholder, value: controlled, defaul
             const inMonth = date.getMonth() === month.getMonth();
             const isSelected = key === value;
             const isToday = key === todayKey;
-            const blocked = Boolean(max && key > max);
+            const blocked = blockedDay(key);
             return (
               <button
                 key={key}
@@ -203,7 +217,7 @@ export function FilterDatePicker({ label, placeholder, value: controlled, defaul
                 aria-current={isToday ? "date" : undefined}
                 aria-disabled={blocked || undefined}
                 disabled={blocked}
-                aria-label={date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
+                aria-label={`${date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}${blocked ? ", unavailable" : ""}`}
                 onClick={() => choose(key)}
                 className={`mx-auto grid size-9 place-items-center rounded-full text-sm transition-colors duration-[120ms] ${focusRing} ${
                   blocked
@@ -226,7 +240,7 @@ export function FilterDatePicker({ label, placeholder, value: controlled, defaul
           <button type="button" onClick={() => choose("")} disabled={value === ""} className={`rounded-full px-3 py-1.5 text-sm font-medium text-[#6B5A57] hover:bg-[#F7F3F2] disabled:opacity-40 disabled:hover:bg-transparent ${focusRing}`}>
             Clear
           </button>
-          <button type="button" onClick={() => choose(max && todayKey > max ? max : todayKey)} className={`rounded-full px-3 py-1.5 text-sm font-medium text-ink underline underline-offset-4 hover:bg-[#F7F3F2] ${focusRing}`}>
+          <button type="button" onClick={() => choose(todayKey)} disabled={blockedDay(todayKey)} className={`rounded-full px-3 py-1.5 text-sm font-medium text-ink underline underline-offset-4 hover:bg-[#F7F3F2] disabled:opacity-40 disabled:no-underline ${focusRing}`}>
             Today
           </button>
         </div>
