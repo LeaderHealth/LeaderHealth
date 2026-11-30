@@ -754,9 +754,6 @@ export function PostsHub({
   notice,
   noticeTone,
   agreedFeeCents,
-  standingMaxPayCents,
-  standingTrackingDays,
-  standingEngagementRateCents,
   campaigns,
   focusPostId,
   startCompose = false,
@@ -777,9 +774,6 @@ export function PostsHub({
   notice: string;
   noticeTone: "ok" | "warn";
   agreedFeeCents: number | null;
-  standingMaxPayCents: number | null;
-  standingTrackingDays: number;
-  standingEngagementRateCents: number;
   campaigns: string[];
   focusPostId: string;
   startCompose?: boolean;
@@ -1061,9 +1055,6 @@ export function PostsHub({
             disclosureLine={disclosureLine}
             affiliateCode={affiliateCode}
             agreedFeeCents={agreedFeeCents}
-            standingMaxPayCents={standingMaxPayCents}
-            standingTrackingDays={standingTrackingDays}
-            standingEngagementRateCents={standingEngagementRateCents}
             campaign={composeCampaign}
             initialMonth={composeMonth}
             posting={posting}
@@ -1117,9 +1108,6 @@ function Composer({
   disclosureLine,
   affiliateCode,
   agreedFeeCents,
-  standingMaxPayCents,
-  standingTrackingDays,
-  standingEngagementRateCents,
   campaign,
   returnTo = "",
   place = "",
@@ -1146,9 +1134,6 @@ function Composer({
   disclosureLine: string;
   affiliateCode: string;
   agreedFeeCents: number | null;
-  standingMaxPayCents: number | null;
-  standingTrackingDays: number;
-  standingEngagementRateCents: number;
   campaign: string;
   returnTo?: string;
   place?: "" | "agreement" | "campaign";

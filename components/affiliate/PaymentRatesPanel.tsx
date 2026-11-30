@@ -138,10 +138,12 @@ function Example({ title, detail, amount, lines }: { title: string; detail: stri
 export function PaymentRatesPanel({
   initial,
   monthlyRates,
+  campaignRates,
   error,
 }: {
   initial: Record<RateKey, number>;
   monthlyRates: MonthlyRateRow[] | null;
+  campaignRates: CampaignRateRow[] | null;
   error: string;
 }) {
   const saved = {
@@ -202,8 +204,6 @@ export function PaymentRatesPanel({
         </div>
       </section>
 
-      <section className="rounded-[28px] bg-white p-4 sm:p-5">
-        <h3 className="text-lg font-medium">Social Media Pay</h3>
       <section id="campaign-rates" className="rounded-[28px] bg-white p-4 sm:p-5">
         <h3 className="text-lg font-medium">Campaign pay</h3>
         <p className="mt-2 max-w-2xl text-sm text-taupe">
@@ -233,6 +233,8 @@ export function PaymentRatesPanel({
         </div>
       </section>
 
+      <section className="rounded-[28px] bg-white p-4 sm:p-5">
+        <h3 className="text-lg font-medium">Social Media Pay</h3>
         <div className="mt-4 flex flex-wrap items-stretch gap-3">
           <RateCard
             title="Views"

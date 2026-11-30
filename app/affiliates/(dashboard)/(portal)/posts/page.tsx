@@ -7,7 +7,7 @@ import { deliverableDetail, deliverablePhase, deliverableStatusLabel, holdEndsAt
 import { resolvedTrackingDays, viewPayCents } from "@/lib/affiliate/manual-checkpoint";
 import { loadDeliverablePayments, type DeliverablePayment } from "@/lib/affiliate/deliverable-payments";
 import { formatCents, formatPublishDate, formatWhen, viewPayFormula } from "@/lib/affiliate/format";
-import { rateFor, standingViewRateCents } from "@/lib/affiliate/payment-rates";
+import { standingViewRateCents } from "@/lib/affiliate/payment-rates";
 import { loadPaymentRates } from "@/lib/affiliate/payment-store";
 import { affiliateTrackingLink } from "@/lib/affiliate/link";
 import { postSourceLabel } from "@/lib/affiliate/offer-post";
@@ -341,9 +341,6 @@ export default async function AffiliatePostsPage({
           notice={notice}
           noticeTone={query.notice === "check" ? "warn" : "ok"}
           agreedFeeCents={standingViewRateCents(viewRate)}
-          standingMaxPayCents={affiliate.deliverableMaxPayCents}
-          standingTrackingDays={affiliate.deliverableTrackingDays}
-          standingEngagementRateCents={viewRate ? rateFor(viewRate, "engagements") : 0}
           campaigns={assignedCampaigns}
           focusPostId={focusPostId}
           startCompose={query.compose === "1"}

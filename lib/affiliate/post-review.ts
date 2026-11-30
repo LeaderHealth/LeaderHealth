@@ -1016,7 +1016,7 @@ export async function saveContentDrafts(input: { code: string; posts: BatchPostI
   return ids;
 }
 
-export async function submitContentBatch(input: { code: string; posts: BatchPostInput[]; termsAccepted: boolean; agreementId: string; postingMonth?: string }) {
+export async function submitContentBatch(input: { code: string; posts: BatchPostInput[]; termsAccepted: boolean; agreementId: string; postingMonth?: string; campaignPost?: boolean }) {
   const code = normalizeAffiliateCode(input.code);
   if (!code || input.posts.length < 1 || input.posts.length > POST_BATCH_LIMIT) throw new PostReviewError("invalid");
   const db = requireDb();
