@@ -8,6 +8,7 @@ import { SlidingTabs, TabPanel } from "./SlidingTabs";
 import {
   PAYOUT_KINDS,
   PAYOUT_STATUSES,
+  needsApproval,
   payoutCents,
   payoutDateLabel,
   payoutKindOrder,
@@ -31,7 +32,7 @@ const FILTER_EMPTY: Record<PayoutBoardStatus, string> = {
 };
 
 function amountCell(cents: number) {
-  return cents > 0 ? { text: formatCents(cents), color: "#2A1714" } : { text: "—", color: "#B3A5A2" };
+  return cents > 0 ? { text: formatCents(cents), color: "#2A1714" } : { text: formatCents(0), color: "#B3A5A2" };
 }
 
 function monthsInRange(start: string, end: string) {
@@ -67,6 +68,23 @@ function monthWhen(month: PayoutPeriodTotal, today: string) {
   return notes.length === 1 && notes[0] === "After this month ends" ? notes[0] : "Earned, not approved yet";
 }
 
+const NOT_READY = { label: "Not ready", background: "#EFEAE9", color: "#4A3A37" };
+const NO_EARNINGS = { label: "No earnings", background: "#F7F3F2", color: "#6B5A57" };
+
+function monthTone(month: PayoutPeriodTotal, today: string) {
+  const current = month.period === today.slice(0, 7);
+  if (month.items.length === 0) return current ? NOT_READY : NO_EARNINGS;
+  if (current && month.items.every((item) => item.status === "review" && item.amountCents === 0)) return NOT_READY;
+  if (month.status === "mixed") return { label: "Mixed", background: "#EFEAE9", color: "#4A3A37" };
+  return PAYOUT_STATUSES[month.status];
+}
+
+function matchesStatus(item: PayoutBoardItem, status: PayoutBoardStatus | "all") {
+  if (status === "all") return true;
+  if (status === "review") return needsApproval(item);
+  return item.status === status;
+}
+
 function kindSummary(rows: PayoutBoardItem[], refs: string[]) {
   const work = rows.map((item) => item.work.trim()).filter(Boolean).join(" ");
   const summary = work || "Nothing counted";
@@ -98,20 +116,17 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
     }),
     [items, today, bounds.start, bounds.end],
   );
-  const filtered = visible.filter((item) => status === "all" || item.status === status);
-  const current = today.slice(0, 7);
-  const openMonth = current >= bounds.start.slice(0, 7) && current <= bounds.end.slice(0, 7) && !visible.some((item) => item.earnedOn.startsWith(current));
+  const filtered = visible.filter((item) => matchesStatus(item, status));
   const periods = useMemo(() => {
     const totals = new Map(payoutPeriodTotals(status === "all" ? visible : filtered).map((month) => [month.period, month]));
     const slots = [...new Set([
       ...(status === "all" ? monthsInRange(bounds.start, bounds.end) : []),
-      ...(status === "review" && openMonth ? [current] : []),
       ...totals.keys(),
     ])].sort((left, right) => right.localeCompare(left));
     return slots
       .map((period) => totals.get(period) ?? blankMonth(period))
-      .filter((month) => status === "all" || month.items.length > 0 || (status === "review" && month.period === today.slice(0, 7) && month.items.length === 0));
-  }, [bounds.end, bounds.start, current, filtered, openMonth, status, today, visible]);
+      .filter((month) => status === "all" || month.items.length > 0);
+  }, [bounds.end, bounds.start, filtered, status, visible]);
   const cards = [
     { label: "Needs approval", value: formatCents(payoutCents(visible.filter((item) => item.status === "review"))), detail: "Earned, not approved yet", highlight: false },
     { label: "Approved, not sent", value: formatCents(payoutCents(visible.filter((item) => item.status === "approved"))), detail: "We’ll email you when it goes out.", highlight: true },
@@ -119,7 +134,7 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
   ];
   const counts = (id: PayoutBoardStatus | "all") => {
     if (id === "all") return new Set([...monthsInRange(bounds.start, bounds.end), ...payoutPeriodTotals(visible).map((month) => month.period)]).size;
-    return payoutPeriodTotals(visible.filter((item) => item.status === id)).length + (id === "review" && openMonth ? 1 : 0);
+    return payoutPeriodTotals(visible.filter((item) => matchesStatus(item, id))).length;
   };
   const shown = {
     base: periods.reduce((sum, month) => sum + month.base, 0),
@@ -210,7 +225,7 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
       <section aria-labelledby="monthly-payout-title" className="flex flex-col gap-5 rounded-[28px] bg-white px-4 py-7 sm:px-[30px]">
         <div className="flex flex-wrap items-start gap-4">
           <div className="flex min-w-[min(100%,20rem)] flex-1 flex-col gap-1">
-            <h3 id="monthly-payout-title" className="text-[26px] font-medium">Monthly payouts</h3>
+            <h3 id="monthly-payout-title" className="text-[26px] font-semibold">Monthly payouts</h3>
             <span className="text-[15px] text-[#4A3A37]">What you earned each month and where it is. Payments are sent manually after approval.</span>
           </div>
           <div ref={filterRef} role="group" aria-label="Status" className="relative flex flex-wrap gap-1.5 rounded-full bg-[#F7F3F2] p-[5px]">
@@ -242,11 +257,7 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
             </div>
             {periods.map((month) => {
               const open = openPeriod === month.period;
-              const tone = month.items.length === 0 && month.period !== today.slice(0, 7)
-                ? { label: "No earnings", background: "#F7F3F2", color: "#6B5A57" }
-                : month.status === "mixed"
-                  ? { label: "Mixed", background: "#EFEAE9", color: "#4A3A37" }
-                  : PAYOUT_STATUSES[month.status];
+              const tone = monthTone(month, today);
               const refs = month.items.some((item) => item.kind === "lab") ? labs.filter((row) => row.period === month.period).flatMap((row) => row.refs.map((ref) => ref.id)) : [];
               return (
                 <div key={month.period} className="border-b border-[#F0E8E6]">
@@ -261,7 +272,7 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
                       const cell = amountCell(month[kind]);
                       return <span key={kind} className="text-right text-[15px]" style={{ color: cell.color }}>{cell.text}</span>;
                     })}
-                    <span className="text-right text-[17px] font-bold">{formatCents(month.total)}</span>
+                    <span className="text-right text-[17px] font-medium">{formatCents(month.total)}</span>
                     <span className="flex flex-col items-start gap-1.5 pl-3">
                       <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-[5px] text-[12px] leading-none font-semibold whitespace-nowrap" style={{ background: tone.background, color: tone.color }}>
                         <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />
@@ -288,8 +299,8 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
               );
             })}
             {periods.length === 0 ? <p className="px-3 py-4 text-[15px] text-[#4A3A37]">{status === "all" ? "Nothing in this range." : FILTER_EMPTY[status]}</p> : null}
-            <div className="grid gap-3.5 px-3 pt-4 text-[15px] font-bold tabular-nums" style={{ gridTemplateColumns: COLUMNS }}>
-              <span>{status === "all" ? "Total" : "Total shown"}</span>
+            <div className="grid gap-3.5 px-3 pt-4 text-[15px] font-medium tabular-nums" style={{ gridTemplateColumns: COLUMNS }}>
+              <span className="font-semibold">{status === "all" ? "Total" : "Total shown"}</span>
               {payoutKindOrder().map((kind) => <span key={kind} className="text-right">{formatCents(shown[kind])}</span>)}
               <span className="text-right text-[17px]">{formatCents(shown.total)}</span>
               <span />

@@ -233,7 +233,7 @@ function slotFor(post: AffiliateCampaignPost | null, index: number, campaign: st
   const action: AffiliateCampaignSlot["action"] = fixing
     ? waitingOnCheck ? "" : "link"
     : state === "todo" || state === "changes" ? "submit" : state === "ready" || state === "failed" || (state === "published" && awaitsManualLinkCheck(post?.format ?? null)) ? "link" : "";
-  const actionLabel = fixing ? (waitingOnCheck ? "" : "Paste the updated link") : state === "changes" ? "Resubmit" : state === "ready" || state === "failed" || action === "link" ? "Add live link" : "Fill in";
+  const actionLabel = fixing ? (waitingOnCheck ? "" : "Paste the updated link") : state === "changes" ? "Resubmit" : state === "ready" || state === "failed" || action === "link" ? "Add live link" : "Create post";
   return {
     key: post?.id || `${campaign}-${index}`,
     postId: post?.id ?? "",

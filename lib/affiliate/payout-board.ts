@@ -1,3 +1,4 @@
+import { verifiedPostsSubject, whenPostsVerified } from "./agreement-pay";
 import { deliverablePhase, type DeliverableLineStatus } from "./deliverable-flow";
 import { formatCents } from "./format";
 import { resolvedTrackingDays, socialPayCents } from "./manual-checkpoint";
@@ -44,6 +45,7 @@ export type PayoutBoardPost = {
   maxPayCents: number | null;
   trackingDays: number | null;
   views: number | null;
+  metricsRecordedAt: string | null;
   likes: number | null;
   comments: number | null;
   shares: number | null;
@@ -208,6 +210,7 @@ function postItem(post: PayoutBoardPost, payment: PayoutBoardPayment | undefined
       maxPayCents: post.maxPayCents,
       trackingDays: post.trackingDays,
       views: post.views,
+      metricsRecordedAt: post.metricsRecordedAt,
       publishedAt: post.publishedAt,
       deliverableHoldStartedAt: post.deliverableHoldStartedAt,
       deliverableRecheckedAt: post.deliverableRecheckedAt,
@@ -295,7 +298,7 @@ function monthlyItem(row: PayoutBoardMonthly, today: string): PayoutBoardItem | 
     amountCents: Math.max(0, row.earnedCents),
     earnedOn: paidOn || periodDay(row.period, today),
     status,
-    terms: `${formatCents(row.rateCents)} for each month all ${row.requiredPosts} required posts are verified`,
+    terms: `${formatCents(row.rateCents)} for each month ${verifiedPostsSubject(row.requiredPosts)} verified`,
     work: row.status === "short" ? `${live} The monthly rate is earned once every required post is verified.` : live,
     approved: approvedOn ? payoutDateLabel(approvedOn) : "Not yet",
     paymentNote: paymentNote(status, paidOn),
@@ -382,7 +385,6 @@ function monthEnd(period: string) {
 
 function campaignItem(row: PayoutBoardCampaign): PayoutBoardItem | null {
   if (row.earnedCents <= 0) return null;
-  const posts = row.requiredPosts === 1 ? "the post is" : `all ${row.requiredPosts} posts are`;
   return {
     id: `campaign-${row.name.trim().toLowerCase()}`,
     title: row.name,
@@ -390,7 +392,7 @@ function campaignItem(row: PayoutBoardCampaign): PayoutBoardItem | null {
     amountCents: row.earnedCents,
     earnedOn: row.earnedOn,
     status: "review",
-    terms: `${formatCents(row.rateCents)} for the campaign, when ${posts} verified`,
+    terms: `${formatCents(row.rateCents)} for the campaign, ${whenPostsVerified(row.requiredPosts)}`,
     work: `${row.verifiedPosts} of ${row.requiredPosts} posts verified. The campaign is paid once every required post is verified.`,
     approved: "Not yet",
     paymentNote: "After approval",
@@ -474,6 +476,10 @@ export function itemsInRange<T extends { earnedOn: string }>(items: T[], today: 
 
 export function payoutCents(items: PayoutBoardItem[]) {
   return items.reduce((sum, item) => sum + item.amountCents, 0);
+}
+
+export function needsApproval(item: PayoutBoardItem) {
+  return item.status === "review" && item.amountCents > 0;
 }
 
 export function moneyTop(cents: number) {

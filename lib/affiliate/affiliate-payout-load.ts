@@ -97,6 +97,7 @@ export async function loadAffiliatePayoutBoard(affiliate: AffiliateSummary) {
       maxPayCents: post.maxPayCents,
       trackingDays: post.trackingDays,
       views: post.views,
+      metricsRecordedAt: post.metricsRecordedAt,
       likes: post.likes,
       comments: post.comments,
       shares: post.shares,

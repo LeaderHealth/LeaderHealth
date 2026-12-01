@@ -1,7 +1,7 @@
 import type { AgreementView } from "./agreement-types";
 import { STANDARD_DELIVERABLE_DESCRIPTION, STANDARD_PAYMENT_CONDITIONS, monthlyRateCondition } from "@/lib/affiliate/agreement-pay";
 
-export function AgreementSummary({ agreement, commission, pdfHref }: { agreement: AgreementView; commission: string; pdfHref: string | null }) {
+export function AgreementSummary({ agreement, commission, pdfHref, signatureHref = null }: { agreement: AgreementView; commission: string; pdfHref: string | null; signatureHref?: string | null }) {
   const written = agreement.deliverables.filter((item) => item.description.trim());
   return (
     <div className="space-y-3 text-sm">
@@ -57,6 +57,10 @@ export function AgreementSummary({ agreement, commission, pdfHref }: { agreement
           Signed by {agreement.signerName}
           {agreement.signedAt ? ` · ${agreement.signedAt}` : ""}
         </p>
+      ) : null}
+      {signatureHref ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={signatureHref} alt={`Signature of ${agreement.signerName || "the affiliate"}`} className="h-16 w-auto rounded-lg border border-[#E8DEDC] bg-white" />
       ) : null}
       {agreement.endNote ? <p className="whitespace-pre-wrap break-words">Ended: {agreement.endNote}</p> : null}
       {pdfHref ? (

@@ -28,10 +28,10 @@ export default function AffiliatePrivacyPage() {
           YouTube accounts
         </h3>
         <p className="mt-4 leading-relaxed text-brown">
-          An affiliate can connect a YouTube channel from Connected accounts. Connecting is optional. When an affiliate connects YouTube, Leader Health receives the channel name and that video’s views, likes, and comments. Leader Health uses the channel name to recognize that channel when the affiliate submits a YouTube link. Leader Health does not post, edit, or delete YouTube videos.
+          An affiliate can connect a YouTube channel from Connected accounts. Connecting is optional. When an affiliate connects YouTube, Leader Health receives the channel name and that channel’s recent video list. The video list includes each video’s title, description, link, and public counts for views, likes, and comments. Leader Health uses this information to show that affiliate which of their videos include their Leader Health tracking link or match a post URL they submitted. Leader Health does not post, edit, or delete YouTube videos.
         </p>
         <p className="mt-4 leading-relaxed text-brown">
-          To delete this information, email privacy@myleaderhealth.com from the email on the affiliate account and ask Leader Health to delete the YouTube connection. Leader Health then deletes the channel name. The affiliate can also remove Leader Health in their Google Account under Security, Third-party apps and services. Removing Leader Health there stops new access. The email deletes the copy Leader Health already stored.
+          To delete this information, email privacy@myleaderhealth.com from the email on the affiliate account and ask Leader Health to delete the YouTube connection. Leader Health then deletes the channel name and video list. The affiliate can also remove Leader Health in their Google Account under Security, Third-party apps and services. Removing Leader Health there stops new access. The email deletes the copy Leader Health already stored.
         </p>
         <h3 id="facebook-instagram-accounts" className="mt-6 text-xl">
           Facebook and Instagram accounts

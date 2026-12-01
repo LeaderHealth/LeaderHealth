@@ -45,6 +45,7 @@ export type MarketingCampaignRecord = {
 
 export type CampaignFlowInput = {
   mode: "draft" | "sent";
+  previousName?: unknown;
   name: unknown;
   description: unknown;
   goals: unknown;
@@ -198,6 +199,35 @@ function affiliateRows(value: unknown) {
   return rows;
 }
 
+function joinFields(items: string[]) {
+  if (items.length <= 1) return items[0] ?? "";
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+}
+
+export function campaignSendError(input: CampaignFlowInput) {
+  const missing: string[] = [];
+  const rawName = typeof input.name === "string" ? input.name.trim() : "";
+  if (!campaignName(input.name)) missing.push(rawName ? "a valid campaign name" : "a campaign name");
+  if (!text(input.description)) missing.push("a description");
+  const startsOn = optionalDay(input.startsOn);
+  const endsOn = optionalDay(input.endsOn);
+  if (!startsOn) missing.push("a start date");
+  if (!endsOn) missing.push("an end date");
+  if (picked(input.platforms, CAMPAIGN_PLATFORMS).length === 0) missing.push("a platform");
+  if (picked(input.contentTypes, CAMPAIGN_CONTENT_TYPES).length === 0) missing.push("a content type");
+  if (postsCount(input.posts) < 1) missing.push("the number of posts");
+  if (!text(input.guidelines)) missing.push("guidelines");
+  if (paymentCents(input.amount) == null) missing.push("a base payment");
+  const rows = affiliateRows(input.affiliates);
+  if (rows.length === 0) missing.push("an invited affiliate");
+  else if (rows.some((row) => paymentCents(row.amount) == null)) missing.push("each affiliate’s payment");
+  const problems: string[] = [];
+  if (missing.length > 0) problems.push(`Add ${joinFields(missing)} before sending.`);
+  if (startsOn && endsOn && endsOn < startsOn) problems.push("Enter campaign dates as YYYY-MM-DD, with the end on or after the start.");
+  return problems.join(" ");
+}
+
 export function campaignStepError(step: number, input: CampaignFlowInput) {
   const name = campaignName(input.name);
   const rawName = typeof input.name === "string" ? input.name.trim() : "";
@@ -229,7 +259,11 @@ export function campaignStepError(step: number, input: CampaignFlowInput) {
   return "";
 }
 
-export function readCampaignFlow(input: CampaignFlowInput): { name: string; brief: CampaignBrief } | { error: string } {
+export function readCampaignFlow(input: CampaignFlowInput, options?: { skipSendCheck?: boolean }): { name: string; brief: CampaignBrief } | { error: string } {
+  if (input.mode === "sent" && !options?.skipSendCheck) {
+    const error = campaignSendError(input);
+    if (error) return { error };
+  }
   const name = campaignName(input.name);
   const rawName = typeof input.name === "string" ? input.name.trim() : "";
   if (!name) return { error: rawName ? "Enter a campaign name of up to 60 letters, numbers, spaces, or & ' . , -." : "Add a campaign name." };
@@ -237,14 +271,6 @@ export function readCampaignFlow(input: CampaignFlowInput): { name: string; brie
   const endsOn = optionalDay(input.endsOn);
   if (startsOn == null || endsOn == null || (startsOn && endsOn && endsOn < startsOn)) {
     return { error: "Enter campaign dates as YYYY-MM-DD, with the end on or after the start." };
-  }
-  if (input.mode === "sent") {
-    for (let step = 0; step < 4; step += 1) {
-      const error = campaignStepError(step, input);
-      if (error) return { error };
-    }
-  } else if (affiliateRows(input.affiliates).length === 0) {
-    return { error: "Invite at least one affiliate." };
   }
   const rows = affiliateRows(input.affiliates);
   const amount = paymentCents(input.amount);

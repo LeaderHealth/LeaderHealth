@@ -40,6 +40,7 @@ export type DeliverablePost = {
   maxPayCents?: number | null;
   trackingDays?: number | null;
   views?: number | null;
+  metricsRecordedAt?: string | null;
   likes?: number | null;
   comments?: number | null;
   shares?: number | null;
@@ -96,6 +97,7 @@ export function approvalDecision(
     maxPayCents?: number | null;
     trackingDays?: number | null;
     views?: number | null;
+    metricsRecordedAt?: string | null;
     contentStatus?: string | null;
     publishedAt?: string | null;
     deliverableHoldStartedAt?: string | null;
@@ -135,6 +137,7 @@ function snapshotFrom(post: {
   maxPayCents?: number | null;
   trackingDays?: number | null;
   views?: number | null;
+  metricsRecordedAt?: string | null;
   publishedAt?: string | null;
   deliverableHoldStartedAt?: string | null;
   deliverableRecheckedAt?: string | null;
@@ -148,6 +151,7 @@ function snapshotFrom(post: {
     maxPayCents: post.maxPayCents ?? null,
     trackingDays: post.trackingDays ?? null,
     views: post.views ?? null,
+    metricsRecordedAt: post.metricsRecordedAt ?? null,
     publishedAt: post.publishedAt ?? null,
     deliverableHoldStartedAt: post.deliverableHoldStartedAt ?? null,
     deliverableRecheckedAt: post.deliverableRecheckedAt ?? null,
@@ -366,6 +370,7 @@ export async function approveDeliverablePayment(postId: string) {
         maxPayCents,
         trackingDays,
         views,
+        metricsRecordedAt: asTimestamp(data?.metricsRecordedAt),
         publishedAt: asTimestamp(data?.publishedAt),
         deliverableHoldStartedAt: asTimestamp(data?.deliverableHoldStartedAt),
         deliverableRecheckedAt: asTimestamp(data?.deliverableRecheckedAt),
@@ -528,6 +533,7 @@ function decisionPost(data: DocumentData | undefined, fee: number | null) {
     contentStatus: typeof data?.contentStatus === "string" ? data.contentStatus : null,
     publicationStatus: typeof data?.publicationStatus === "string" ? data.publicationStatus : null,
     agreedFeeCents: fee,
+    metricsRecordedAt: asTimestamp(data?.metricsRecordedAt),
     publishedAt: asTimestamp(data?.publishedAt),
     deliverableHoldStartedAt: asTimestamp(data?.deliverableHoldStartedAt),
     deliverableRecheckedAt: asTimestamp(data?.deliverableRecheckedAt),

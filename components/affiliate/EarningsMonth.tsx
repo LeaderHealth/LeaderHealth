@@ -34,7 +34,7 @@ export function EarningsMonth({
 }) {
   return (
     <section className="min-w-0 rounded-[28px] bg-white">
-      <h3 className="px-4 pt-4 text-xl">{title}</h3>
+      <h3 className="px-4 pt-4 text-xl font-semibold">{title}</h3>
       {rows.length === 0 ? (
         <p className="px-4 py-6 text-sm text-brown">{emptyLabel}</p>
       ) : (

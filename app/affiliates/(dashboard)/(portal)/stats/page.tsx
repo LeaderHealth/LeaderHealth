@@ -190,7 +190,7 @@ export default async function AffiliateStatsPage({
 
   return (
     <section className="min-w-0" aria-labelledby="portal-stats-title">
-      <h2 id="portal-stats-title" className="sr-only">Stats</h2>
+      <h2 id="portal-stats-title" className="sr-only font-medium">Stats</h2>
       {socialError ? <TimedNotice message={socialError} tone="warn" query="error" className="mb-4" /> : null}
       {statsNotice ? <TimedNotice message={statsNotice} tone="plain" query="notice" className="mb-4" /> : null}
       {unavailable ? <p className="text-ink">{unavailable}</p> : <AffiliateStatsBoard today={utcDay()} posts={posts} traffic={traffic} saleDays={saleDays} salePeriods={salePeriods} checkoutStarts={checkoutStarts} initialTab={initialTab} />}

@@ -91,7 +91,7 @@ export function SocialConnections({
         disconnect="youtube"
         detail={
           <p className="mt-2 text-sm leading-relaxed text-brown">
-            Connecting is optional. Leader Health reads the YouTube channel name. Leader Health does not post to YouTube.{" "}
+            Connecting is optional. Leader Health reads the YouTube channel name and the recent video list — each title, description, link, view count, like count, and comment count — to show which videos include this affiliate’s tracking link. Leader Health does not post to YouTube.{" "}
             <a href="/affiliates/privacy#youtube-accounts" className="underline underline-offset-4">
               Affiliate Privacy Policy
             </a>

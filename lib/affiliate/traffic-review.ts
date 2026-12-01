@@ -42,19 +42,30 @@ export function findClickSpike(times: string[]) {
   return best.count >= median * 5 ? best : null;
 }
 
-function inPeriod(createdAt: string, period: string) {
-  return createdAt.slice(0, 7) === period;
+type Span = { start: string; end: string };
+
+function inSpan(createdAt: string, span: Span) {
+  const day = createdAt.slice(0, 10);
+  return day >= span.start && day <= span.end;
 }
 
-function counted(event: TrafficEvent, period: string, kind: TrafficEvent["kind"]) {
-  return event.kind === kind && event.payable && event.excluded !== true && inPeriod(event.createdAt, period);
+function counted(event: TrafficEvent, span: Span, kind: TrafficEvent["kind"]) {
+  return event.kind === kind && event.payable && event.excluded !== true && inSpan(event.createdAt, span);
 }
 
-function dayCount(period: string, today: string) {
+function monthSpan(period: string): Span {
   const [year, month] = period.split("-").map(Number);
   const length = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  if (today.slice(0, 7) !== period) return length;
-  return Math.min(length, Math.max(1, Number(today.slice(8, 10)) || 1));
+  return { start: `${period}-01`, end: `${period}-${String(length).padStart(2, "0")}` };
+}
+
+function spanDays(span: Span, today: string) {
+  const last = span.end < today ? span.end : today;
+  const days: string[] = [];
+  for (let time = Date.parse(`${span.start}T00:00:00.000Z`); days.length === 0 || new Date(time).toISOString().slice(0, 10) <= last; time += 86_400_000) {
+    days.push(new Date(time).toISOString().slice(0, 10));
+  }
+  return days;
 }
 
 function dayLabel(date: string) {
@@ -63,19 +74,22 @@ function dayLabel(date: string) {
 }
 
 export function trafficReview(input: {
-  period: string;
+  period?: string;
+  start?: string;
+  end?: string;
   today: string;
   affiliates: TrafficAffiliate[];
   events: TrafficEvent[];
   keeps: TrafficKeep[];
 }) {
+  const span = input.period ? monthSpan(input.period) : { start: input.start ?? input.today, end: input.end ?? input.today };
   const affiliates = [...input.affiliates].sort((left, right) => left.name.localeCompare(right.name, "en"));
   const rows = affiliates.map((affiliate, index) => {
     const own = input.events.filter((event) => event.code === affiliate.code);
-    const liveClicks = own.filter((event) => counted(event, input.period, "click"));
-    const liveViews = own.filter((event) => counted(event, input.period, "page_view"));
-    const excluded = own.filter((event) => event.kind === "click" && event.excluded === true && inPeriod(event.createdAt, input.period)).length;
-    const spike = findClickSpike(liveClicks.map((event) => event.createdAt));
+    const liveClicks = own.filter((event) => counted(event, span, "click"));
+    const liveViews = own.filter((event) => counted(event, span, "page_view"));
+    const excluded = own.filter((event) => event.kind === "click" && event.excluded === true && inSpan(event.createdAt, span)).length;
+    const spike = input.period ? findClickSpike(liveClicks.map((event) => event.createdAt)) : null;
     const kept = spike != null && input.keeps.some((keep) => keep.code === affiliate.code && keep.hour === spike.hour);
     const flagged = spike != null && !kept;
     const status: TrafficRowStatus = flagged ? "flagged" : "clear";
@@ -102,12 +116,10 @@ export function trafficReview(input: {
       spikeLabel: spike ? `${dayLabel(spike.hour.slice(0, 10))}, ${spike.count.toLocaleString("en-US")} clicks in 1 hour` : "",
     };
   });
-  const shown = dayCount(input.period, input.today);
-  const days = Array.from({ length: shown }, (_, index) => {
-    const date = `${input.period}-${String(index + 1).padStart(2, "0")}`;
+  const days = spanDays(span, input.today).map((date) => {
     const parts = rows.map((row) => {
       const clicks = input.events.filter(
-        (event) => event.code === row.code && counted(event, input.period, "click") && event.createdAt.slice(0, 10) === date,
+        (event) => event.code === row.code && counted(event, span, "click") && event.createdAt.slice(0, 10) === date,
       ).length;
       const excluded = input.events.filter(
         (event) => event.code === row.code && event.kind === "click" && event.excluded === true && event.createdAt.slice(0, 10) === date,

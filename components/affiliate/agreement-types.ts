@@ -31,6 +31,7 @@ export type AgreementView = {
   licensing: string;
   paymentConditions: string;
   signerName: string;
+  signature: boolean;
   signedAt: string;
   endNote: string;
   file: boolean;

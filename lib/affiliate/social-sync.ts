@@ -4,7 +4,7 @@ import { currentReportMonth, reportMonth } from "./marketing";
 import { MarketingReportError, saveMarketingReport } from "./marketing-store";
 import { loadMatchedFacebookPosts, saveMatchedFacebookPosts } from "./matched-posts";
 import { campaignReports, rememberedFacebookPosts, type SocialPost } from "./social-match";
-import { fetchFacebookPosts, fetchInstagramPosts, fetchTikTokPosts, readFacebookPost } from "./social-fetch";
+import { fetchFacebookPosts, fetchInstagramPosts, fetchTikTokPosts, fetchYouTubePosts, readFacebookPost } from "./social-fetch";
 import { refreshTikTokToken, refreshYouTubeToken } from "./social-oauth";
 import {
   SocialError,
@@ -18,7 +18,7 @@ import {
 } from "./social-store";
 
 export type SocialSyncAccount = {
-  network: "facebook" | "instagram" | "tiktok";
+  network: "facebook" | "instagram" | "tiktok" | "youtube";
   accountId: string;
   accountName: string;
   months: string[];
@@ -76,7 +76,22 @@ export async function syncAffiliateSocialReports(code: string) {
       });
       continue;
     }
-    if (connection.network === "youtube") continue;
+    if (connection.network === "youtube") {
+      await syncAccount({
+        code: normalized,
+        proofUrls,
+        network: "youtube",
+        accountId: connection.accountId,
+        accountName: connection.accountName,
+        load: async () => {
+          const current = await currentYouTubeConnection(connection);
+          return fetchYouTubePosts(current);
+        },
+        accounts,
+        failed,
+      });
+      continue;
+    }
     await syncAccount({
       code: normalized,
       proofUrls,
@@ -166,7 +181,7 @@ async function syncAccount(input: {
     });
     if (rows.length === 0) throw new SocialError("invalid");
     for (const row of rows) await saveMarketingReport(row);
-    await markSocialReconnect(input.code, input.network === "tiktok" ? "tiktok" : "facebook", false);
+    await markSocialReconnect(input.code, reconnectNetwork(input.network), false);
     input.accounts.push({
       network: input.network,
       accountId: input.accountId,
@@ -176,7 +191,7 @@ async function syncAccount(input: {
   } catch (error) {
     if (error instanceof MarketingReportError && error.code === "missing") throw new SocialError("invalid");
     if (error instanceof SocialError && error.code === "expired") {
-      await markSocialReconnect(input.code, input.network === "tiktok" ? "tiktok" : "facebook", true);
+      await markSocialReconnect(input.code, reconnectNetwork(input.network), true);
     }
     console.error("[affiliate] social sync failed", input.network, error instanceof SocialError ? error.code : "unavailable");
     input.failed.push({ network: input.network, accountId: input.accountId, accountName: input.accountName, months: [] });
@@ -211,6 +226,12 @@ export async function currentYouTubeConnection(connection: YouTubeConnectionSecr
   };
   await saveYouTubeConnection(next);
   return next;
+}
+
+function reconnectNetwork(network: SocialSyncAccount["network"]) {
+  if (network === "tiktok") return "tiktok";
+  if (network === "youtube") return "youtube";
+  return "facebook";
 }
 
 function tokenFresh(expiresAt: string | null) {

@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { copyCampaignDraftAction, deleteCampaignDraftAction } from "@/app/admin/affiliates/actions";
 import {
   affiliateStateLabel,
   campaignListFilters,
   postStateLabel,
-  statusLabel,
   type CampaignAffiliateState,
   type CampaignListModel,
   type CampaignListStatus,
@@ -39,18 +40,25 @@ const POST_CHIP: Record<CampaignPostState, string> = {
   failed: "bg-[#FBE3DF] text-[#9B2C1F]",
 };
 
-const COLUMNS = "minmax(0,2fr) minmax(0,1.3fr) minmax(4.5rem,0.8fr) minmax(0,1.5fr) minmax(4.5rem,0.8fr) auto";
+const COLUMNS = "minmax(0,1.7fr) minmax(0,1.35fr) minmax(6.5rem,0.9fr) minmax(0,1.45fr) 5rem 9rem";
 
-function StatusPill({ status }: { status: CampaignListStatus }) {
-  return <span className={`inline-flex rounded-full px-3 py-1 text-[13px] font-semibold ${STATUS_CHIP[status]}`}>{statusLabel(status)}</span>;
+function StatusPill({ status, label }: { status: CampaignListStatus; label: string }) {
+  return <span className={`inline-flex rounded-full px-3 py-1 text-[13px] font-semibold ${STATUS_CHIP[status]}`}>{label}</span>;
 }
 
-export function CampaignList({ rows }: { rows: CampaignListModel[] }) {
+export function CampaignList({ rows, status = "all" }: { rows: CampaignListModel[]; status?: "all" | CampaignListStatus }) {
+  const router = useRouter();
   const filters = campaignListFilters(rows);
-  const [filter, setFilter] = useState<"all" | CampaignListStatus>("all");
+  const [filter, setFilter] = useState<"all" | CampaignListStatus>(status);
   const [selected, setSelected] = useState(rows[0]?.id ?? "");
   const visible = rows.filter((row) => filter === "all" || row.status === filter);
   const current = visible.find((row) => row.id === selected) ?? visible[0] ?? null;
+
+  function chooseFilter(id: "all" | CampaignListStatus) {
+    setFilter(id);
+    const next = id === "all" ? "/admin/affiliates/campaigns" : `/admin/affiliates/campaigns?status=${id}`;
+    router.replace(next, { scroll: false });
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -71,7 +79,7 @@ export function CampaignList({ rows }: { rows: CampaignListModel[] }) {
               key={item.id}
               type="button"
               aria-pressed={on}
-              onClick={() => setFilter(item.id)}
+              onClick={() => chooseFilter(item.id)}
               className={`inline-flex h-10 items-center rounded-full border px-4 text-sm font-medium ${on ? "border-ink bg-ink text-white" : "border-[#CDBDBA] bg-white text-ink"}`}
             >
               {item.label} {item.count}
@@ -89,7 +97,7 @@ export function CampaignList({ rows }: { rows: CampaignListModel[] }) {
             <span>Affiliates</span>
             <span>Posts verified</span>
             <span className="text-right">Budget</span>
-            <span>Status</span>
+            <span className="justify-self-start">Status</span>
           </div>
           <div className="flex flex-col">
             {visible.map((row) => {
@@ -106,7 +114,7 @@ export function CampaignList({ rows }: { rows: CampaignListModel[] }) {
                   <span className="flex flex-col gap-3 xl:hidden">
                     <span className="flex flex-wrap items-center justify-between gap-2">
                       <span className="min-w-0 text-base font-semibold">{row.name}</span>
-                      <StatusPill status={row.status} />
+                      <StatusPill status={row.status} label={row.statusText} />
                     </span>
                     <span className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
                       <span className="flex min-w-0 flex-col gap-0.5">
@@ -132,18 +140,18 @@ export function CampaignList({ rows }: { rows: CampaignListModel[] }) {
                       </span>
                     </span>
                   </span>
-                  <span className="hidden xl:contents">
-                    <span className="text-base font-semibold">{row.name}</span>
-                    <span className="text-sm text-[#4A3A37]">{row.dates}</span>
-                    <span className="text-[15px]">{row.affiliateLine}</span>
+                    <span className="hidden xl:contents">
+                    <span className="min-w-0 text-base font-semibold">{row.name}</span>
+                    <span className="min-w-0 text-sm break-words text-[#4A3A37]">{row.dates}</span>
+                    <span className="min-w-0 text-[15px] break-words">{row.affiliateLine}</span>
                     <span className="flex min-w-0 items-center gap-2.5">
                       <span className="h-2 min-w-16 flex-1 overflow-hidden rounded bg-[#E8DEDC]">
                         <span className="block h-2 bg-[#1D6340]" style={{ width: `${row.progressPct}%` }} />
                       </span>
                       <span className="text-sm whitespace-nowrap">{row.progress}</span>
                     </span>
-                    <span className="text-[15px] font-semibold xl:text-right">{row.budgetLabel}</span>
-                    <span><StatusPill status={row.status} /></span>
+                    <span className="text-right text-[15px] font-semibold tabular-nums">{row.budgetLabel}</span>
+                    <span className="justify-self-start"><StatusPill status={row.status} label={row.statusText} /></span>
                   </span>
                 </button>
               );
@@ -157,7 +165,7 @@ export function CampaignList({ rows }: { rows: CampaignListModel[] }) {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2.5">
                 <h3 id="campaign-detail-title" className="text-2xl font-semibold">{current.name}</h3>
-                <StatusPill status={current.status} />
+                <StatusPill status={current.status} label={current.statusText} />
               </div>
               <p className="mt-1.5 text-[15px] text-[#4A3A37]">{current.meta}</p>
             </div>
@@ -166,6 +174,20 @@ export function CampaignList({ rows }: { rows: CampaignListModel[] }) {
                 Review {current.pending} pending
               </Link>
             ) : null}
+            {current.status === "draft" || current.status === "sent" || current.status === "active" ? (
+              <Link href={`/admin/affiliates/campaigns/new?campaign=${encodeURIComponent(current.name)}`} className="inline-flex h-11 items-center rounded-full border border-[#CDBDBA] bg-white px-4 text-[15px] font-medium text-ink hover:bg-[#F7F3F2]">
+                {current.status === "draft" ? "Continue editing" : "Edit"}
+              </Link>
+            ) : null}
+            {current.status === "completed" ? (
+              <form action={copyCampaignDraftAction}>
+                <input type="hidden" name="name" value={current.name} />
+                <button type="submit" className="inline-flex h-11 items-center rounded-full border border-[#CDBDBA] bg-white px-4 text-[15px] font-medium text-ink hover:bg-[#F7F3F2]">
+                  Copy as new draft
+                </button>
+              </form>
+            ) : null}
+            {current.status === "draft" ? <DeleteCampaignDraft key={current.id} name={current.name} /> : null}
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {current.stats.map((stat) => (
@@ -247,5 +269,35 @@ export function CampaignList({ rows }: { rows: CampaignListModel[] }) {
         </section>
       ) : null}
     </div>
+  );
+}
+
+function DeleteCampaignDraft({ name }: { name: string }) {
+  const [confirm, setConfirm] = useState(false);
+  if (!confirm) {
+    return (
+      <button
+        type="button"
+        onClick={() => setConfirm(true)}
+        className="inline-flex h-11 items-center rounded-full border border-[#F0CFC9] bg-white px-4 text-[15px] font-medium text-[#9B2C1F] hover:bg-[#FBF1EF]"
+      >
+        Delete
+      </button>
+    );
+  }
+  return (
+    <form action={deleteCampaignDraftAction} className="flex max-w-full flex-wrap items-center gap-2.5 rounded-2xl border border-[#F3D2CB] bg-[#FBF1EF] px-3.5 py-2.5">
+      <input type="hidden" name="name" value={name} />
+      <p className="min-w-[180px] text-sm leading-snug text-[#5C241C]">
+        <span className="block font-semibold">Delete this draft?</span>
+        <span className="mt-0.5 block text-[#7A3B32]">Only admins could see it.</span>
+      </p>
+      <button type="button" onClick={() => setConfirm(false)} className="inline-flex h-10 items-center rounded-full border border-[#CDBDBA] bg-white px-4 text-sm font-medium text-ink">
+        Keep
+      </button>
+      <button type="submit" className="inline-flex h-10 items-center rounded-full bg-[#9B2C1F] px-4 text-sm font-medium text-white hover:bg-[#7E2419]">
+        Delete draft
+      </button>
+    </form>
   );
 }

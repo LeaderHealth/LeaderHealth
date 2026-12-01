@@ -5,8 +5,8 @@ import {
   acceptAgreementAction,
   endAgreementAction,
   markAgreementWaitingAction,
+  copyAgreementDraftAction,
   deleteAgreementDraftAction,
-  replaceAgreementAction,
   replyAgreementQuestionAction,
   saveAgreementAction,
   signAgreementAction,
@@ -15,6 +15,7 @@ import {
 import { FilterDatePicker } from "@/components/affiliate/FilterDatePicker";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { agreementCutMonths, agreementMonthPeriods, postingMonthsOverlap, reservedPostingMonths } from "@/lib/affiliate/agreement-earnings";
+import { agreementLockReason } from "@/lib/affiliate/agreement-edit";
 import { SPONSORSHIP_DISCLOSURE_TERMS } from "@/lib/affiliate/agreement-disclosure";
 import { AGREEMENT_PLATFORMS, AGREEMENT_POST_TYPES, agreementDateRule, type AgreementPlatform } from "@/lib/affiliate/agreement-partnership";
 import { AgreementQuestions } from "./AgreementQuestions";
@@ -278,6 +279,8 @@ export function AccountAgreement({
   initialStep?: number;
   startNew?: boolean;
 }) {
+  void canReplace;
+  void replaceNeedsNote;
   const id = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState(initialStep);
@@ -303,7 +306,9 @@ export function AccountAgreement({
   const sent = agreements.filter((agreement) => agreement.phase === "waiting");
   const drafts = agreements.filter((agreement) => agreement.phase === "draft");
   const past = agreements.filter((agreement) => agreement.phase === "expired" || agreement.phase === "ended" || agreement.phase === "declined" || agreement.phase === "replaced");
-  const editing = !unavailable && (openId === "new" || selected?.phase === "draft");
+  const editing = !unavailable && (openId === "new" || selected?.phase === "draft" || selected?.phase === "waiting" || selected?.phase === "active");
+  const signedLock = selected?.phase === "active";
+  const waitingEdit = selected?.phase === "waiting";
   const editingId = openId === "new" ? "" : (openId ?? "");
   const takenMonths = reservedPostingMonths(agreements.map(agreementSpan), editingId);
   const paid = moneyLabel(draft.monthly);
@@ -481,7 +486,7 @@ export function AccountAgreement({
     setConfirmDelete(false);
     setShowServer(false);
     const agreement = agreements.find((item) => item.id === agreementId);
-    if (agreement?.phase === "draft") {
+    if (agreement && (agreement.phase === "draft" || agreement.phase === "waiting" || agreement.phase === "active")) {
       setDraft(draftFrom(agreement.source));
       clearPicked();
       setRemovedPdf(false);
@@ -511,7 +516,7 @@ export function AccountAgreement({
         ? `${first}'s dates don't include a full month, so there is no monthly post set.`
         : sentenceFor(first, selected.postTotal, selected.platforms, selected.monthly, selectedMonths)
       : "";
-  const style = phaseStyle(editing ? "draft" : (selected?.phase ?? "draft"), first, !editing && Boolean(selected && selected.questions.length > 0));
+  const style = phaseStyle(signedLock ? "active" : waitingEdit ? "waiting" : editing ? "draft" : (selected?.phase ?? "draft"), first, !editing && Boolean(selected && selected.questions.length > 0));
   const title = editing ? draft.title || "New agreement" : selected?.title || "Agreement";
   const message = error || (showServer ? serverError : "");
 
@@ -522,9 +527,6 @@ export function AccountAgreement({
         <AgreementList
           first={first}
           code={code}
-          canReplace={canReplace}
-          replaceNeedsNote={replaceNeedsNote}
-          editableId={editableId}
           current={current}
           sent={sent}
           drafts={drafts}
@@ -569,7 +571,25 @@ export function AccountAgreement({
                 <HiddenTerms code={code} draft={draft} seed={seed} />
                 {editingId ? <input type="hidden" name="agreementId" value={editingId} /> : null}
                 <input type="hidden" name="returnStep" value={String(step)} />
-                {removedPdf && !pickedPdf ? <input type="hidden" name="removePdf" value="1" /> : null}
+                {removedPdf && !pickedPdf && !signedLock ? <input type="hidden" name="removePdf" value="1" /> : null}
+                {waitingEdit && selected && selected.questions.length > 0 ? (
+                  <AgreementQuestions
+                    questions={selected.questions}
+                    asker={first}
+                    waitingText="No reply yet."
+                    renderReply={(question) => (
+                      <form action={replyAgreementQuestionAction} className="flex flex-col gap-2">
+                        <input type="hidden" name="code" value={code} />
+                        <input type="hidden" name="questionId" value={question.id} />
+                        <label htmlFor={`reply-${question.id}`} className="text-sm font-medium">Your reply</label>
+                        <textarea id={`reply-${question.id}`} name="reply" required maxLength={1000} rows={3} className={`w-full rounded-[14px] border border-[#CDBDBA] bg-white px-4 py-3 text-[15px] text-ink ${focusRing}`} />
+                        <button type="submit" className={`${inkButton} self-start`}>Send reply</button>
+                      </form>
+                    )}
+                  />
+                ) : null}
+                {signedLock ? <p className="text-sm text-[#6B5A57]">The name and a higher monthly amount save on this accepted agreement. Dates, platforms, post counts, the campaign price, guidelines, and the PDF stay locked. Draft a new version to change those.</p> : null}
+                {waitingEdit ? <p className="text-sm text-[#6B5A57]">A new name keeps this invite. Any other saved change asks {first} to review the new version.</p> : null}
                 <ol aria-label="Steps" className="grid grid-cols-4 gap-2">
                   {STEPS.map((label, index) => (
                     <li key={label}>
@@ -597,6 +617,21 @@ export function AccountAgreement({
                       />
                       <span className="text-sm text-[#4A3A37]">Something you’ll recognize later.</span>
                     </div>
+                    {signedLock ? (
+                      <div className="flex flex-col gap-2">
+                        <div className="flex flex-wrap gap-4">
+                          <label className="flex flex-[1_1_220px] flex-col gap-2">
+                            <span className="text-base font-semibold">Starts</span>
+                            <input disabled value={draft.effectiveOn} className={`${fieldClass} border-[#CDBDBA] disabled:bg-[#F7F3F2]`} />
+                          </label>
+                          <label className="flex flex-[1_1_220px] flex-col gap-2">
+                            <span className="text-base font-semibold">Ends</span>
+                            <input disabled value={draft.expiresOn} className={`${fieldClass} border-[#CDBDBA] disabled:bg-[#F7F3F2]`} />
+                          </label>
+                        </div>
+                        <p className="text-sm text-[#6B5A57]">{agreementLockReason("signed", "dates")}</p>
+                      </div>
+                    ) : (
                     <div className="flex flex-wrap gap-4">
                       <div className="flex flex-[1_1_220px] flex-col gap-2">
                         <span className="text-base font-semibold">Starts</span>
@@ -625,6 +660,7 @@ export function AccountAgreement({
                         />
                       </div>
                     </div>
+                    )}
                     <p className="text-sm text-[#4A3A37]">Start on the 1st. End on the last day of the month. The post count applies to each of those months.</p>
                     {takenMonths.length ? (
                       <div className="rounded-2xl bg-[#F7F3F2] px-4 py-3.5">
@@ -693,11 +729,13 @@ export function AccountAgreement({
                           id={`${id}-campaign-pay`}
                           inputMode="decimal"
                           value={draft.campaignPay}
+                          disabled={signedLock}
                           onChange={(event) => patch({ campaignPay: event.target.value })}
                           placeholder="Leave blank to skip"
                           className="min-w-0 flex-1 border-0 bg-transparent text-2xl font-semibold text-ink outline-none placeholder:text-base placeholder:font-normal"
                         />
                       </span>
+                      {signedLock ? <p className="text-sm text-[#6B5A57]">{agreementLockReason("signed", "campaignPay")}</p> : null}
                     </div>
                     <div className="flex flex-col gap-2.5">
                       <span className="text-base font-semibold">Which platforms will {first} post on?</span>
@@ -711,6 +749,7 @@ export function AccountAgreement({
                               type="button"
                               role="checkbox"
                               aria-checked={on}
+                              disabled={signedLock}
                               onClick={() => togglePlatform(platform)}
                               className={`flex items-center gap-3 rounded-2xl border-2 px-4 py-3.5 text-left text-ink ${on ? "border-ink bg-white" : "border-[#E8DEDC] bg-[#FBF9F8]"} ${focusRing}`}
                             >
@@ -726,6 +765,7 @@ export function AccountAgreement({
                         })}
                       </div>
                       <p className={`rounded-[14px] px-3.5 py-3 text-[15px] leading-normal ${draft.platforms.length ? "bg-[#DDF0E4] text-[#1D6340]" : "bg-[#FBE3DF] text-[#9B2C1F]"}`}>{platformSummary}</p>
+                      {signedLock ? <p className="text-sm text-[#6B5A57]">{agreementLockReason("signed", "platforms")}</p> : null}
                     </div>
                     <div className="flex flex-col gap-2.5">
                       <span className="text-base font-semibold">How many posts on each platform, each month?</span>
@@ -747,6 +787,7 @@ export function AccountAgreement({
                                       <button
                                         type="button"
                                         aria-label={`One less ${type} on ${platform}`}
+                                        disabled={signedLock}
                                         onClick={() => changeCount(platform, type, -1)}
                                         className={`size-9 rounded-full border border-[#CDBDBA] bg-white text-lg text-ink ${focusRing}`}
                                         style={{ opacity: count ? 1 : 0.4 }}
@@ -759,6 +800,7 @@ export function AccountAgreement({
                           <button
                             type="button"
                                         aria-label={`One more ${type} on ${platform}`}
+                                        disabled={signedLock}
                                         onClick={() => changeCount(platform, type, 1)}
                                         className={`size-9 rounded-full border border-[#CDBDBA] bg-white text-lg text-ink ${focusRing}`}
                                       >
@@ -774,6 +816,7 @@ export function AccountAgreement({
                       ) : (
                         <span className="text-sm text-[#4A3A37]">Turn on a platform above to add posts there.</span>
                       )}
+                      {signedLock ? <p className="text-sm text-[#6B5A57]">{agreementLockReason("signed", "posts")}</p> : null}
                     </div>
                     <p className="rounded-2xl bg-[#F7F3F2] px-4 py-3.5 text-[15px]">
                       {datesSet && draftMonths.length === 0 ? (
@@ -798,10 +841,12 @@ export function AccountAgreement({
                         id={`${id}-guide`}
                         rows={5}
                         value={draft.guidelines}
+                        disabled={signedLock}
                         onChange={(event) => patch({ guidelines: event.target.value })}
                         placeholder="Topics to cover, tone, and anything to avoid"
-                        className={`resize-y rounded-[14px] border bg-white px-4 py-3 text-base leading-normal text-ink ${error && !draft.guidelines.trim() ? "border-[#9B2C1F]" : "border-[#CDBDBA]"} ${focusRing}`}
+                        className={`resize-y rounded-[14px] border bg-white px-4 py-3 text-base leading-normal text-ink disabled:bg-[#F7F3F2] ${error && !draft.guidelines.trim() ? "border-[#9B2C1F]" : "border-[#CDBDBA]"} ${focusRing}`}
                       />
+                      {signedLock ? <p className="text-sm text-[#6B5A57]">{agreementLockReason("signed", "guidelines")}</p> : null}
                     </div>
                     <div className="flex flex-col gap-2">
                       <span className="text-base font-semibold">Every post also needs</span>
@@ -866,11 +911,11 @@ export function AccountAgreement({
                           <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
                         </svg>
                       )}
-                      <label htmlFor={`${id}-pdf`} className="min-w-0 flex-1 cursor-pointer">
-                        <span className="block truncate text-base font-medium underline">{attachedPdf || "Attach PDF"}</span>
-                        <span className="block text-sm text-[#4A3A37]">{attachedPdf ? "Choose a different PDF" : `${first} will read and accept this file.`}</span>
+                      <label htmlFor={`${id}-pdf`} className={`min-w-0 flex-1 ${signedLock ? "" : "cursor-pointer"}`}>
+                        <span className={`block truncate text-base font-medium ${signedLock ? "" : "underline"}`}>{attachedPdf || "Attach PDF"}</span>
+                        <span className="block text-sm text-[#4A3A37]">{signedLock ? agreementLockReason("signed", "pdf") : attachedPdf ? "Choose a different PDF" : `${first} will read and accept this file.`}</span>
                       </label>
-                      {attachedPdf ? (
+                      {attachedPdf && !signedLock ? (
                         <button
                           type="button"
                           onClick={() => {
@@ -888,6 +933,7 @@ export function AccountAgreement({
                         name="pdf"
                         type="file"
                         accept="application/pdf"
+                        disabled={signedLock}
                         onClick={holdSubmit}
                         onChange={(event) => rememberFile(event.target.files?.[0] ?? null)}
                         className="sr-only"
@@ -931,7 +977,11 @@ export function AccountAgreement({
                   <button type="button" onClick={() => setConfirmDelete(true)} className={`inline-flex h-[46px] items-center justify-center rounded-full border border-[#F0CFC9] bg-white px-4 text-[15px] font-medium text-[#9B2C1F] hover:bg-[#FBF1EF] ${focusRing}`}>
                     Delete
                   </button>
-                ) : null}
+                ) : (
+                  <button type="button" onClick={closeAgreement} className={`${quietButton} bg-white`}>
+                    Close
+                  </button>
+                )}
                 <span className="flex-1" />
                 <button
                   type="submit"
@@ -946,13 +996,21 @@ export function AccountAgreement({
                   }}
                   className={`${quietButton} bg-white disabled:opacity-50`}
                 >
-                  Save draft
+                  {signedLock || waitingEdit ? "Save" : "Save draft"}
                 </button>
+                {signedLock && selected ? (
+                  <form action={copyAgreementDraftAction}>
+                    <input type="hidden" name="code" value={code} />
+                    <input type="hidden" name="agreementId" value={selected.id} />
+                    <input type="hidden" name="amendment" value="1" />
+                    <button type="submit" className={`${quietButton} bg-white`}>Draft a new version</button>
+                  </form>
+                ) : null}
                 {step < 3 ? (
                   <button type="button" onClick={continueStep} className={inkButton}>
                     Continue
                   </button>
-                ) : (
+                ) : signedLock || waitingEdit ? null : (
                   <button
                     type="submit"
                     form={`${id}-wizard`}
@@ -980,8 +1038,6 @@ export function AccountAgreement({
                 code={code}
                 name={name}
                 canEnd={canEnd && selected.id === editableId}
-                canReplace={canReplace}
-                replaceNeedsNote={replaceNeedsNote}
                 canSign={selected.phase === "waiting" && !selected.openQuestion && !selected.file}
                 canAccept={selected.phase === "waiting" && !selected.openQuestion && selected.file}
                 confirmEnd={confirmEnd}
@@ -1049,9 +1105,6 @@ function openAsk(agreement: AgreementView) {
 function AgreementList({
   first,
   code,
-  canReplace,
-  replaceNeedsNote,
-  editableId,
   current,
   sent,
   drafts,
@@ -1063,9 +1116,6 @@ function AgreementList({
 }: {
   first: string;
   code: string;
-  canReplace: boolean;
-  replaceNeedsNote: boolean;
-  editableId: string | null;
   current: AgreementView[];
   sent: AgreementView[];
   drafts: AgreementView[];
@@ -1089,7 +1139,7 @@ function AgreementList({
       <section aria-labelledby="current-agreements" className="flex flex-col gap-2.5">
         <h3 id="current-agreements" className="text-lg font-semibold">Current</h3>
         {current.map((agreement) => (
-          <AgreementCard key={agreement.id} agreement={agreement} first={first} emphasized onOpen={onOpen} action="View" />
+          <AgreementCard key={agreement.id} agreement={agreement} first={first} emphasized onOpen={onOpen} action="Edit" />
         ))}
         {current.length === 0 ? <p className="rounded-[22px] bg-white px-[22px] py-[18px] text-[15px] text-[#4A3A37]">No current agreement. {first} can still send independent posts.</p> : null}
       </section>
@@ -1102,7 +1152,7 @@ function AgreementList({
           const ask = openAsk(agreement);
           return (
             <div key={agreement.id} className={`flex flex-col gap-3 rounded-[22px] border-2 bg-white px-[22px] py-[18px] ${agreement.openQuestion ? "border-[#E9C98A]" : "border-[#E8DEDC]"}`}>
-              <AgreementCard agreement={agreement} first={first} bare onOpen={onOpen} action={agreement.openQuestion ? "Reply" : "View"} trailing={<WithdrawSent code={code} agreementId={agreement.id} />} />
+              <AgreementCard agreement={agreement} first={first} bare onOpen={onOpen} action="Edit" trailing={<WithdrawSent code={code} agreementId={agreement.id} />} />
               {ask ? (
                 <div className="flex flex-col gap-1 rounded-[14px] bg-[#FBF6EC] px-3.5 py-3">
                   <span className="text-sm font-semibold text-[#5C3B00]">Asked a question</span>
@@ -1141,13 +1191,13 @@ function AgreementList({
               </span>
               <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${style.pill}`}>{style.label}</span>
               <button type="button" onClick={() => onOpen(agreement.id)} className={`${quietButton} h-10 px-4 text-sm`}>View</button>
-              {canReplace && !editableId ? (
-                <form action={replaceAgreementAction}>
-                  <HiddenTerms code={code} draft={draftFrom(agreement.source)} seed={agreement.source} copy />
-                  {replaceNeedsNote ? <input type="hidden" name="note" value="Replaced with a new agreement." /> : null}
-                  <button type="submit" className={`h-10 text-sm text-ink underline ${focusRing}`}>Reuse as new draft</button>
-                    </form>
-                  ) : null}
+              {agreement.phase === "expired" || agreement.phase === "ended" || agreement.phase === "declined" ? (
+                <form action={copyAgreementDraftAction}>
+                  <input type="hidden" name="code" value={code} />
+                  <input type="hidden" name="agreementId" value={agreement.id} />
+                  <button type="submit" className={`h-10 text-sm text-ink underline ${focusRing}`}>Copy as new draft</button>
+                </form>
+              ) : null}
             </div>
           );
         })}
@@ -1244,8 +1294,6 @@ function ReadAgreement({
   code,
   name,
   canEnd,
-  canReplace,
-  replaceNeedsNote,
   canSign,
   canAccept,
   confirmEnd,
@@ -1260,8 +1308,6 @@ function ReadAgreement({
   code: string;
   name: string;
   canEnd: boolean;
-  canReplace: boolean;
-  replaceNeedsNote: boolean;
   canSign: boolean;
   canAccept: boolean;
   confirmEnd: boolean;
@@ -1421,6 +1467,11 @@ function ReadAgreement({
         </span>
         <span className="text-[#6B5A57]">Sent {agreement.sentAt || "—"}</span>
         <span className="text-[#6B5A57]">Accepted {agreement.signedAt || "not yet"}</span>
+        {agreement.signature ? (
+          // The signature is a private file served only to a signed-in admin, so the image optimizer must not fetch it.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={`/admin/affiliates/agreement-signature?agreement=${encodeURIComponent(agreement.id)}`} alt={`Signature of ${agreement.signerName || first}`} className="h-14 w-auto rounded-lg border border-[#E8DEDC] bg-white" />
+        ) : null}
         {agreement.phase === "ended" || agreement.phase === "expired" ? (
           <span className="text-[#6B5A57]">{agreement.phase === "ended" ? "Ended early" : "Ended"} {agreement.phase === "ended" ? agreement.endedAt || "—" : agreement.expiresOn}</span>
                   ) : null}
@@ -1462,12 +1513,12 @@ function ReadAgreement({
             End early
           </button>
         ) : null}
-        {canReplace && (agreement.phase === "ended" || agreement.phase === "expired") ? (
-          <form action={replaceAgreementAction}>
-            <HiddenTerms code={code} draft={draftFrom(agreement.source)} seed={agreement.source} copy />
-            {replaceNeedsNote ? <input type="hidden" name="note" value="Replaced with a new agreement." /> : null}
+        {agreement.phase === "ended" || agreement.phase === "expired" || agreement.phase === "declined" ? (
+          <form action={copyAgreementDraftAction}>
+            <input type="hidden" name="code" value={code} />
+            <input type="hidden" name="agreementId" value={agreement.id} />
             <button type="submit" className={inkButton}>
-              Start a new one like this
+              Copy as new draft
             </button>
           </form>
                   ) : null}

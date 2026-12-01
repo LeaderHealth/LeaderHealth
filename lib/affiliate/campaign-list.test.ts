@@ -56,8 +56,9 @@ test("live posts show for every affiliate who posted to the campaign", () => {
   assert.equal(row?.affiliates[0]?.name, "Cam");
   assert.equal(row?.affiliates[0]?.terms, "Not invited · no campaign pay");
   assert.equal(row?.affiliates[0]?.earnedLabel, "$0");
-  assert.equal(row?.affiliateLine, "—");
+  assert.equal(row?.affiliateLine, "Incomplete · missing invited affiliates");
   assert.equal(row?.status, "sent");
+  assert.equal(row?.statusText, "Incomplete");
 });
 
 test("a draft stays a draft and a finished window is completed", () => {
@@ -169,4 +170,18 @@ test("the overview counts active campaigns without mixing in views or pay", () =
   assert.equal(counts.invited, 2);
   assert.equal(counts.verified, 1);
   assert.equal(counts.required, 2);
+});
+
+test("a sent campaign with blank dates and no invitees is Incomplete", () => {
+  const rows = campaignListRows({
+    today: "2026-12-01",
+    records: [record({ name: "Launch", startsOn: "", endsOn: "", assignedCodes: [], postsRequired: 0, baseAmountCents: 0, platforms: [], contentTypes: [] })],
+    affiliates: [],
+    posts: [],
+  });
+  assert.equal(rows[0]?.status, "sent");
+  assert.equal(rows[0]?.statusText, "Incomplete");
+  assert.equal(rows[0]?.dates, "Incomplete · missing start date and end date");
+  assert.equal(rows[0]?.affiliateLine, "Incomplete · missing invited affiliates");
+  assert.equal(rows[0]?.progress, "Incomplete");
 });

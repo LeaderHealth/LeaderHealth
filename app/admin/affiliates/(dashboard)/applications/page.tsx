@@ -38,7 +38,7 @@ export default async function PendingApplicationsPage({
       {error ? <TimedNotice message={error} tone="warn" query="error" /> : null}
       {query.declined === "1" ? <TimedNotice message="That application was declined." tone="plain" query="declined" /> : null}
       <section className="rounded-[28px] bg-white pb-4">
-        <h2 id="pending-applications-title" className="px-4 pt-6 text-2xl">Pending applications</h2>
+        <h2 id="pending-applications-title" className="px-4 pt-6 text-2xl font-medium">Pending applications</h2>
         <p className="px-4 pt-2 text-sm text-brown">
           {applicationsError
             ? applicationsError

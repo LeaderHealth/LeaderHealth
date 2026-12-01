@@ -285,7 +285,26 @@ export function payoutLines(input: {
   );
 }
 
-export function payoutMonths(orders: EarnedOrder[], payouts: PayoutRecord[], now = new Date()) {
+export type PayoutChipStatus = "needs" | "approved" | "hold" | "paid" | "waiting";
+
+export type PayoutChipRow = {
+  status: PayoutChipStatus;
+  cents: number;
+};
+
+export function payoutChipNote(rows: readonly PayoutChipRow[], options: { current: boolean }) {
+  const actionable = rows.filter((row) => row.status === "needs" || row.status === "approved" || row.status === "hold").length;
+  if (actionable > 0) return `${actionable} not paid yet`;
+  const stillCounting = rows.some((row) => row.status === "waiting" && (options.current || row.cents > 0));
+  if (stillCounting) return "Still counting";
+  const payable = rows.filter((row) => row.cents > 0);
+  if (payable.length > 0 && payable.every((row) => row.status === "paid")) return "All paid";
+  if (!options.current && payable.length === 0) return rows.length === 0 ? "Nothing yet" : "Nothing to pay";
+  if (rows.some((row) => row.status === "paid")) return "All paid";
+  return "Nothing yet";
+}
+
+export function payoutMonths(orders: EarnedOrder[], payouts: PayoutRecord[], extraPeriods: readonly string[] = [], now = new Date()) {
   const months = new Set<string>([currentPayoutPeriod(now)]);
   for (const order of orders) {
     if (order.dryRun) continue;
@@ -293,6 +312,9 @@ export function payoutMonths(orders: EarnedOrder[], payouts: PayoutRecord[], now
     if (period) months.add(period);
   }
   for (const payout of payouts) months.add(payout.period);
+  for (const period of extraPeriods) {
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) months.add(period);
+  }
   return [...months].sort((left, right) => right.localeCompare(left));
 }
 

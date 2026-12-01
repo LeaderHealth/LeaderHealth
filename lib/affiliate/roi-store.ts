@@ -1,4 +1,5 @@
 import type { DocumentData, Timestamp } from "firebase-admin/firestore";
+import { campaignEditError, campaignSubstantiveChange, type CampaignEditStatus, type CampaignTerms } from "./campaign-edit";
 import { CampaignRecordError, CAMPAIGN_CONTENT_TYPES, CAMPAIGN_PLATFORMS, campaignRecordDetails, type CampaignAffiliatePay, type CampaignBrief, type CampaignResponse, type MarketingCampaignRecord } from "./campaign-record";
 import { normalizeAffiliateCode } from "./code";
 import { affiliateFirebaseConfigured, affiliateFirestore } from "./firebase";
@@ -18,7 +19,7 @@ import {
   type RoiReport,
 } from "./roi";
 export class RoiStoreError extends Error {
-  code: "campaign" | "choose" | "amount" | "date" | "future" | "note" | "missing" | "when" | "unavailable";
+  code: "campaign" | "choose" | "amount" | "date" | "future" | "note" | "missing" | "when" | "status" | "draft" | "unavailable";
 
   constructor(code: RoiStoreError["code"], message: string) {
     super(message);
@@ -167,15 +168,151 @@ export async function loadMarketingCampaigns() {
   return records.filter((record) => record.status !== "draft").map((record) => record.name);
 }
 
-export async function saveCampaignBrief(name: string, brief: CampaignBrief) {
+export type CampaignEditContext = {
+  previousName: string;
+  listStatus: CampaignEditStatus;
+  finishedCodes: readonly string[];
+};
+
+export type CampaignSaveResult = {
+  notice: "created" | "updated" | "exists";
+  renamedFrom: string;
+  reviewCodes: string[];
+  before: CampaignTerms | null;
+  after: CampaignTerms | null;
+};
+
+function campaignTerms(
+  name: string,
+  source: {
+    description: string;
+    goals: string;
+    startsOn: string;
+    endsOn: string;
+    platforms: string[];
+    contentTypes: string[];
+    postsRequired: number;
+    guidelines: string;
+    disclosure: string;
+    linkInstructions: string;
+    baseAmountCents: number;
+    performancePay: boolean;
+    assignedCodes: string[];
+    affiliatePay: CampaignAffiliatePay[];
+  },
+): CampaignTerms {
+  const payByCode: Record<string, number> = {};
+  for (const code of source.assignedCodes) {
+    payByCode[code] = source.affiliatePay.find((row) => row.code === code)?.amountCents ?? source.baseAmountCents;
+  }
+  return {
+    name,
+    description: source.description,
+    goals: source.goals,
+    startsOn: source.startsOn,
+    endsOn: source.endsOn,
+    platforms: source.platforms,
+    contentTypes: source.contentTypes,
+    postsRequired: source.postsRequired,
+    guidelines: source.guidelines,
+    disclosure: source.disclosure,
+    linkInstructions: source.linkInstructions,
+    baseAmountCents: source.baseAmountCents,
+    performancePay: source.performancePay,
+    assignedCodes: source.assignedCodes,
+    payByCode,
+  };
+}
+
+const EMPTY_SAVE: CampaignSaveResult = { notice: "created", renamedFrom: "", reviewCodes: [], before: null, after: null };
+
+export async function saveCampaignBrief(name: string, brief: CampaignBrief, edit?: CampaignEditContext): Promise<CampaignSaveResult> {
   const db = requireRoiDb();
   const ref = db.collection("marketingCampaigns").doc(name.toLowerCase());
+  if (!edit) {
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const existing = snap.exists ? recordFrom(snap.data()) : null;
+      if (existing && existing.status !== "draft") return { ...EMPTY_SAVE, notice: "exists" as const };
+      tx.set(ref, { name, createdAt: existing ? snap.data()?.createdAt ?? new Date() : new Date(), ...brief }, { merge: true });
+      const after = campaignTerms(name, brief);
+      return { ...EMPTY_SAVE, notice: existing ? ("updated" as const) : ("created" as const), after };
+    });
+  }
+  const previousName = campaignDirectoryName(edit.previousName);
+  if (!previousName) throw new RoiStoreError("campaign", "Enter a campaign name.");
+  const previousRef = db.collection("marketingCampaigns").doc(previousName.toLowerCase());
   return db.runTransaction(async (tx) => {
+    const previousSnap = await tx.get(previousRef);
+    const existing = previousSnap.exists ? recordFrom(previousSnap.data()) : null;
+    if (!existing) throw new RoiStoreError("draft", "That draft was already removed.");
+    if (existing.status === "draft" && edit.listStatus !== "draft") throw new RoiStoreError("status", "That campaign is already on the list.");
+    if (existing.status !== "draft" && brief.status === "draft") throw new RoiStoreError("status", "A sent campaign stays sent.");
+    if (existing.status !== "draft" && edit.listStatus === "draft") throw new RoiStoreError("status", "That campaign is already on the list.");
+    const nextSnap = previousRef.id === ref.id ? previousSnap : await tx.get(ref);
+    const occupant = nextSnap.exists ? recordFrom(nextSnap.data()) : null;
+    if (occupant && previousRef.id !== ref.id) return { ...EMPTY_SAVE, notice: "exists" as const };
+    const before = campaignTerms(existing.name, existing);
+    const after = campaignTerms(name, brief);
+    if (existing.status !== "draft") {
+      const listStatus: CampaignEditStatus = edit.listStatus === "active" || edit.listStatus === "completed" ? edit.listStatus : "sent";
+      const problem = campaignEditError(listStatus, before, after, edit.finishedCodes);
+      if (problem) throw new RoiStoreError("status", problem);
+    }
+    const review = existing.status !== "draft" && edit.listStatus === "sent" && campaignSubstantiveChange(before, after);
+    const responses = review ? existing.responses.filter((row) => row.status === "accepted") : existing.responses;
+    const reviewCodes = review ? existing.assignedCodes.filter((code) => existing.responses.find((row) => row.code === code)?.status !== "accepted") : [];
+    tx.set(ref, { name, createdAt: previousSnap.data()?.createdAt ?? new Date(), ...brief, responses }, { merge: previousRef.id === ref.id });
+    if (previousRef.id !== ref.id) tx.delete(previousRef);
+    return { notice: "updated" as const, renamedFrom: existing.name === name ? "" : existing.name, reviewCodes, before, after };
+  });
+}
+
+export async function copyCampaignAsDraft(name: unknown) {
+  const title = campaignDirectoryName(name);
+  if (!title) throw new RoiStoreError("campaign", "Enter a campaign name.");
+  const records = await loadMarketingCampaignRecords();
+  const source = records.find((record) => record.name.toLowerCase() === title.toLowerCase());
+  if (!source || source.status !== "sent") throw new RoiStoreError("status", "Only a finished campaign can be copied.");
+  let copy = `${source.name} copy`.slice(0, 60).trim();
+  let count = 2;
+  while (records.some((record) => record.name.toLowerCase() === copy.toLowerCase())) {
+    copy = `${source.name} copy ${count}`.slice(0, 60).trim();
+    count += 1;
+    if (count > 20) throw new RoiStoreError("campaign", "Choose a different name for the copy.");
+  }
+  await saveCampaignBrief(copy, {
+    description: source.description,
+    startsOn: source.startsOn,
+    endsOn: source.endsOn,
+    goals: source.goals,
+    assignedCodes: source.assignedCodes,
+    status: "draft",
+    platforms: source.platforms,
+    contentTypes: source.contentTypes,
+    postsRequired: source.postsRequired,
+    guidelines: source.guidelines,
+    disclosure: source.disclosure,
+    linkInstructions: source.linkInstructions,
+    baseMode: "campaign",
+    baseAmountCents: source.baseAmountCents,
+    performancePay: source.performancePay,
+    affiliatePay: source.affiliatePay,
+  });
+  return copy;
+}
+
+export async function deleteCampaignDraft(name: unknown) {
+  const title = campaignDirectoryName(name);
+  if (!title) throw new RoiStoreError("campaign", "Enter a campaign name.");
+  const db = requireRoiDb();
+  const ref = db.collection("marketingCampaigns").doc(title.toLowerCase());
+  await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    const existing = snap.exists ? recordFrom(snap.data()) : null;
-    if (existing && existing.status !== "draft") return "exists" as const;
-    tx.set(ref, { name, createdAt: existing ? snap.data()?.createdAt ?? new Date() : new Date(), ...brief }, { merge: true });
-    return existing ? ("updated" as const) : ("created" as const);
+    const record = snap.exists ? recordFrom(snap.data()) : null;
+    if (!record) throw new RoiStoreError("draft", "That draft was already removed.");
+    if (record.status !== "draft") throw new RoiStoreError("status", "Only a draft can be deleted.");
+    tx.delete(ref);
   });
 }
 

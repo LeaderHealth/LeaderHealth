@@ -60,7 +60,7 @@ export default async function TrackingLinkPage({
 
   return (
     <div className="min-w-0 rounded-[28px] bg-white p-4 sm:p-8">
-      <h2 className="text-2xl">{affiliate.name}</h2>
+      <h2 className="text-2xl font-medium">{affiliate.name}</h2>
       <div className="mt-3 flex flex-wrap gap-2">
         <span className={badgeClass}>
           <span className="shrink-0 text-brown">Affiliate ID</span>

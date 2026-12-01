@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { acceptAffiliateAgreementAction, askAgreementQuestionAction, declineAffiliateAgreementAction } from "@/app/affiliates/agreement-actions";
 import { SPONSORSHIP_DISCLOSURE_TERMS } from "@/lib/affiliate/agreement-disclosure";
@@ -21,6 +21,7 @@ export type MyAgreementCard = {
   guidelines: string;
   fileName: string;
   pdfHref: string | null;
+  signatureHref: string | null;
   openQuestion: boolean;
   questions: AgreementQuestionView[];
   summary: string;
@@ -68,7 +69,24 @@ function Review({
   declining: boolean;
   setDeclining: (value: boolean) => void;
 }) {
-  const canAccept = agreed && !card.openQuestion && Boolean(card.pdfHref);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [signed, setSigned] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const canAccept = agreed && signed && !saving && !card.openQuestion && Boolean(card.pdfHref);
+  async function accept(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const canvas = canvasRef.current;
+    if (!canvas || !canAccept) return;
+    setSaving(true);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob((value) => resolve(value), "image/png"));
+    if (!blob) {
+      setSaving(false);
+      return;
+    }
+    const data = new FormData(event.currentTarget);
+    data.set("signature", new File([blob], "signature.png", { type: "image/png" }));
+    await acceptAffiliateAgreementAction(data);
+  }
   const terms = [
     ["Posts each month", card.postTotal > 0 ? String(card.postTotal) : "—"],
     ["What kind", card.kindLine || "—"],
@@ -136,18 +154,21 @@ function Review({
       {card.questions.length > 0 ? <AgreementQuestions questions={card.questions} asker="You" waitingText="Waiting for Leader Health to reply." /> : null}
       {card.openQuestion ? <p className="text-[15px] text-[#4A3A37]">You asked a question. This agreement can’t be accepted until Leader Health replies.</p> : null}
       {!card.openQuestion && card.pdfHref ? (
-        <label className="flex cursor-pointer items-start gap-3 text-[15px] leading-normal">
-          <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-0.5 size-5 flex-none accent-ink" />
-          I’ve read the agreement and accept its terms, including the sponsorship disclosure.
-        </label>
+        <div className="flex flex-col gap-3">
+          <label className="flex cursor-pointer items-start gap-3 text-[15px] leading-normal">
+            <input type="checkbox" checked={agreed} onChange={(event) => { setAgreed(event.target.checked); if (!event.target.checked) setSigned(false); }} className="mt-0.5 size-5 flex-none accent-ink" />
+            I’ve read the agreement and accept its terms, including the sponsorship disclosure.
+          </label>
+          {agreed ? <SignaturePad id={card.id} canvasRef={canvasRef} onInk={setSigned} /> : null}
+        </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-2.5">
         {!card.openQuestion ? (
-          <form action={acceptAffiliateAgreementAction}>
+          <form onSubmit={accept}>
             <input type="hidden" name="agreementId" value={card.id} />
-            <input type="hidden" name="accept" value={agreed ? "yes" : ""} />
+            <input type="hidden" name="accept" value={agreed && signed ? "yes" : ""} />
             <button type="submit" disabled={!canAccept} className={`${inkButton} ${canAccept ? "bg-ink text-white" : "cursor-not-allowed bg-[#E8DEDC] text-[#5E4E4B]"}`}>
-              Accept agreement
+              {saving ? "Saving signature…" : "Accept agreement"}
             </button>
           </form>
         ) : null}
@@ -284,6 +305,184 @@ function Active({ card }: { card: MyAgreementCard }) {
         <span className="min-w-[240px] flex-1 text-[15px] text-[#4A3A37]">{card.guidelines ? `Guidelines: ${card.guidelines}` : "The guidelines are in the agreement PDF."}</span>
         {card.pdfHref ? <a href={card.pdfHref} className="text-sm underline">Open agreement PDF</a> : null}
       </section>
+      {card.signatureHref ? (
+        <section className="flex flex-wrap items-center gap-4 rounded-[24px] bg-white px-6 py-[18px]">
+          <span className="text-[15px] font-semibold">Your signature</span>
+          {/* The signature is a private file served only to this affiliate, so the image optimizer must not fetch it. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={card.signatureHref} alt="Your signature on this agreement" className="h-16 w-auto rounded-lg border border-[#E8DEDC] bg-white" />
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+function signatureFont() {
+  const family = getComputedStyle(document.documentElement).getPropertyValue("--font-signature").trim();
+  return family || "cursive";
+}
+
+async function paintTypedName(canvas: HTMLCanvasElement, name: string, current: () => boolean) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const trimmed = name.trim();
+  if (!trimmed || !current()) return;
+  const family = signatureFont();
+  const face = family.split(",")[0]?.trim() || "cursive";
+  try {
+    await document.fonts.load(`64px ${face}`);
+  } catch {
+    // The canvas still draws with the fallback family.
+  }
+  if (!current()) return;
+  ctx.fillStyle = "#33130F";
+  ctx.textBaseline = "middle";
+  let size = 78;
+  ctx.font = `${size}px ${family}`;
+  while (size > 32 && ctx.measureText(trimmed).width > canvas.width - 64) {
+    size -= 4;
+    ctx.font = `${size}px ${family}`;
+  }
+  ctx.fillText(trimmed, 32, canvas.height / 2 + 8);
+}
+
+function SignaturePad({ id, canvasRef, onInk }: { id: string; canvasRef: { current: HTMLCanvasElement | null }; onInk: (ready: boolean) => void }) {
+  const drawing = useRef(false);
+  const last = useRef<{ x: number; y: number } | null>(null);
+  const [mode, setMode] = useState<"draw" | "type">("draw");
+  const [typed, setTyped] = useState("");
+  const paintId = useRef(0);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (mode !== "type" || !canvas) return;
+    const id = ++paintId.current;
+    paintTypedName(canvas, typed, () => id === paintId.current).then(() => {
+      if (id === paintId.current) onInk(typed.trim().length > 0);
+    });
+  }, [canvasRef, mode, onInk, typed]);
+  function context(canvas: HTMLCanvasElement) {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#33130F";
+    return ctx;
+  }
+  function point(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const canvas = event.currentTarget;
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * canvas.width,
+      y: ((event.clientY - rect.top) / rect.height) * canvas.height,
+    };
+  }
+  function start(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const ctx = context(event.currentTarget);
+    if (!ctx) return;
+    drawing.current = true;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const here = point(event);
+    last.current = here;
+    ctx.beginPath();
+    ctx.fillStyle = "#33130F";
+    ctx.arc(here.x, here.y, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+    onInk(true);
+  }
+  function move(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (!drawing.current || !last.current) return;
+    const ctx = context(event.currentTarget);
+    if (!ctx) return;
+    const here = point(event);
+    ctx.beginPath();
+    ctx.moveTo(last.current.x, last.current.y);
+    ctx.lineTo(here.x, here.y);
+    ctx.stroke();
+    last.current = here;
+    onInk(true);
+  }
+  function stop() {
+    drawing.current = false;
+    last.current = null;
+  }
+  function clear(canvas: HTMLCanvasElement) {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    onInk(false);
+  }
+  function useDraw() {
+    setMode("draw");
+    setTyped("");
+    const canvas = canvasRef.current;
+    if (canvas) clear(canvas);
+  }
+  function useType() {
+    setMode("type");
+    const canvas = canvasRef.current;
+    if (canvas) clear(canvas);
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-base font-semibold">Your signature</span>
+      <p className="text-[15px] leading-normal text-[#4A3A37]">
+        {mode === "draw"
+          ? "Sign with your mouse or finger. Accepting saves this signature with the agreement."
+          : "Type your name. It is saved in a signature script."}
+      </p>
+      {mode === "type" ? (
+        <label htmlFor={`sign-name-${id}`} className="flex flex-col gap-1.5 text-sm font-medium">
+          Your name
+          <input
+            id={`sign-name-${id}`}
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+            maxLength={80}
+            autoComplete="name"
+            className="h-12 rounded-xl border border-[#CDBDBA] bg-white px-3.5 text-base font-normal"
+          />
+        </label>
+      ) : null}
+      <canvas
+        ref={(node) => {
+          canvasRef.current = node;
+          if (!node || node.dataset.ready === "yes") return;
+          node.dataset.ready = "yes";
+          const ctx = node.getContext("2d");
+          if (!ctx) return;
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, node.width, node.height);
+        }}
+        width={640}
+        height={160}
+        aria-label={mode === "type" ? "Typed signature" : "Signature"}
+        className={`h-40 w-full rounded-2xl border border-[#CDBDBA] bg-white ${mode === "draw" ? "touch-none" : "pointer-events-none"}`}
+        onPointerDown={mode === "draw" ? start : undefined}
+        onPointerMove={mode === "draw" ? move : undefined}
+        onPointerUp={mode === "draw" ? stop : undefined}
+        onPointerCancel={mode === "draw" ? stop : undefined}
+      />
+      <div className="flex flex-wrap items-center gap-4">
+        {mode === "draw" ? (
+          <button
+            type="button"
+            onClick={() => {
+              const canvas = canvasRef.current;
+              if (canvas) clear(canvas);
+            }}
+            className="text-sm text-[#6B5A57] underline"
+          >
+            Clear signature
+          </button>
+        ) : null}
+        <button type="button" onClick={mode === "draw" ? useType : useDraw} className="text-sm text-[#6B5A57] underline">
+          {mode === "draw" ? "Type your name instead" : "Sign by hand instead"}
+        </button>
+      </div>
     </div>
   );
 }

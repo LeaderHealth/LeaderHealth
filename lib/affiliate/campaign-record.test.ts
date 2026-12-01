@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CampaignRecordError, campaignRecordDetails, campaignStepError, readCampaignFlow } from "./campaign-record";
+import { CampaignRecordError, campaignRecordDetails, campaignSendError, campaignStepError, readCampaignFlow } from "./campaign-record";
 
 test("campaign details keep dates and assigned affiliates", () => {
   const details = campaignRecordDetails({
@@ -66,7 +66,35 @@ test("campaign send requires each step before it stores a brief", () => {
   if ("error" in custom) return;
   assert.deepEqual(custom.brief.affiliatePay, [{ code: "88h4dcji", amountCents: 20000 }]);
   const emptyDraft = readCampaignFlow({ ...ready, mode: "draft", name: "Draft push", description: "", affiliates: [] });
-  assert.deepEqual(emptyDraft, { error: "Invite at least one affiliate." });
+  assert.ok(!("error" in emptyDraft));
+  if ("error" in emptyDraft) return;
+  assert.equal(emptyDraft.brief.status, "draft");
+  assert.deepEqual(emptyDraft.brief.assignedCodes, []);
+  const namedOnly = readCampaignFlow({
+    mode: "draft",
+    name: "Draft push",
+    description: "",
+    goals: "",
+    startsOn: "",
+    endsOn: "",
+    platforms: [],
+    contentTypes: [],
+    posts: "",
+    guidelines: "",
+    disclosure: "",
+    linkInstructions: "",
+    baseMode: "campaign",
+    amount: "",
+    performancePay: false,
+    affiliates: [],
+  });
+  assert.ok(!("error" in namedOnly));
+  if ("error" in namedOnly) return;
+  assert.equal(namedOnly.brief.status, "draft");
+  assert.equal(namedOnly.brief.startsOn, "");
+  assert.equal(namedOnly.brief.baseAmountCents, 0);
+  assert.deepEqual(namedOnly.brief.assignedCodes, []);
+  assert.deepEqual(readCampaignFlow({ ...ready, mode: "draft", name: "" }), { error: "Add a campaign name." });
   const draft = readCampaignFlow({ ...ready, mode: "draft", name: "Draft push", description: "" });
   assert.ok(!("error" in draft));
   if ("error" in draft) return;
@@ -76,4 +104,18 @@ test("campaign send requires each step before it stores a brief", () => {
   assert.ok(!("error" in withPerformance));
   if ("error" in withPerformance) return;
   assert.equal(withPerformance.brief.performancePay, true);
+});
+
+test("a sent campaign names every missing field in one message", () => {
+  const blocked = readCampaignFlow({
+    ...ready,
+    startsOn: "",
+    endsOn: "",
+    affiliates: [],
+  });
+  assert.deepEqual(blocked, { error: "Add a start date, an end date, and an invited affiliate before sending." });
+  assert.equal(
+    campaignSendError({ ...ready, name: "", description: "", platforms: [], guidelines: "", amount: "", affiliates: [] }),
+    "Add a campaign name, a description, a platform, guidelines, a base payment, and an invited affiliate before sending.",
+  );
 });

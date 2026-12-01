@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Script from "next/script";
 import { Suspense } from "react";
-import { Geist, Instrument_Sans, Instrument_Serif, Lexend } from "next/font/google";
+import { Geist, Great_Vibes, Instrument_Sans, Instrument_Serif, Lexend } from "next/font/google";
 import { Analytics } from "@/components/analytics/Analytics";
 import { SiteShell } from "@/components/SiteShell";
 import { site } from "@/lib/content/site";
@@ -34,6 +34,12 @@ const lexend = Lexend({
   variable: "--font-readable",
   subsets: ["latin"],
   display: "swap",
+});
+
+const signatureScript = Great_Vibes({
+  variable: "--font-signature",
+  subsets: ["latin"],
+  weight: "400",
 });
 
 export const metadata: Metadata = {
@@ -77,7 +83,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      className={`${geist.variable} ${instrumentSans.variable} ${instrumentSerif.variable} ${lexend.variable} h-full antialiased`}
+      className={`${geist.variable} ${instrumentSans.variable} ${instrumentSerif.variable} ${lexend.variable} ${signatureScript.variable} h-full antialiased`}
     >
       <body id="top" className="flex min-h-full flex-col bg-background text-foreground">
         {cookieYesSrc ? (

@@ -290,7 +290,7 @@ export function agreementMonthBoard(input: { agreementId: string; postTotal: num
         label: "Not started",
         bg: "#EFEAE9",
         fg: "#4A3A37",
-        actionLabel: "Fill in",
+        actionLabel: "Create post",
         href: "/affiliates/posts?compose=1",
         adminNote: "",
         pip: "#E8DEDC",

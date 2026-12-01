@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { TrafficReview } from "@/components/affiliate/TrafficReview";
-import { formatPayoutMonth, normalizePayoutPeriod } from "@/lib/affiliate/payouts";
 import { loadMarketingEvents, loadTrafficKeeps } from "@/lib/affiliate/marketing-events";
 import { listAffiliateChoices } from "@/lib/affiliate/marketing-store";
+import { appliedBounds, rangeLabel, type AppliedRange } from "@/lib/affiliate/stats-board";
 import { trafficReview } from "@/lib/affiliate/traffic-review";
 import { loadWebsiteEvents, websiteReportMonths } from "@/lib/affiliate/website-report";
 import { adminHasFullAccess, adminSessionActor } from "@/lib/affiliate/session";
@@ -20,35 +20,56 @@ function shiftMonth(period: string, delta: number) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+function trafficRange(query: { range?: string; month?: string }, prior: string): AppliedRange {
+  if (query.range === "last" || query.range === "90") return query.range;
+  return query.month === prior ? "last" : "this";
+}
+
+function trafficHref(range: AppliedRange) {
+  return range === "this" ? "/admin/affiliates/reporting" : `/admin/affiliates/reporting?range=${range}`;
+}
+
 export default async function WebsiteTrafficPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; notice?: string; code?: string; count?: string; error?: string; review?: string }>;
+  searchParams: Promise<{ range?: string; month?: string; notice?: string; code?: string; count?: string; error?: string; review?: string }>;
 }) {
   const query = await searchParams;
-  const current = new Date().toISOString().slice(0, 7);
-  const month = normalizePayoutPeriod(query.month) ?? current;
-  const next = shiftMonth(month, 1);
+  const today = new Date().toISOString().slice(0, 10);
+  const current = today.slice(0, 7);
+  const prior = shiftMonth(current, -1);
+  const range = trafficRange(query, prior);
+  const bounds = appliedBounds(today, range);
+  const month = range === "last" ? prior : range === "this" ? current : "";
+  const months: string[] = [];
+  for (let period = bounds.start.slice(0, 7); period <= bounds.end.slice(0, 7); period = shiftMonth(period, 1)) months.push(period);
+  const spanInput = month ? { period: month } : { start: bounds.start, end: bounds.end };
   let loadError = "";
-  let review = trafficReview({ period: month, today: new Date().toISOString().slice(0, 10), affiliates: [], events: [], keeps: [] });
+  let review = trafficReview({ ...spanInput, today, affiliates: [], events: [], keeps: [] });
   try {
     const [affiliates, events, keeps, website] = await Promise.all([
       listAffiliateChoices(),
-      loadMarketingEvents({ period: month }),
-      loadTrafficKeeps(month),
+      Promise.all(months.map((period) => loadMarketingEvents({ period }))).then((lists) => lists.flat()),
+      month ? loadTrafficKeeps(month) : Promise.resolve([]),
       loadWebsiteEvents(),
     ]);
-    review = trafficReview({
-      period: month,
-      today: new Date().toISOString().slice(0, 10),
-      affiliates,
-      events,
-      keeps,
-    });
+    review = trafficReview({ ...spanInput, today, affiliates, events, keeps });
+    const inBounds = (createdAt: string | null) => {
+      const day = createdAt?.slice(0, 10) ?? "";
+      return day >= bounds.start && day <= bounds.end;
+    };
+    const visits = website.visits.filter((visit) => inBounds(visit.createdAt));
+    const orders = website.orders.filter((order) => inBounds(order.createdAt));
     const promo = new Map(
       affiliates.map((affiliate) => {
-        const report = websiteReportMonths({ code: affiliate.code, visits: website.visits, orders: website.orders }).find((item) => item.month === month);
-        return [affiliate.code, { promoLink: report?.promoVisits ?? 0, promoOrders: (report?.promoOrders ?? 0) + (report?.promoLinkOrders ?? 0) }] as const;
+        const reports = websiteReportMonths({ code: affiliate.code, visits, orders });
+        return [
+          affiliate.code,
+          {
+            promoLink: reports.reduce((sum, report) => sum + report.promoVisits, 0),
+            promoOrders: reports.reduce((sum, report) => sum + report.promoOrders + report.promoLinkOrders, 0),
+          },
+        ] as const;
       }),
     );
     review = {
@@ -76,13 +97,13 @@ export default async function WebsiteTrafficPage({
   return (
     <TrafficReview
       month={month}
-      monthLabel={formatPayoutMonth(month)}
-      previousHref={`/admin/affiliates/reporting?month=${shiftMonth(month, -1)}`}
-      nextHref={next <= current ? `/admin/affiliates/reporting?month=${next}` : null}
-      canReview={actor != null && adminHasFullAccess(actor)}
+      range={range}
+      rangeText={rangeLabel(bounds.start, bounds.end)}
+      links={{ this: trafficHref("this"), last: trafficHref("last"), "90": trafficHref("90") }}
+      canReview={month !== "" && actor != null && adminHasFullAccess(actor)}
       notice={notice}
       error={query.error === "traffic" ? "That change could not be saved." : ""}
-      openCode={review.rows.some((row) => row.code === query.review && row.status === "flagged") ? query.review ?? "" : ""}
+      openCode={month && review.rows.some((row) => row.code === query.review && row.status === "flagged") ? query.review ?? "" : ""}
       rows={review.rows}
       days={review.days}
       totals={review.totals}

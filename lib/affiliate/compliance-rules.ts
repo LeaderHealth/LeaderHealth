@@ -25,6 +25,8 @@ export const COMPLIANCE_ACTIONS = [
   "flag-replied",
   "flag-resolved",
   "agreement-saved",
+  "agreement-revised",
+  "campaign-revised",
   "agreement-deleted",
   "agreement-signed",
   "agreement-ended",
@@ -83,6 +85,8 @@ export function complianceActionLabel(action: ComplianceAction) {
   if (action === "flag-replied") return "Correction reply";
   if (action === "flag-resolved") return "Flag resolved";
   if (action === "agreement-saved") return "Agreement saved";
+  if (action === "agreement-revised") return "Agreement revised";
+  if (action === "campaign-revised") return "Campaign revised";
   if (action === "agreement-deleted") return "Agreement draft deleted";
   if (action === "agreement-signed") return "Agreement signed";
   if (action === "agreement-ended") return "Agreement ended";

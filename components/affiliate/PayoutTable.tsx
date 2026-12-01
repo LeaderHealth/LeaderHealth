@@ -56,7 +56,7 @@ function initials(name: string) {
 }
 
 function amountText(cents: number) {
-  return cents > 0 ? formatCents(cents) : "—";
+  return cents > 0 ? formatCents(cents) : formatCents(0);
 }
 
 function amountColor(cents: number) {
@@ -138,7 +138,7 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
   return (
     <section aria-labelledby="payout-month-title" className="min-w-0 rounded-3xl bg-white px-4 py-5 sm:px-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h3 id="payout-month-title" className="min-w-0 flex-1 text-xl font-medium">
+        <h3 id="payout-month-title" className="min-w-0 flex-1 text-xl font-semibold">
           {title}
         </h3>
         {rows.length > 0 ? (
@@ -172,7 +172,7 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
                     const cents = amounts[index] ?? 0;
                     return (
                       <div key={kind.key}>
-                        <dt className="flex items-center gap-1.5 text-sm font-bold text-ink">
+                        <dt className="flex items-center gap-1.5 text-sm font-semibold text-ink">
                           <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: kind.color }} />
                           {kind.label}
                         </dt>
@@ -196,7 +196,7 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
                     <PaymentNotes notes={row.notes} />
                   </span>
                   <span className="flex flex-col items-end gap-2">
-                    <span className="text-[17px] font-bold tabular-nums">{formatCents(row.totalCents)}</span>
+                    <span className="text-[17px] font-medium tabular-nums">{formatCents(row.totalCents)}</span>
                     <PaymentControl row={row} recording={recording} onRecord={() => setRecordingKey(row.key)} />
                   </span>
                 </div>
@@ -211,8 +211,8 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
           })}
           <section className="mt-4 rounded-2xl bg-[#F7F3F2] px-4 py-3.5">
             <div className="flex items-baseline justify-between gap-3">
-              <h4 className="text-[15px] font-bold">Total</h4>
-              <p className="text-[17px] font-bold tabular-nums">{formatCents(totals.totalCents)}</p>
+              <h4 className="text-[15px] font-semibold">Total</h4>
+              <p className="text-[17px] font-medium tabular-nums">{formatCents(totals.totalCents)}</p>
             </div>
             <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-[#E8DEDC] pt-3 sm:grid-cols-3">
               {KINDS.map((kind, index) => {
@@ -220,7 +220,7 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
                 const cents = totalAmounts[index] ?? 0;
                 return (
                 <div key={label}>
-                  <dt className="text-sm font-bold text-ink">{label}</dt>
+                  <dt className="text-sm font-semibold text-ink">{label}</dt>
                   <dd className="mt-0.5 text-[15px] tabular-nums">{formatCents(cents)}</dd>
                 </div>
                 );
@@ -230,7 +230,7 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
         </div>
         <div className="mt-4 hidden overflow-x-auto xl:block">
           <div className="min-w-[64rem]">
-            <div className="grid items-center gap-3.5 border-b border-[#E8DEDC] px-2 pb-2.5 text-sm font-bold whitespace-nowrap text-ink" style={{ gridTemplateColumns: COLUMNS }}>
+            <div className="grid items-center gap-3.5 border-b border-[#E8DEDC] px-2 pb-2.5 text-sm font-semibold whitespace-nowrap text-ink" style={{ gridTemplateColumns: COLUMNS }}>
               <span>Affiliate</span>
               {KINDS.map((kind) => (
                 <span key={kind.key} className="flex items-center justify-end gap-1.5">
@@ -261,7 +261,7 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
                       const cents = amounts[index] ?? 0;
                       return <span key={kind.key} className="text-right text-[15px]" style={{ color: amountColor(cents) }}>{amountText(cents)}</span>;
                     })}
-                    <span className="text-right text-[17px] font-bold">{formatCents(row.totalCents)}</span>
+                    <span className="text-right text-[17px] font-medium">{formatCents(row.totalCents)}</span>
                     <span className="flex flex-col items-start gap-1.5 pl-3">
                       <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-[5px] text-[12px] leading-none font-semibold whitespace-nowrap ${statusClass[row.status]}`}>
                         <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />
@@ -286,8 +286,8 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
                 </div>
               );
             })}
-            <div className="grid items-center gap-3.5 px-2 pt-4 text-[15px] font-bold tabular-nums" style={{ gridTemplateColumns: COLUMNS }}>
-              <span>Total</span>
+            <div className="grid items-center gap-3.5 px-2 pt-4 text-[15px] font-medium tabular-nums" style={{ gridTemplateColumns: COLUMNS }}>
+              <span className="font-semibold">Total</span>
               {totalAmounts.map((cents, index) => (
                 <span key={KINDS[index]?.key ?? index} className="text-right">{formatCents(cents)}</span>
               ))}

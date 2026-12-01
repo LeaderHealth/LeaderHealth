@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { saveCampaignFlowAction } from "@/app/admin/affiliates/actions";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
+import { campaignLockReason, type CampaignEditStatus } from "@/lib/affiliate/campaign-edit";
 import {
   CAMPAIGN_CONTENT_TYPES,
   CAMPAIGN_PLATFORMS,
@@ -26,6 +28,29 @@ export type CampaignPerformanceRates = {
   engagements: string;
   clicks: string;
   pageViews: string;
+};
+
+export type CampaignEditSeed = {
+  previousName: string;
+  listStatus: Extract<CampaignEditStatus, "draft" | "sent" | "active">;
+  name: string;
+  description: string;
+  goals: string;
+  startsOn: string;
+  endsOn: string;
+  platforms: string[];
+  contentTypes: string[];
+  posts: string;
+  guidelines: string;
+  disclosure: string;
+  linkInstructions: string;
+  amount: string;
+  performancePay: boolean;
+  selected: string[];
+  customPrice: string[];
+  campaignChoice: string[];
+  amounts: Record<string, string>;
+  finishedCodes: string[];
 };
 
 const EMPTY_RATES: CampaignPerformanceRates = {
@@ -80,38 +105,42 @@ function paymentCents(value: string) {
   return Math.round(dollars * 100);
 }
 
-function Chip({ pressed, onClick, children, compact = false }: { pressed: boolean; onClick: () => void; children: string; compact?: boolean }) {
+function Chip({ pressed, onClick, children, compact = false, disabled = false }: { pressed: boolean; onClick: () => void; children: string; compact?: boolean; disabled?: boolean }) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
+      disabled={disabled}
       onClick={onClick}
-      className={`inline-flex items-center whitespace-nowrap rounded-full border font-medium leading-none ${compact ? "h-9 px-3 text-[13px]" : "h-10 px-4 text-sm"} ${pressed ? "border-ink bg-ink text-white" : "border-[#CDBDBA] bg-white text-ink"}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-full border font-medium leading-none disabled:cursor-not-allowed disabled:opacity-60 ${compact ? "h-9 px-3 text-[13px]" : "h-10 px-4 text-sm"} ${pressed ? "border-ink bg-ink text-white" : "border-[#CDBDBA] bg-white text-ink"}`}
     >
       {children}
     </button>
   );
 }
 
-export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates: CampaignAffiliateOption[]; rates?: CampaignPerformanceRates }) {
+export function CampaignCreate({ affiliates, rates = EMPTY_RATES, seed = null }: { affiliates: CampaignAffiliateOption[]; rates?: CampaignPerformanceRates; seed?: CampaignEditSeed | null }) {
+  const router = useRouter();
+  const running = seed?.listStatus === "active";
+  const sentEdit = seed?.listStatus === "sent" || running;
   const [step, setStep] = useState(0);
-  const [name, setName] = useState("");
-  const [desc, setDesc] = useState("");
-  const [goal, setGoal] = useState("");
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
-  const [plats, setPlats] = useState<string[]>([]);
-  const [types, setTypes] = useState<string[]>([]);
-  const [posts, setPosts] = useState("2");
-  const [guide, setGuide] = useState("");
-  const [disc, setDisc] = useState(DEFAULT_CAMPAIGN_DISCLOSURE);
-  const [linkI, setLinkI] = useState(DEFAULT_CAMPAIGN_LINK_INSTRUCTIONS);
-  const [performance, setPerformance] = useState(false);
-  const [amt, setAmt] = useState("");
-  const [sel, setSel] = useState<string[]>([]);
-  const [over, setOver] = useState<Record<string, string>>({});
-  const [customPrice, setCustomPrice] = useState<string[]>([]);
-  const [campaignChoice, setCampaignChoice] = useState<string[]>([]);
+  const [name, setName] = useState(seed?.name ?? "");
+  const [desc, setDesc] = useState(seed?.description ?? "");
+  const [goal, setGoal] = useState(seed?.goals ?? "");
+  const [start, setStart] = useState(seed?.startsOn ?? "");
+  const [end, setEnd] = useState(seed?.endsOn ?? "");
+  const [plats, setPlats] = useState<string[]>(seed?.platforms ?? []);
+  const [types, setTypes] = useState<string[]>(seed?.contentTypes ?? []);
+  const [posts, setPosts] = useState(seed ? seed.posts : "2");
+  const [guide, setGuide] = useState(seed?.guidelines ?? "");
+  const [disc, setDisc] = useState(seed ? seed.disclosure : DEFAULT_CAMPAIGN_DISCLOSURE);
+  const [linkI, setLinkI] = useState(seed ? seed.linkInstructions : DEFAULT_CAMPAIGN_LINK_INSTRUCTIONS);
+  const [performance, setPerformance] = useState(seed?.performancePay ?? false);
+  const [amt, setAmt] = useState(seed?.amount ?? "");
+  const [sel, setSel] = useState<string[]>(seed?.selected ?? []);
+  const [over, setOver] = useState<Record<string, string>>(seed?.amounts ?? {});
+  const [customPrice, setCustomPrice] = useState<string[]>(seed?.customPrice ?? []);
+  const [campaignChoice, setCampaignChoice] = useState<string[]>(seed?.campaignChoice ?? []);
   const campaignPrice = useRef(amt);
   const [err, setErr] = useState("");
   const [toast, setToast] = useState("");
@@ -128,6 +157,7 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
     return "campaign" as const;
   };
   const priceFor = (code: string) => {
+    if (seed?.finishedCodes.includes(code) && seed.amounts[code]) return seed.amounts[code];
     const choice = choiceFor(code);
     if (choice === "agreement") return agreedPay(code);
     if (choice === "custom") return over[code] ?? (paymentCents(agreedPay(code)) > 0 ? agreedPay(code) : amt);
@@ -135,6 +165,7 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
   };
   const flow = (): CampaignFlowInput => ({
     mode: "sent",
+    previousName: seed?.previousName ?? "",
     name,
     description: desc,
     goals: goal,
@@ -220,35 +251,42 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
   }
 
   async function save(mode: "draft" | "sent") {
-    if (mode === "draft") {
-      const error = campaignStepError(3, flow());
-      if (error) {
-        setErr(error);
-        setToast("");
-        setStep(3);
-        return;
-      }
-    }
     setSaving(true);
     const result = await saveCampaignFlowAction({ ...flow(), mode });
-    setSaving(false);
     if (!result.ok) {
-      setErr(result.error);
+      setSaving(false);
+      setErr(result.error ?? "Campaigns are unavailable right now.");
       setToast("");
       return;
     }
     if (mode === "draft") {
-      setErr("");
-      setToast("Draft saved. Only admins can see it.");
+      router.push("/admin/affiliates/campaigns?status=draft&notice=draft");
       return;
     }
+    if (sentEdit && seed) {
+      router.push(`/admin/affiliates/campaigns?status=${seed.listStatus}&notice=updated`);
+      return;
+    }
+    setSaving(false);
     setSentCount(result.count);
     setToast("");
     setErr("");
     setSent(true);
   }
 
+  function leave() {
+    if (!name.trim()) {
+      router.push("/admin/affiliates/campaigns");
+      return;
+    }
+    return save(sentEdit ? "sent" : "draft");
+  }
+
   function next() {
+    if (sentEdit && step === 4) {
+      void save("sent");
+      return;
+    }
     const steps = step === 4 ? [0, 1, 2, 3] : [step];
     for (const item of steps) {
       const error = campaignStepError(item, flow());
@@ -281,22 +319,26 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
 
   return (
     <div className="flex flex-col gap-5">
-      <Link href="/admin/affiliates/campaigns" className="self-start text-sm text-ink">
+      <button type="button" onClick={() => void leave()} disabled={saving} className="self-start text-left text-sm text-ink disabled:opacity-50">
         ← Campaigns
-      </Link>
+      </button>
       <div className="flex flex-wrap items-end gap-4">
         <div className="min-w-0 flex-1">
-          <h2 className="text-3xl font-normal">Create campaign</h2>
-          <p className="mt-1.5 text-[15px] text-[#4A3A37]">Invite at least one affiliate. Only the people you invite will see it. Payment terms are set before they accept.</p>
+          <h2 className="text-3xl font-normal">{running ? "Edit running campaign" : sentEdit ? "Edit campaign" : seed ? "Edit draft" : "Create campaign"}</h2>
+          <p className="mt-1.5 text-[15px] text-[#4A3A37]">
+            {running
+              ? "Some fields stay as they were when this campaign started running. The rest can still be saved."
+              : "Invite at least one affiliate. Only the people you invite will see it. Payment terms are set before they accept."}
+          </p>
         </div>
         {sent ? null : (
           <button
             type="button"
-            onClick={() => void save("draft")}
+            onClick={() => void save(sentEdit ? "sent" : "draft")}
             disabled={saving}
             className="inline-flex h-[46px] items-center rounded-full border border-[#CDBDBA] bg-white px-5 text-[15px] font-medium text-ink disabled:opacity-50"
           >
-            Save draft
+            {sentEdit ? "Save" : "Save draft"}
           </button>
         )}
       </div>
@@ -323,7 +365,7 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
         <div className="flex flex-col gap-5">
           <ol aria-label="Steps" className="grid list-none grid-cols-5 gap-2 p-0">
             {STEPS.map((label, index) => {
-              const locked = index > step && firstBad !== -1 && firstBad < index;
+              const locked = !seed && index > step && firstBad !== -1 && firstBad < index;
               return (
                 <li key={label}>
                   <button
@@ -362,22 +404,24 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label htmlFor="cStart" className="flex flex-col gap-1.5 text-sm font-semibold">
                       <span>Start date <span className="text-[#9B2C1F]">*</span></span>
-                      <input id="cStart" type="date" value={start} onChange={(event) => { setStart(event.target.value); setErr(""); }} className={inputClass} style={{ borderColor: badBorder(!start.trim()) }} />
+                      <input id="cStart" type="date" value={start} disabled={running} onChange={(event) => { setStart(event.target.value); setErr(""); }} className={`${inputClass} disabled:bg-[#F7F3F2]`} style={{ borderColor: badBorder(!start.trim()) }} />
+                      {running ? <span className={quiet}>{campaignLockReason("active", "startsOn")}</span> : null}
                     </label>
                     <label htmlFor="cEnd" className="flex flex-col gap-1.5 text-sm font-semibold">
                       <span>End date <span className="text-[#9B2C1F]">*</span></span>
-                      <input id="cEnd" type="date" value={end} onChange={(event) => { setEnd(event.target.value); setErr(""); }} className={inputClass} style={{ borderColor: badBorder(!end.trim()) }} />
+                      <input id="cEnd" type="date" value={end} min={running ? seed?.endsOn : undefined} onChange={(event) => { setEnd(event.target.value); setErr(""); }} className={inputClass} style={{ borderColor: badBorder(!end.trim()) }} />
                     </label>
                   </div>
                   <div className="flex flex-col gap-2">
                     <span className="text-sm font-semibold">Platforms <span className="text-[#9B2C1F]">*</span></span>
                     <div role="group" aria-label="Platforms" className="flex flex-wrap gap-2">
                       {CAMPAIGN_PLATFORMS.map((platform) => (
-                        <Chip key={platform} pressed={plats.includes(platform)} onClick={() => toggle(plats, platform, setPlats)}>
+                        <Chip key={platform} pressed={plats.includes(platform)} disabled={running} onClick={() => toggle(plats, platform, setPlats)}>
                           {platform}
                         </Chip>
                       ))}
                     </div>
+                    {running ? <span className={quiet}>{campaignLockReason("active", "platforms")}</span> : null}
                   </div>
                 </div>
               ) : null}
@@ -388,23 +432,26 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
                     <span className="text-sm font-semibold">Content type <span className="text-[#9B2C1F]">*</span></span>
                     <div role="group" aria-label="Content type" className="flex flex-wrap gap-2">
                       {CAMPAIGN_CONTENT_TYPES.map((type) => (
-                        <Chip key={type} pressed={types.includes(type)} onClick={() => toggle(types, type, setTypes)}>
+                        <Chip key={type} pressed={types.includes(type)} disabled={running} onClick={() => toggle(types, type, setTypes)}>
                           {type}
                         </Chip>
                       ))}
                     </div>
+                    {running ? <span className={quiet}>{campaignLockReason("active", "contentTypes")}</span> : null}
                   </div>
                   <div className="flex max-w-[260px] flex-col gap-1.5">
                     <label htmlFor="cPosts" className="text-sm font-semibold">Posts required per affiliate <span className="text-[#9B2C1F]">*</span></label>
                     <div className="flex items-center gap-2">
-                      <button type="button" aria-label="Fewer posts" onClick={() => { setPosts(String(Math.max(1, postsN - 1))); setErr(""); }} className="inline-flex size-[46px] items-center justify-center rounded-full border border-[#CDBDBA] bg-white text-[15px] font-medium text-ink">−</button>
-                      <input id="cPosts" inputMode="numeric" value={posts} onChange={(event) => { setPosts(event.target.value); setErr(""); }} className={`${inputClass} w-20 text-center`} style={{ borderColor: badBorder(postsN < 1) }} />
-                      <button type="button" aria-label="More posts" onClick={() => { setPosts(String(postsN + 1)); setErr(""); }} className="inline-flex size-[46px] items-center justify-center rounded-full border border-[#CDBDBA] bg-white text-[15px] font-medium text-ink">+</button>
+                      <button type="button" aria-label="Fewer posts" disabled={running} onClick={() => { setPosts(String(Math.max(1, postsN - 1))); setErr(""); }} className="inline-flex size-[46px] items-center justify-center rounded-full border border-[#CDBDBA] bg-white text-[15px] font-medium text-ink disabled:opacity-50">−</button>
+                      <input id="cPosts" inputMode="numeric" value={posts} disabled={running} onChange={(event) => { setPosts(event.target.value); setErr(""); }} className={`${inputClass} w-20 text-center disabled:bg-[#F7F3F2]`} style={{ borderColor: badBorder(postsN < 1) }} />
+                      <button type="button" aria-label="More posts" disabled={running} onClick={() => { setPosts(String(postsN + 1)); setErr(""); }} className="inline-flex size-[46px] items-center justify-center rounded-full border border-[#CDBDBA] bg-white text-[15px] font-medium text-ink disabled:opacity-50">+</button>
                     </div>
+                    {running ? <span className={quiet}>{campaignLockReason("active", "posts")}</span> : null}
                   </div>
                   <label htmlFor="cGuide" className="flex flex-col gap-1.5 text-sm font-semibold">
                     <span>Guidelines and instructions <span className="text-[#9B2C1F]">*</span></span>
-                    <textarea id="cGuide" rows={3} value={guide} onChange={(event) => { setGuide(event.target.value); setErr(""); }} placeholder="What to show, key points, anything to avoid" className="resize-y rounded-xl border bg-white px-3.5 py-2.5 text-[15px] font-normal leading-normal text-ink outline-none" style={{ borderColor: badBorder(!guide.trim()) }} />
+                    <textarea id="cGuide" rows={3} value={guide} disabled={running} onChange={(event) => { setGuide(event.target.value); setErr(""); }} placeholder="What to show, key points, anything to avoid" className="resize-y rounded-xl border bg-white px-3.5 py-2.5 text-[15px] font-normal leading-normal text-ink outline-none disabled:bg-[#F7F3F2]" style={{ borderColor: badBorder(!guide.trim()) }} />
+                    {running ? <span className={quiet}>{campaignLockReason("active", "guidelines")}</span> : null}
                   </label>
                   <div className="flex flex-col gap-1.5">
                     <span className="text-sm font-semibold">Caption tag <span className="text-[#9B2C1F]">*</span></span>
@@ -413,13 +460,13 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
                   </div>
                   <label htmlFor="cDisc" className="flex flex-col gap-1.5 text-sm font-semibold">
                     <span>FTC disclosure <span className={quiet}>(optional)</span></span>
-                    <input id="cDisc" value={disc} onChange={(event) => { setDisc(event.target.value); setErr(""); }} className={inputClass} style={{ borderColor: "#CDBDBA" }} />
-                    <span className="text-[13px] font-normal text-[#6B5A57]">Optional in the caption.</span>
+                    <input id="cDisc" value={disc} disabled={running} onChange={(event) => { setDisc(event.target.value); setErr(""); }} className={`${inputClass} disabled:bg-[#F7F3F2]`} style={{ borderColor: "#CDBDBA" }} />
+                    <span className="text-[13px] font-normal text-[#6B5A57]">{running ? campaignLockReason("active", "disclosure") : "Optional in the caption."}</span>
                   </label>
                   <label htmlFor="cLink" className="flex flex-col gap-1.5 text-sm font-semibold">
                     <span>Tracking link instructions <span className={quiet}>(optional)</span></span>
-                    <input id="cLink" value={linkI} onChange={(event) => { setLinkI(event.target.value); setErr(""); }} className={inputClass} style={{ borderColor: "#CDBDBA" }} />
-                    <span className="text-[13px] font-normal text-[#6B5A57]">Optional in the caption.</span>
+                    <input id="cLink" value={linkI} disabled={running} onChange={(event) => { setLinkI(event.target.value); setErr(""); }} className={`${inputClass} disabled:bg-[#F7F3F2]`} style={{ borderColor: "#CDBDBA" }} />
+                    <span className="text-[13px] font-normal text-[#6B5A57]">{running ? campaignLockReason("active", "linkInstructions") : "Optional in the caption."}</span>
                   </label>
                 </div>
               ) : null}
@@ -444,6 +491,7 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
                         role="switch"
                         aria-checked={performance}
                         aria-label="Performance-based payments"
+                        disabled={running}
                         onClick={() => { setPerformance((on) => !on); setErr(""); }}
                         className={`relative mt-0.5 h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ease-out motion-reduce:transition-none ${performance ? "bg-ink" : "bg-[#DCCFCC]"}`}
                       >
@@ -458,6 +506,7 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
                         </span>
                       </span>
                     </div>
+                    {running ? <p className={quiet}>{campaignLockReason("active", "performancePay")}</p> : null}
                     <div className="grid gap-3 sm:grid-cols-2">
                       {PERFORMANCE_METRICS.map((metric) => (
                         <div key={metric.key} className="flex flex-col gap-1 rounded-xl bg-white px-3.5 py-3">
@@ -483,16 +532,18 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
                 <div className="flex flex-col gap-4">
                   <h3 className="text-[22px] font-semibold">Invite affiliates <span className="text-[#9B2C1F]">*</span></h3>
                   <p className="text-sm text-[#4A3A37]">Invite at least one affiliate. Someone with a campaign price set on their agreement starts on that amount. Choose this campaign’s price, or a different price, only when they should be paid something else.</p>
+                  {running ? <p className={quiet}>{campaignLockReason("active", "invites")}</p> : null}
                   {affiliates.length === 0 ? <p className="text-sm text-[#6B5A57]">No affiliate accounts yet.</p> : null}
                   {affiliates.map((affiliate) => {
                     const on = sel.includes(affiliate.code);
                     return (
                       <div key={affiliate.code} className="@container flex flex-col rounded-2xl border-[1.5px] px-3.5 py-3" style={{ borderColor: on ? "#33130F" : "#E8DEDC" }}>
                         <div className="flex flex-col gap-3 @min-[740px]:flex-row @min-[740px]:items-center @min-[740px]:justify-between">
-                          <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3">
+                          <label className={`flex min-h-11 min-w-0 flex-1 items-center gap-3 ${running ? "" : "cursor-pointer"}`}>
                             <input
                               type="checkbox"
                               checked={on}
+                              disabled={running}
                               onChange={() => {
                                 setSel(on ? sel.filter((code) => code !== affiliate.code) : [...sel, affiliate.code]);
                                 setErr("");
@@ -518,19 +569,22 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
                           {on ? (
                             <div className="flex flex-wrap items-center gap-1.5 pl-20 @min-[740px]:shrink-0 @min-[740px]:flex-nowrap @min-[740px]:pl-0">
                               {paymentCents(affiliate.campaignPay ?? "") > 0 ? (
-                                <Chip compact pressed={choiceFor(affiliate.code) === "agreement"} onClick={() => chooseAgreementPrice(affiliate.code)}>
+                                <Chip compact disabled={seed?.finishedCodes.includes(affiliate.code)} pressed={choiceFor(affiliate.code) === "agreement"} onClick={() => chooseAgreementPrice(affiliate.code)}>
                                   {`${money(paymentCents(affiliate.campaignPay ?? ""))} campaign price on agreement`}
                                 </Chip>
                               ) : null}
-                              <Chip compact pressed={choiceFor(affiliate.code) === "campaign"} onClick={() => chooseCampaignPrice(affiliate.code)}>
+                              <Chip compact disabled={seed?.finishedCodes.includes(affiliate.code)} pressed={choiceFor(affiliate.code) === "campaign"} onClick={() => chooseCampaignPrice(affiliate.code)}>
                                 {baseCents > 0 ? `${money(baseCents)} this campaign` : "This campaign"}
                               </Chip>
-                              <Chip compact pressed={choiceFor(affiliate.code) === "custom"} onClick={() => chooseDifferentPrice(affiliate.code)}>
+                              <Chip compact disabled={seed?.finishedCodes.includes(affiliate.code)} pressed={choiceFor(affiliate.code) === "custom"} onClick={() => chooseDifferentPrice(affiliate.code)}>
                                 Different price
                               </Chip>
                             </div>
                           ) : null}
                         </div>
+                        {on && seed?.finishedCodes.includes(affiliate.code) ? (
+                          <p className={`mt-2 ${quiet}`}>Locked. This affiliate already has every required post verified, so the price stays put.</p>
+                        ) : null}
                         {on && customPrice.includes(affiliate.code) ? (
                           <div className="mt-3 flex items-center gap-3 border-t border-[#EFE7E5] pt-3 pl-20 @min-[740px]:justify-end @min-[740px]:pl-0">
                             <label htmlFor={`price-${affiliate.code}`} className="text-[13px] text-[#6B5A57]">
@@ -543,6 +597,7 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
                                 inputMode="decimal"
                                 placeholder="0"
                                 value={priceFor(affiliate.code)}
+                                disabled={seed?.finishedCodes.includes(affiliate.code)}
                                 onChange={(event) => setAffiliatePrice(affiliate.code, event.target.value)}
                                 className="w-[72px] border-0 bg-transparent pl-1 text-[15px] font-semibold text-ink outline-none"
                               />
@@ -556,7 +611,7 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
               ) : null}
               {step === 4 ? (
                 <div className="flex flex-col gap-3.5">
-                  <h3 className="text-[22px] font-semibold">Review and send</h3>
+                  <h3 className="text-[22px] font-semibold">{sentEdit ? "Review" : "Review and send"}</h3>
                   {[
                     { title: "Details", lines: [name, `${showDay(start)} – ${showDay(end)} · ${plats.join(", ")}`, ...(goal.trim() ? [`Goal: ${goal.trim()}`] : [])], edit: 0 },
                     { title: "Content", lines: [`${postsN} × ${types.join(" or ")} per affiliate`, `Tag ${REQUIRED_CAMPAIGN_TAG} in the caption`, ...(disc.trim() ? [`Disclosure: “${disc.trim()}”`] : []), ...(linkI.trim() ? [`Tracking link: ${linkI.trim()}`] : [])], edit: 1 },
@@ -595,7 +650,7 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES }: { affiliates
                 ) : null}
                 <span className="flex-1" />
                 <button type="button" onClick={next} disabled={saving} className="inline-flex h-[46px] items-center rounded-full bg-ink px-5 text-[15px] font-medium text-white disabled:opacity-50">
-                  {step === 4 ? "Create & send campaign" : "Continue"}
+                  {step === 4 ? (sentEdit ? "Save" : "Create & send campaign") : "Continue"}
                 </button>
               </div>
             </section>

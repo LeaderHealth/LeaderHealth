@@ -797,6 +797,9 @@ export function PostsHub({
   const [composeMonth, setComposeMonth] = useState(() => openPostingMonth(posting?.months ?? [], new Date().toISOString().slice(0, 10)));
   const [requirement, setRequirement] = useState<number | null>(null);
   const [postKind, setPostKind] = useState<{ platform: string; type: string } | null>(null);
+  const [entered, setEntered] = useState(startSlot > 0);
+  const [direct, setDirect] = useState(startSlot > 0);
+  const [campaignPicked, setCampaignPicked] = useState(campaigns.includes(startCampaign) || campaignBriefs.length <= 1);
   const groups = submissionGroups(posts);
   const selected = (() => {
     const group = groups.find((item) => item.some((post) => post.id === selectedId));
@@ -815,7 +818,7 @@ export function PostsHub({
 
   const briefFor = (name: string) => campaignBriefs.find((item) => sameCampaignName(item.name, name)) ?? null;
 
-  if (screen === "compose" && composePlace && requirement == null) {
+  if (screen === "compose" && entered && composePlace && requirement == null) {
     const brief = composePlace === "campaign" ? briefFor(composeCampaign) : null;
     const open = brief ? openCampaignNumbers(brief.postsRequired, posts, composeCampaign) : openNumbers(composeMonth);
     const pick = brief && open.includes(startSlot) ? startSlot : open[0];
@@ -834,8 +837,13 @@ export function PostsHub({
     const keptKind = seed?.agreementPlatform && seed.agreementPostType ? { platform: seed.agreementPlatform, type: seed.agreementPostType } : null;
     setPostKind(keptKind);
     const named = campaigns.includes(campaign) ? campaign : "";
+    const locked = Boolean(slotNumber) || Boolean(seed);
     setComposeCampaign(named);
     setComposePlace(named ? "campaign" : slotNumber || seed || campaignBriefs.length === 0 ? "agreement" : "");
+    setEntered(locked);
+    setDirect(locked);
+    setCampaignPicked(Boolean(named) || campaignBriefs.length <= 1);
+    if (!locked) setRequirement(null);
     setCards((current) => {
       for (const card of current) releaseSlides(card.slides);
       return [
@@ -876,31 +884,59 @@ export function PostsHub({
   }
 
   function choosePlace(next: "agreement" | "campaign") {
-    if (next === composePlace) return;
+    if (next === composePlace && !entered) return;
     resetComposeCards();
+    setEntered(false);
+    setDirect(false);
+    setRequirement(null);
     if (next === "agreement") {
       setComposeCampaign("");
       setComposePlace("agreement");
-      const open = openNumbers(composeMonth);
-      setRequirement(open[0] ?? null);
       return;
     }
-    const name = campaignBriefs.some((item) => sameCampaignName(item.name, composeCampaign)) ? composeCampaign : campaignBriefs[0]?.name ?? "";
-    setComposeCampaign(name);
+    const only = campaignBriefs.length === 1 ? campaignBriefs[0]?.name ?? "" : "";
+    setComposeCampaign(only);
+    setCampaignPicked(Boolean(only));
     setComposePlace("campaign");
-    const brief = briefFor(name);
-    const open = brief ? openCampaignNumbers(brief.postsRequired, posts, name) : [];
-    setRequirement(open[0] ?? null);
   }
 
   function chooseCampaign(name: string) {
-    if (sameCampaignName(name, composeCampaign) && composePlace === "campaign") return;
+    if (sameCampaignName(name, composeCampaign) && composePlace === "campaign" && campaignPicked && !entered) return;
     resetComposeCards();
     setComposeCampaign(name);
     setComposePlace("campaign");
-    const brief = briefFor(name);
-    const open = brief ? openCampaignNumbers(brief.postsRequired, posts, name) : [];
-    setRequirement(open[0] ?? null);
+    setCampaignPicked(true);
+    setEntered(false);
+    setRequirement(null);
+  }
+
+  function enterPost(period: string, number: number) {
+    if (period) setComposeMonth(period);
+    setRequirement(number);
+    setEntered(true);
+  }
+
+  function leavePost() {
+    resetComposeCards();
+    setEntered(false);
+    setRequirement(null);
+  }
+
+  function showCampaigns() {
+    resetComposeCards();
+    setEntered(false);
+    setRequirement(null);
+    setCampaignPicked(false);
+    setComposeCampaign("");
+  }
+
+  function clearPlace() {
+    resetComposeCards();
+    setEntered(false);
+    setRequirement(null);
+    setComposePlace("");
+    setComposeCampaign("");
+    setCampaignPicked(campaignBriefs.length <= 1);
   }
 
   function openDetail(id: string) {
@@ -1060,7 +1096,6 @@ export function PostsHub({
             posting={posting}
             agreementsUnavailable={agreementsUnavailable}
             requirement={requirement}
-            onRequirement={setRequirement}
             openNumbers={openNumbers}
             monthName={agreementPosts?.period === composeMonth ? agreementPosts.monthName : ""}
             postKind={postKind}
@@ -1073,6 +1108,13 @@ export function PostsHub({
             onPlace={choosePlace}
             onCampaign={chooseCampaign}
             campaignBrief={composePlace === "campaign" ? briefFor(composeCampaign) : null}
+            entered={entered}
+            direct={direct}
+            campaignPicked={campaignPicked}
+            onEnter={enterPost}
+            onLeave={leavePost}
+            onShowCampaigns={showCampaigns}
+            onClearPlace={clearPlace}
             onBack={() => (returnTo === "campaigns" ? router.push("/affiliates/campaigns") : startCompose ? router.push("/affiliates/posts") : setScreen("hub"))}
           />
         </motion.div>
@@ -1115,11 +1157,17 @@ function Composer({
   onPlace,
   onCampaign,
   campaignBrief = null,
+  entered = false,
+  direct = false,
+  campaignPicked = false,
+  onEnter,
+  onLeave,
+  onShowCampaigns,
+  onClearPlace,
   initialMonth,
   posting,
   agreementsUnavailable,
   requirement,
-  onRequirement,
   openNumbers,
   monthName,
   postKind,
@@ -1141,11 +1189,17 @@ function Composer({
   onPlace?: (place: "agreement" | "campaign") => void;
   onCampaign?: (name: string) => void;
   campaignBrief?: CampaignComposeBrief | null;
+  entered?: boolean;
+  direct?: boolean;
+  campaignPicked?: boolean;
+  onEnter?: (period: string, number: number) => void;
+  onLeave?: () => void;
+  onShowCampaigns?: () => void;
+  onClearPlace?: () => void;
   initialMonth: string;
   posting: PostingAgreement | null;
   agreementsUnavailable: boolean;
   requirement: number | null;
-  onRequirement: (value: number | null) => void;
   openNumbers: (period: string) => number[];
   monthName: string;
   postKind: { platform: string; type: string } | null;
@@ -1160,11 +1214,12 @@ function Composer({
     return months.some((month) => month.period === initialMonth) ? initialMonth : openPostingMonth(months, new Date().toISOString().slice(0, 10));
   });
   const [proposedOn, setProposedOn] = useState("");
-  const placeKey = `${place}:${campaign}`;
+  const placeKey = `${place}:${campaign}:${initialMonth}:${requirement ?? ""}`;
   const [dateKey, setDateKey] = useState(placeKey);
   if (dateKey !== placeKey) {
     setDateKey(placeKey);
     setProposedOn("");
+    if (initialMonth) setPostingMonth(initialMonth);
   }
   const [limitNote, setLimitNote] = useState("");
   const campaignMode = place === "campaign" && Boolean(campaignBrief);
@@ -1352,6 +1407,31 @@ function Composer({
   const showAnother = false;
 
   const campaignBack = returnTo === "campaigns";
+  const step = !posting
+    ? "write"
+    : place === ""
+      ? "place"
+      : place === "campaign" && campaignBriefs.length > 1 && !campaignPicked
+        ? "campaigns"
+        : !entered
+          ? "posts"
+          : "write";
+
+  function stepBack() {
+    if (step === "write" && !direct && place !== "") {
+      onLeave?.();
+      return;
+    }
+    if (step === "posts" && place === "campaign" && campaignBriefs.length > 1) {
+      onShowCampaigns?.();
+      return;
+    }
+    if (step === "posts" || step === "campaigns") {
+      onClearPlace?.();
+      return;
+    }
+    onBack();
+  }
 
   if (!posting) {
     return (
@@ -1366,69 +1446,84 @@ function Composer({
     );
   }
 
+  if (step !== "write") {
+    const agreementRows = (posting.months ?? []).flatMap((month) => openNumbers(month.period).map((number) => ({ month, number })));
+    const campaignNumbers = campaignBrief ? openCampaignNumbers(campaignBrief.postsRequired, posts, campaign) : [];
+    return (
+      <div className="flex flex-col gap-[22px]">
+        <BackButton onClick={stepBack} href={step === "place" && campaignBack ? "/affiliates/campaigns" : undefined} label={step === "place" && campaignBack ? "My campaigns" : "Back"} />
+        {step === "place" ? (
+          <>
+            <div className="flex flex-col gap-1.5">
+              <h2 className="text-[28px] font-medium tracking-tight">New post</h2>
+              <p className="text-sm leading-normal text-brown">Choose whether this counts toward your agreement or a campaign. That choice opens the posts you can fill in.</p>
+            </div>
+            {campaignBriefs.length > 0 && onPlace ? (
+              <PlaceChoice place={place} posting={posting} briefs={campaignBriefs} onChoose={onPlace} />
+            ) : (
+              <button type="button" onClick={() => onPlace?.("agreement")} className={placeClass(false)}>
+                <span className="text-[15px] font-semibold">Agreement</span>
+                <span className="text-sm leading-normal text-brown">{posting.label || "Your monthly posts"}</span>
+              </button>
+            )}
+          </>
+        ) : null}
+        {step === "campaigns" ? (
+          <>
+            <div className="flex flex-col gap-1.5">
+              <h2 className="text-[28px] font-medium tracking-tight">Choose a campaign</h2>
+              <p className="text-sm leading-normal text-brown">Each campaign opens its own posts.</p>
+            </div>
+            <div className="grid gap-3">
+              {campaignBriefs.map((brief) => (
+                <button key={brief.name} type="button" onClick={() => onCampaign?.(brief.name)} className={placeClass(false)}>
+                  <span className="text-[15px] font-semibold">{brief.name}</span>
+                  <span className="text-sm leading-normal text-brown">{[brief.content, campaignWhen(brief.startsOn, brief.endsOn)].filter(Boolean).join(" · ")}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        ) : null}
+        {step === "posts" ? (
+          <>
+            <div className="flex flex-col gap-1.5">
+              <h2 className="text-[28px] font-medium tracking-tight">{campaignBrief ? campaignBrief.name : "Agreement posts"}</h2>
+              <p className="text-sm leading-normal text-brown">Choose a post. It opens its own form.</p>
+            </div>
+            <div className="grid gap-3">
+              {campaignBrief ? (
+                campaignNumbers.length ? campaignNumbers.map((number) => (
+                  <button key={number} type="button" onClick={() => onEnter?.("", number)} className={placeClass(false)}>
+                    <span className="text-[15px] font-semibold">Post {number}</span>
+                    <span className="text-sm leading-normal text-brown">{[campaignBrief.content, campaignWhen(campaignBrief.startsOn, campaignBrief.endsOn)].filter(Boolean).join(" · ") || campaignBrief.name}</span>
+                  </button>
+                )) : <p className="text-sm text-brown">No open posts in this campaign.</p>
+              ) : agreementRows.length ? agreementRows.map(({ month, number }) => (
+                <button key={`${month.period}-${number}`} type="button" onClick={() => { setPostingMonth(month.period); onEnter?.(month.period, number); }} className={placeClass(false)}>
+                  <span className="text-[15px] font-semibold">Post {number}</span>
+                  <span className="text-sm leading-normal text-brown">{postingMonthOption(month)}</span>
+                </button>
+              )) : <p className="text-sm text-brown">No open posts in this agreement.</p>}
+            </div>
+          </>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-[22px]">
-      <BackButton onClick={onBack} href={campaignBack ? "/affiliates/campaigns" : undefined} label={campaignBack ? "My campaigns" : undefined} />
+      <BackButton onClick={stepBack} href={direct && campaignBack ? "/affiliates/campaigns" : undefined} label={direct && campaignBack ? "My campaigns" : direct ? "All posts" : "Back"} />
       <div className="flex flex-col gap-1.5">
-        <h2 className="text-[28px] font-medium tracking-tight">{place === "" ? "New post" : requirement ? `Post ${requirement}` : "Choose a post"}</h2>
-        <p className="text-sm leading-normal text-brown">{place === "" ? "Choose whether this counts toward your agreement or a campaign." : campaignBrief ? `Fill in this ${campaignBrief.name} post and send it for approval.` : `Fill in this ${monthName || "agreement"} post and send it for approval.`}</p>
+        <h2 className="text-[28px] font-medium tracking-tight">{requirement ? `Post ${requirement}` : "Choose a post"}</h2>
+        <p className="text-sm leading-normal text-brown">{campaignBrief ? `Fill in this ${campaignBrief.name} post and send it for approval.` : `Fill in this ${monthName || monthSlot?.label || "agreement"} post and send it for approval.`}</p>
       </div>
-      {campaignBriefs.length > 0 && onPlace ? (
-        <PlaceChoice place={place} posting={posting} briefs={campaignBriefs} onChoose={onPlace} />
-      ) : null}
-      {place === "" ? null : campaignBrief ? <CampaignLine brief={campaignBrief} /> : <AgreementLine posting={posting} unavailable={agreementsUnavailable} />}
-      {place === "campaign" && campaignBriefs.length > 1 && onCampaign ? (
-        <label className="flex max-w-md flex-col gap-2 text-sm font-medium" htmlFor="compose-campaign">
-          Which campaign?
-          <select id="compose-campaign" value={campaign} onChange={(event) => onCampaign(event.target.value)} className={fieldClass}>
-            {campaignBriefs.map((brief) => <option key={brief.name} value={brief.name}>{brief.name}</option>)}
-          </select>
-        </label>
-      ) : null}
-      {place === "" ? null : <>
-      {campaignMode || !posting?.months.length ? null : (
-        <label className="flex max-w-md flex-col gap-2 text-sm font-medium" htmlFor="posting-month">
-          Month this post counts toward
-          <select
-            id="posting-month"
-            value={postingMonth}
-            onChange={(event) => {
-              const next = event.target.value;
-              setPostingMonth(next);
-              setProposedOn((current) => (current && current.slice(0, 7) !== next ? "" : current));
-              const open = openNumbers(next);
-              onRequirement(open.includes(requirement ?? -1) ? requirement : open[0] ?? null);
-              if (postKind && !agreementKinds(posting, posts, next).some((item) => item.platform === postKind.platform && item.type === postKind.type) && cards[0]) clearFormat(cards[0].key);
-            }}
-            className={fieldClass}
-          >
-            {posting.months.map((month) => <option key={month.period} value={month.period}>{postingMonthOption(month)}</option>)}
-          </select>
-        </label>
-      )}
-      {campaignMode || posting?.months.length ? (
-        <label className="flex max-w-md flex-col gap-2 text-sm font-medium" htmlFor="post-requirement">
-          Which post are you filling in?
-          <select
-            id="post-requirement"
-            value={requirement ?? ""}
-            onChange={(event) => onRequirement(Number(event.target.value) || null)}
-            className={fieldClass}
-          >
-            {(() => {
-              const open = campaignBrief ? openCampaignNumbers(campaignBrief.postsRequired, posts, campaign) : openNumbers(postingMonth);
-              const choices = requirement && !open.includes(requirement) ? [...open, requirement].sort((left, right) => left - right) : open;
-              return choices.length === 0 ? <option value="">{campaignBrief ? "No open posts in this campaign" : "No open posts this month"}</option> : choices.map((number) => <option key={number} value={number}>Post {number}</option>);
-            })()}
-          </select>
-          <span className="text-sm font-normal leading-normal text-brown">{campaignBrief ? `This is the ${campaignBrief.name} post the file and caption will count toward.` : "This is the agreement post the file and caption will count toward."}</span>
-        </label>
-      ) : null}
-      {campaignMode || posting?.months.length ? (
+      {campaignBrief ? <CampaignLine brief={campaignBrief} /> : <AgreementLine posting={posting} unavailable={agreementsUnavailable} />}
+      {campaignMode || posting.months.length ? (
         <label className="flex max-w-xs flex-col gap-2 text-sm font-medium" htmlFor="proposed-publish-on">
           Proposed publishing date
           <input id="proposed-publish-on" type="date" required min={dateBounds?.min || undefined} max={dateBounds?.max || undefined} value={proposedOn} onChange={(event) => setProposedOn(event.target.value)} className={fieldClass} />
-          <span className="text-sm font-normal leading-normal text-brown">{campaignBrief ? `Required. The date has to fall in this campaign${campaignWhen(campaignBrief.startsOn, campaignBrief.endsOn) ? `, ${campaignWhen(campaignBrief.startsOn, campaignBrief.endsOn)}` : ""}.` : "Required. The date has to fall in the month above."}</span>
+          <span className="text-sm font-normal leading-normal text-brown">{campaignBrief ? `Required. The date has to fall in this campaign${campaignWhen(campaignBrief.startsOn, campaignBrief.endsOn) ? `, ${campaignWhen(campaignBrief.startsOn, campaignBrief.endsOn)}` : ""}.` : `Required. The date has to fall in ${monthName || monthSlot?.label || "this month"}.`}</span>
         </label>
       ) : null}
       {cards.length === 1 && !cards[0]?.format ? (
@@ -1633,7 +1728,6 @@ function Composer({
       </div>
       </>
       )}
-      </>}
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { readSocialOnboarding } from "@/lib/affiliate/social-onboarding";
 import { loadSocialAccounts, type SocialAccountView } from "@/lib/affiliate/social-store";
 
 export const metadata: Metadata = {
-  title: "Connect accounts",
+  title: "Settings",
   robots: { index: false, follow: false },
 };
 export const runtime = "nodejs";
@@ -83,7 +83,8 @@ export default async function ConnectAccountsPage({ searchParams }: { searchPara
 
   return (
     <div className="min-w-0">
-      <h2 className="text-2xl">Connect accounts</h2>
+      <h2 className="text-2xl font-medium">Settings</h2>
+      <h3 className="mt-6 text-lg font-medium">Connect accounts</h3>
       {query.error === "social" ? <TimedNotice message="That account could not be disconnected." tone="warn" query="error" className="mt-4" /> : null}
       {query.notice && disconnectNotice[query.notice] ? <TimedNotice message={disconnectNotice[query.notice]} tone="plain" query="notice" className="mt-4" /> : null}
       <p className="mt-4 max-w-3xl text-sm leading-relaxed text-brown">
@@ -103,8 +104,7 @@ export default async function ConnectAccountsPage({ searchParams }: { searchPara
                 </span>
               </div>
               {names.length > 0 ? <p className="mt-3 text-sm font-medium">{names.join(", ")}</p> : null}
-              {connected ? <p className="mt-1 text-sm text-brown">This account is already connected.</p> : null}
-              <p className="mt-2 text-sm leading-relaxed text-brown">{row.detail}</p>
+              {connected ? <p className="mt-1 text-sm text-brown">This account is already connected.</p> : <p className="mt-2 text-sm leading-relaxed text-brown">{row.detail}</p>}
               <p className="mt-2 text-sm leading-relaxed text-brown">
                 <a href={row.privacyHref} className="underline underline-offset-4">
                   Affiliate Privacy Policy

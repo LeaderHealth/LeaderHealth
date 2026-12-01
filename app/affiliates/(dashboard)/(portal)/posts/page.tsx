@@ -129,6 +129,7 @@ function paymentCopy(post: ContentSubmission, payment: DeliverablePayment | unde
     maxPayCents: post.maxPayCents,
     trackingDays: post.trackingDays,
     views: post.views,
+    metricsRecordedAt: post.metricsRecordedAt,
     publishedAt: post.publishedAt,
     deliverableHoldStartedAt: post.deliverableHoldStartedAt,
     deliverableRecheckedAt: post.deliverableRecheckedAt,
@@ -324,7 +325,7 @@ export default async function AffiliatePostsPage({
       {error ? <TimedNotice message={error} tone="warn" query="error" className="mb-4" /> : null}
       {acknowledged ? null : (
         <>
-          <h2 className="text-2xl">Posts</h2>
+          <h2 className="text-2xl font-medium">Posts</h2>
           {notice ? <TimedNotice message={notice} tone="plain" query="notice" className="mt-4" /> : null}
           <AgreementRequired waiting={agreementWaiting} />
         </>

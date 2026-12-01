@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { environmentAdminProfile } from "@/lib/affiliate/admin-profile";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { listSubAdmins, type SubAdminRecord } from "@/lib/affiliate/admins";
+import { browserLabelFromAgent } from "@/lib/affiliate/browser-label";
 import { listOpenDashboardSessions, type DashboardSessionRecord } from "@/lib/affiliate/dashboard-sessions";
 import { reportHandledAffiliateError } from "@/lib/affiliate/report";
 import { adminHasFullAccess, adminSessionActor, currentAdminSessionId } from "@/lib/affiliate/session";
@@ -118,6 +119,62 @@ function sessionPerson(
   return { name: affiliate?.name || session.subject, detail: affiliate?.email || session.subject };
 }
 
+function BrowserGroup({
+  title,
+  empty,
+  sessions,
+  currentSessionId,
+  owner,
+  admins,
+  affiliates,
+  hidden,
+}: {
+  title: string;
+  empty: string;
+  sessions: DashboardSessionRecord[];
+  currentSessionId: string | null;
+  owner: { name: string; email: string } | null;
+  admins: SubAdminRecord[];
+  affiliates: Map<string, { name: string; email: string }>;
+  hidden: boolean;
+}) {
+  if (hidden) return null;
+  return (
+    <div className="mt-6">
+      <h3 className="text-lg font-medium">{title}</h3>
+      {sessions.length === 0 ? <p className="mt-3 text-sm text-brown">{empty}</p> : null}
+      {sessions.length > 0 ? (
+        <ul className="mt-2 divide-y divide-ink/10">
+          {sessions.map((session) => {
+            const person = sessionPerson(session, owner, admins, affiliates);
+            const current = session.id === currentSessionId;
+            return (
+              <li key={session.id} className="flex flex-col gap-4 py-5 lg:flex-row lg:items-center lg:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-medium text-ink">{person.name}</p>
+                    <span className="inline-flex rounded-full border border-ink/20 px-2.5 py-1 text-xs text-brown">{roleLabel(session.role)}</span>
+                    {current ? <span className="inline-flex rounded-full bg-rose px-2.5 py-1 text-xs text-ink">This browser</span> : null}
+                  </div>
+                  <p className="mt-1 break-all text-sm text-brown">{person.detail}</p>
+                  <p className="mt-1 text-sm text-brown">{browserLabelFromAgent(session.userAgent)}</p>
+                  <p className="mt-1 text-sm text-brown">Signed in {formatSignedIn(session.createdAt)}</p>
+                </div>
+                <form action={revokeDashboardSessionAction}>
+                  <input type="hidden" name="id" value={session.id} />
+                  <button type="submit" className={actionClass}>
+                    Sign out
+                  </button>
+                </form>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 export default async function AdminTeamPage({
   searchParams,
 }: {
@@ -177,7 +234,7 @@ export default async function AdminTeamPage({
       {error ? <TimedNotice message={error} tone="warn" query="error" /> : null}
       {teamNotice ? <TimedNotice message={teamNotice.message} tone="plain" query={teamNotice.query} /> : null}
       <section className="rounded-[28px] bg-white p-4 sm:p-8">
-        <h2 className="text-4xl">Invite an admin</h2>
+        <h2 className="text-4xl font-medium">Invite an admin</h2>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-taupe">
           Send a link to their inbox. They choose the name, email, and password they will use to sign in. Admins have full access. Sub admins can view the dashboard, but they cannot pay affiliates, invite admins, or invite affiliates.
         </p>
@@ -208,7 +265,7 @@ export default async function AdminTeamPage({
         </form>
       </section>
       <section className="rounded-[28px] bg-white p-4 sm:p-8">
-        <h2 className="text-2xl">Admins</h2>
+        <h2 className="text-2xl font-medium">Admins</h2>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-taupe">Main admins and admins have the same access. The site account stays a main admin.</p>
         {loadError ? <p className="mt-4 text-sm text-ink">{loadError}</p> : null}
         <ul className="mt-6 divide-y divide-ink/10">
@@ -234,7 +291,7 @@ export default async function AdminTeamPage({
         </ul>
       </section>
       <section className="rounded-[28px] bg-white p-4 sm:p-8">
-        <h2 className="text-2xl">Sub admins</h2>
+        <h2 className="text-2xl font-medium">Sub admins</h2>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-taupe">Sub admins can view the dashboard. They cannot pay affiliates, invite admins, or invite affiliates.</p>
         {loadError ? <p className="mt-4 text-sm text-ink">{loadError}</p> : null}
         <ul className="mt-6 divide-y divide-ink/10">
@@ -247,40 +304,32 @@ export default async function AdminTeamPage({
         {admins.filter((admin) => admin.role === "sub").length === 0 && !loadError ? <p className="text-sm text-brown">No sub admins yet.</p> : null}
       </section>
       <section className="rounded-[28px] bg-white p-4 sm:p-8">
-        <h2 className="text-2xl">Signed-in browsers</h2>
+        <h2 className="text-2xl font-medium">Signed-in browsers</h2>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-taupe">
-          Each sign-in is its own session. Signing one out leaves every other browser and account signed in.
+          Admin browsers and affiliate browsers are listed separately. Signing one out leaves every other browser and account signed in.
         </p>
         {sessionError ? <p className="mt-4 text-sm text-ink">{sessionError}</p> : null}
         {sessions.length === 0 && !sessionError ? <p className="mt-6 text-sm text-brown">No browsers are signed in.</p> : null}
-        {sessions.length > 0 ? (
-          <ul className="mt-6 divide-y divide-ink/10">
-            {sessions.map((session) => {
-              const person = sessionPerson(session, owner, admins, affiliates);
-              const current = session.id === currentSessionId;
-              return (
-                <li key={session.id} className="flex flex-col gap-4 py-5 lg:flex-row lg:items-center lg:justify-between">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-medium text-ink">{person.name}</p>
-                      <span className="inline-flex rounded-full border border-ink/20 px-2.5 py-1 text-xs text-brown">{roleLabel(session.role)}</span>
-                      {current ? <span className="inline-flex rounded-full bg-rose px-2.5 py-1 text-xs text-ink">This browser</span> : null}
-                    </div>
-                    <p className="mt-1 break-all text-sm text-brown">{person.detail}</p>
-                    <p className="mt-1 break-all text-sm text-brown">{session.userAgent || "Unknown browser"}</p>
-                    <p className="mt-1 text-sm text-brown">Signed in {formatSignedIn(session.createdAt)}</p>
-                  </div>
-                  <form action={revokeDashboardSessionAction}>
-                    <input type="hidden" name="id" value={session.id} />
-                    <button type="submit" className={actionClass}>
-                      Sign out
-                    </button>
-                  </form>
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
+        <BrowserGroup
+          title="Admin browsers"
+          empty="No admin browsers are signed in."
+          sessions={sessions.filter((session) => session.role !== "affiliate")}
+          currentSessionId={currentSessionId}
+          owner={owner}
+          admins={admins}
+          affiliates={affiliates}
+          hidden={Boolean(sessionError) || sessions.length === 0}
+        />
+        <BrowserGroup
+          title="Affiliate browsers"
+          empty="No affiliate browsers are signed in."
+          sessions={sessions.filter((session) => session.role === "affiliate")}
+          currentSessionId={currentSessionId}
+          owner={owner}
+          admins={admins}
+          affiliates={affiliates}
+          hidden={Boolean(sessionError) || sessions.length === 0}
+        />
       </section>
     </div>
   );

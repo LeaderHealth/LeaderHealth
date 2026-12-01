@@ -59,6 +59,7 @@ export function presentAgreement(agreement: AffiliateAgreement, today = utcAgree
     licensing: agreement.licensing ?? "—",
     paymentConditions: agreement.paymentConditions ?? "—",
     signerName: agreement.signerName ?? "",
+    signature: Boolean(agreement.signaturePath),
     signedAt: agreement.signedAt ? formatWhen(agreement.signedAt) : "",
     endNote: agreement.endNote ?? "",
     file: Boolean(agreement.filePath),

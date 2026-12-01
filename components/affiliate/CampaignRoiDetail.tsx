@@ -3,7 +3,7 @@ import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { deleteMarketingCostAction, updateMarketingCostAction } from "@/app/admin/affiliates/actions";
 import { costButtonClass, MarketingCostFields, MarketingCostForm } from "@/components/affiliate/MarketingCostForm";
 import { formatCents } from "@/lib/affiliate/format";
-import { campaignAdvice, campaignDates, campaignDay, campaignPhaseLabel, formatRoi, type CampaignRoiDetail as Detail } from "@/lib/affiliate/roi-detail";
+import { campaignAdvice, campaignDates, campaignDay, campaignIncompleteLine, campaignPhaseLabel, formatRoi, type CampaignRoiDetail as Detail } from "@/lib/affiliate/roi-detail";
 
 const summaryClass =
   "inline-flex min-h-9 cursor-pointer list-none items-center text-sm font-medium text-ink underline underline-offset-4 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#E39A93] [&::-webkit-details-marker]:hidden";
@@ -33,8 +33,9 @@ function plural(count: number, word: string) {
 }
 
 function rangeLabel(range: string) {
-  if (range === "30") return "30 days";
-  if (range === "90") return "90 days";
+  if (range === "this") return "This month";
+  if (range === "last") return "Last month";
+  if (range === "90") return "Last 90 days";
   return "All time";
 }
 
@@ -57,7 +58,8 @@ export function CampaignRoiDetail({
 }) {
   const status =
     notice === "cost-added" ? `${amount || "Cost"} added.` : notice === "cost-updated" ? (amount ? `Cost updated to ${amount}.` : "Cost updated.") : notice === "cost-removed" ? "Cost removed." : "";
-  const running = detail.phase === "running";
+  const incomplete = campaignIncompleteLine({ startsOn: detail.startsOn, endsOn: detail.endsOn, invited: detail.affiliates.length });
+  const running = !incomplete && detail.phase === "running";
   const tiles = [
     { label: "Revenue", value: formatCents(detail.salesCents), note: plural(detail.orders, "paid order"), color: "#2A1714" },
     { label: "Cost", value: formatCents(detail.costCents), note: "Affiliate pay and marketing", color: "#2A1714" },
@@ -80,11 +82,11 @@ export function CampaignRoiDetail({
         <div className="flex min-w-0 flex-[1_1_20rem] flex-col gap-1.5">
           <h2 className="break-words text-[26px] sm:text-[30px]">{detail.name}</h2>
           <p className="text-[15px] text-[#4A3A37]">
-            {rangeLabel(range)} · {campaignDates(detail.startsOn, detail.endsOn)} · {plural(detail.affiliates.length, "affiliate")} · {detail.verified} of {detail.required} posts verified
+            {incomplete || `${rangeLabel(range)} · ${campaignDates(detail.startsOn, detail.endsOn)} · ${plural(detail.affiliates.length, "affiliate")} · ${detail.verified} of ${detail.required} posts verified`}
           </p>
         </div>
         <span className={`rounded-full px-3 py-1.5 text-[13px] font-semibold ${running ? "bg-[#FBEFD6] text-[#7A4E00]" : "bg-[#EFEAE9] text-[#4A3A37]"}`}>
-          {campaignPhaseLabel(detail, true)}
+          {incomplete ? "Incomplete" : campaignPhaseLabel(detail, true)}
         </span>
       </div>
 

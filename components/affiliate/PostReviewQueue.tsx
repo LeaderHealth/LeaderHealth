@@ -284,7 +284,7 @@ export function PostReviewQueue({ posts, initialId, notice, view }: { posts: Rev
           </ul>
         </aside>
         {selected ? (
-          <section className="flex h-full min-h-0 flex-col gap-4 rounded-[24px] bg-white p-4 sm:p-5">
+          <section className="flex h-full min-h-0 min-w-0 flex-col gap-4 rounded-[24px] bg-white p-4 sm:p-5">
             <header className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex min-w-0 gap-3">
                 <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#F3E4E1] text-xs font-semibold text-ink">{initials(selected.name)}</span>
@@ -303,10 +303,10 @@ export function PostReviewQueue({ posts, initialId, notice, view }: { posts: Rev
               </div>
               <a href={selected.pastHref} className="text-sm underline underline-offset-4">Affiliate’s past posts</a>
             </header>
-            <div className={`grid gap-4 xl:grid-cols-[minmax(0,1fr)_18rem] ${matchHeights ? "xl:items-stretch" : "items-start"}`}>
+            <div className={`grid gap-4 2xl:grid-cols-[minmax(0,1fr)_18rem] ${matchHeights ? "2xl:items-stretch" : "items-start"}`}>
               <div className="flex min-w-0 flex-col gap-3">
                 <p className="text-[11px] font-semibold tracking-wide text-brown">SLIDES AND CAPTIONS · IN POSTING ORDER</p>
-                <div className={`flex min-w-0 flex-col gap-3 ${matchHeights ? "xl:flex-1 xl:*:flex-1" : ""}`}>
+                <div className={`flex min-w-0 flex-col gap-3 ${matchHeights ? "2xl:flex-1 2xl:*:flex-1" : ""}`}>
                 {selected.slides.map((slide) => (
                   <SlideCard key={`${selected.id}-${slide.index}`} slide={slide} canDecide={selected.canDecide} onAdd={addReply} />
                 ))}
@@ -328,7 +328,7 @@ export function PostReviewQueue({ posts, initialId, notice, view }: { posts: Rev
                   </div>
                 )}
                 {selected.postUrl || selected.queue === "live" || selected.queue === "link" || selected.queue === "checking" ? (
-                  <div className={`flex flex-col rounded-[18px] border border-[#E8DEDC] bg-white p-4 text-sm shadow-[0_12px_32px_-20px_rgba(51,19,15,0.35)] ${matchHeights ? "xl:flex-1 xl:justify-between xl:gap-4" : "gap-3"}`}>
+                  <div className={`flex flex-col rounded-[18px] border border-[#E8DEDC] bg-white p-4 text-sm shadow-[0_12px_32px_-20px_rgba(51,19,15,0.35)] ${matchHeights ? "2xl:flex-1 2xl:justify-between 2xl:gap-4" : "gap-3"}`}>
                     <div className="flex flex-col gap-3">
                       {livePanel ? null : <h4 className="font-semibold">Published post</h4>}
                       {selected.queue === "link" ? (

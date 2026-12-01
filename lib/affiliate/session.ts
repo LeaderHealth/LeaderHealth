@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
+import { browserLabelFromAgent } from "./browser-label";
 import { normalizeAffiliateCode, normalizeAffiliateEmail } from "./code";
 import { activeDashboardSession, createDashboardSession, type DashboardRole } from "./dashboard-sessions";
 import { reportHandledAffiliateError } from "./report";
@@ -132,7 +133,7 @@ function parseSessionToken(token: string | undefined): SessionClaims | null {
 async function browserLabel() {
   try {
     const header = (await headers()).get("user-agent") ?? "";
-    return header.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 180);
+    return browserLabelFromAgent(header);
   } catch {
     return "";
   }

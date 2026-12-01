@@ -33,6 +33,12 @@ export function affiliateTrackingLink(code: string, campaign?: string | null) {
   return absoluteUrl(affiliateTrackingPath(code, campaign));
 }
 
+export function shortTrackingLink(url: string) {
+  const parsed = new URL(url);
+  const ref = parsed.searchParams.get("ref");
+  return ref ? `${parsed.host}/?ref=${ref}` : `${parsed.host}${parsed.pathname}`;
+}
+
 export function applyAffiliateTracking(params: URLSearchParams, code: string | null | undefined, campaign?: string | null) {
   const normalized = normalizeAffiliateCode(code);
   if (!normalized) return;

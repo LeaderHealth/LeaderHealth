@@ -146,7 +146,7 @@ function SocialConnectPrompt({
                 aria-labelledby={titleId}
                 className="relative w-full max-w-lg rounded-[28px] bg-white p-6 text-ink shadow-[0_24px_80px_rgba(51,17,16,0.22)] sm:p-8"
               >
-                <h2 id={titleId} className="text-2xl">
+                <h2 id={titleId} className="text-2xl font-medium">
                   {copy.title}
                 </h2>
                 <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-brown">

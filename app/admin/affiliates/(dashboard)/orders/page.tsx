@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { checkoutMonthBounds, countCheckoutsIn, UnfinishedCheckoutsTile } from "@/components/affiliate/UnfinishedCheckoutsTile";
+import { DateRangeBar } from "@/components/affiliate/DateRangeBar";
+import { countCheckoutsIn, UnfinishedCheckoutsTile } from "@/components/affiliate/UnfinishedCheckoutsTile";
 import { LAB_COMMISSIONS_ENABLED } from "@/lib/affiliate/code";
 import { formatCents } from "@/lib/affiliate/format";
 import { adminOrderDetails, type AdminOrderDetail, type AdminOrderSource } from "@/lib/affiliate/order-view";
-import { currentPayoutPeriod, formatPayoutMonth, normalizePayoutPeriod } from "@/lib/affiliate/payouts";
+import { formatPayoutMonth } from "@/lib/affiliate/payouts";
+import { appliedBounds, rangeLabel, type AppliedRange } from "@/lib/affiliate/stats-board";
 import { memo } from "@/lib/affiliate/memo";
 import { AffiliateStoreError, loadAffiliateOverview, loadUncommissionedPendingOrders } from "@/lib/affiliate/store";
 
@@ -54,10 +55,12 @@ function labCommission(cents: number, kind: "lab" | "treatment") {
   return formatCents(cents);
 }
 
-function shiftMonth(period: string, delta: number) {
-  const [year, month] = period.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1 + delta, 1));
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+function ordersRange(value: string | undefined): AppliedRange {
+  return value === "last" || value === "90" ? value : "this";
+}
+
+function ordersHref(range: AppliedRange) {
+  return range === "this" ? "/admin/affiliates/orders" : `/admin/affiliates/orders?range=${range}`;
 }
 
 function OrderFacts({ order, name }: { order: AdminOrderDetail; name: string }) {
@@ -82,15 +85,15 @@ function OrderFacts({ order, name }: { order: AdminOrderDetail; name: string }) 
   );
 }
 
-export default async function AffiliateOrdersPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+export default async function AffiliateOrdersPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
   const query = await searchParams;
-  const current = currentPayoutPeriod();
-  const month = normalizePayoutPeriod(query.month) ?? current;
-  const next = shiftMonth(month, 1);
+  const range = ordersRange(query.range);
+  const bounds = appliedBounds(new Date().toISOString().slice(0, 10), range);
+  const rangeText = rangeLabel(bounds.start, bounds.end);
   let sources: AdminOrderSource[] = [];
   let names = new Map<string, string>();
   let loadError = "";
-  const bounds = checkoutMonthBounds(month);
+
   const pending = await memo("unpaid-orders", () => loadUncommissionedPendingOrders()).catch(() => null);
   const unfinishedCheckouts = countCheckoutsIn(pending ? pending.values() : null, bounds.start, bounds.end);
   try {
@@ -100,38 +103,38 @@ export default async function AffiliateOrdersPage({ searchParams }: { searchPara
   } catch (error) {
     loadError = error instanceof AffiliateStoreError ? error.message : "Could not load affiliate records.";
   }
-  const orders = adminOrderDetails(sources).filter((order) => order.period === month);
+  const orders = adminOrderDetails(sources).filter((order) => {
+    const day = order.createdAt.slice(0, 10);
+    return day >= bounds.start && day <= bounds.end;
+  });
 
   if (loadError) return <p className="text-ink">{loadError}</p>;
 
   return (
     <div className="space-y-4">
+    <div className="flex flex-wrap items-end gap-4">
+      <h2 id="recent-orders-title" className="min-w-[16rem] flex-1 text-2xl font-medium">
+        Orders
+      </h2>
+      <DateRangeBar
+        range={range}
+        label={rangeText}
+        options={["this", "last", "90"]}
+        links={{ this: ordersHref("this"), last: ordersHref("last"), "90": ordersHref("90") }}
+      />
+    </div>
     <div className="grid grid-cols-2 gap-3.5">
       <section className="flex min-w-0 flex-col gap-1 rounded-[20px] bg-white px-[18px] py-4">
         <h3 className="text-sm text-[#4A3A37]">Paid orders</h3>
         <p className="text-[28px] tabular-nums">{orders.length.toLocaleString("en-US")}</p>
-        <p className="text-[13px] text-[#6B5A57]">{formatPayoutMonth(month)}</p>
+        <p className="text-[13px] text-[#6B5A57]">{rangeText}</p>
       </section>
-      <UnfinishedCheckoutsTile count={unfinishedCheckouts} note={formatPayoutMonth(month)} />
+      <UnfinishedCheckoutsTile count={unfinishedCheckouts} note={rangeText} />
     </div>
     <div className="min-w-0 rounded-[28px] bg-white">
-      <div className="flex flex-wrap items-center gap-3 px-4 pt-4">
-        <h2 id="recent-orders-title" className="text-2xl">
-          Orders
-        </h2>
-        <Link href={`/admin/affiliates/orders?month=${shiftMonth(month, -1)}`} className="text-sm text-ink underline">
-          Previous month
-        </Link>
-        {next <= current ? (
-          <Link href={`/admin/affiliates/orders?month=${next}`} className="text-sm text-ink underline">
-            Next month
-          </Link>
-        ) : null}
-        <span className="text-sm text-brown">{formatPayoutMonth(month)}</span>
-      </div>
-      <p className="px-4 pt-2 text-sm text-brown">All paid orders for this month. {LAB_COMMISSIONS_ENABLED ? "Lab commission applies to lab orders." : "Lab commission is not active."}</p>
+      <p className="px-4 pt-4 text-sm text-brown">All paid orders in this range. {LAB_COMMISSIONS_ENABLED ? "Lab commission applies to lab orders." : "Lab commission is not active."}</p>
       {orders.length === 0 ? (
-        <p className="px-4 py-6 text-sm text-brown">No paid orders this month.</p>
+        <p className="px-4 py-6 text-sm text-brown">No paid orders in this range.</p>
       ) : (
         <>
           <ul className="xl:hidden" aria-labelledby="recent-orders-title">

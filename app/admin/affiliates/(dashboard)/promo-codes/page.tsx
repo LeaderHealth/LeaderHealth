@@ -26,8 +26,13 @@ function affiliateName(slug: string, accounts: AssignableAffiliate[]) {
   return account?.name || slug;
 }
 
+function lockedWithoutAffiliate(promo: PromoCodeRow) {
+  return promo.mode === "Locked" && promo.affiliates.length === 0;
+}
+
 function AssignmentStatus({ promo, accounts }: { promo: PromoCodeRow; accounts: AssignableAffiliate[] }) {
   const assigned = promo.affiliates.length > 0;
+  const label = assigned ? "Assigned" : lockedWithoutAffiliate(promo) ? "No affiliate" : "Available";
   return (
     <div className="mt-3">
       <span
@@ -35,7 +40,7 @@ function AssignmentStatus({ promo, accounts }: { promo: PromoCodeRow; accounts: 
           assigned ? "bg-rose text-ink" : "border border-ink/20 text-brown"
         }`}
       >
-        {assigned ? "Assigned" : "Available"}
+        {label}
       </span>
       {assigned ? (
         <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={`Affiliates on ${promo.code}`}>
@@ -109,7 +114,8 @@ export default async function PromoCodesPage({
     return left.code.localeCompare(right.code);
   });
   const assignedCount = codes.filter((promo) => promo.affiliates.length > 0).length;
-  const availableCount = codes.length - assignedCount;
+  const lockedEmptyCount = codes.filter(lockedWithoutAffiliate).length;
+  const availableCount = codes.length - assignedCount - lockedEmptyCount;
   let removedPromos: RemovedPromoRow[] = [];
   let removedError = "";
   try {
@@ -133,32 +139,43 @@ export default async function PromoCodesPage({
       ) : null}
       {accountsError ? <p className="text-ink">{accountsError}</p> : null}
     <div className="min-w-0 rounded-[28px] bg-white">
-      <h2 id="promo-codes-title" className="px-4 pt-4 text-2xl">
-        Promo codes
-      </h2>
-      <div className="px-4 pt-2 text-sm text-brown">
+      <div className="px-4 pt-4 pb-5">
+        <h2 id="promo-codes-title" className="text-2xl font-medium">
+          Promo codes
+        </h2>
         {codes.length === 0 ? null : (
-          <p>
-            {assignedCount} assigned · {availableCount} available. Each code locks to one affiliate.
-          </p>
+          <ul className="mt-4 flex flex-wrap gap-2" aria-label="Promo code totals">
+            <li className="inline-flex items-center gap-2 rounded-full bg-rose px-3 py-1.5 text-sm text-ink">
+              <span className="font-semibold tabular-nums">{assignedCount}</span>
+              Assigned
+            </li>
+            <li className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-background px-3 py-1.5 text-sm text-ink">
+              <span className="font-semibold tabular-nums">{availableCount}</span>
+              Available
+            </li>
+            {lockedEmptyCount > 0 ? (
+              <li className="inline-flex items-center gap-2 rounded-full border border-ink/15 px-3 py-1.5 text-sm text-brown">
+                <span className="font-semibold tabular-nums text-ink">{lockedEmptyCount}</span>
+                {lockedEmptyCount === 1 ? "Needs an affiliate" : "Need an affiliate"}
+              </li>
+            ) : null}
+          </ul>
         )}
-        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
-          <li className="inline-flex items-center gap-1.5">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1D6340" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M20 6 9 17l-5-5" />
-            </svg>
-            Customers get the discount on the products the code covers.
+        <p className="mt-3 text-sm text-brown">Each code belongs to one affiliate.</p>
+        <ul className="mt-4 grid gap-3 sm:grid-cols-3">
+          <li className="rounded-2xl bg-background px-4 py-3">
+            <p className="text-sm font-medium text-ink">For customers</p>
+            <p className="mt-1 text-sm leading-6 text-brown">The discount applies to the products this code covers.</p>
           </li>
-          <li className="inline-flex items-center gap-1.5">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12 2v20" />
-              <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-            </svg>
-            The affiliate earns only on lab orders.
+          <li className="rounded-2xl bg-background px-4 py-3">
+            <p className="text-sm font-medium text-ink">For affiliates</p>
+            <p className="mt-1 text-sm leading-6 text-brown">Commission is paid on lab orders only.</p>
           </li>
-          <li>Codes are created in Gen Health.</li>
+          <li className="rounded-2xl bg-background px-4 py-3">
+            <p className="text-sm font-medium text-ink">From Gen Health</p>
+            <p className="mt-1 text-sm leading-6 text-brown">Codes are created there. Turn one off and it leaves this list. Past sales and clicks stay under Removed.</p>
+          </li>
         </ul>
-        <p className="mt-2">Deactivating a code in Gen Health removes it here. Its sales and clicks stay under Removed.</p>
       </div>
       {codes.length === 0 ? (
         <p className="px-4 py-6 text-sm text-brown">No promo codes yet.</p>
@@ -297,7 +314,7 @@ function RemovedPromoCodes({ rows, accounts }: { rows: RemovedPromoRow[]; accoun
   const empty = rows.length === 0;
   return (
     <div className="min-w-0 rounded-[28px] bg-white">
-      <h2 id="removed-promo-codes-title" className="px-4 pt-4 text-2xl">
+      <h2 id="removed-promo-codes-title" className="px-4 pt-4 text-2xl font-medium">
         Removed
       </h2>
       <p className="px-4 pt-2 text-sm text-brown">

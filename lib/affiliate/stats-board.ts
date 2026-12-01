@@ -88,8 +88,26 @@ export function fullDay(day: string) {
 }
 
 export function rangeLabel(start: string, end: string) {
+  if (start === end) return fullDay(start);
   const sameYear = start.slice(0, 4) === end.slice(0, 4);
   return `${sameYear ? shortDay(start) : fullDay(start)} – ${fullDay(end)}`;
+}
+
+export function friendlyRange(start: string, end: string, today: string) {
+  const monthLast = new Date(Date.UTC(Number(start.slice(0, 4)), Number(start.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  if (start.endsWith("-01") && end === monthLast) {
+    return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${start}T00:00:00.000Z`));
+  }
+  if (end === today) return start === today ? `Today, ${shortDay(today)}` : `${shortDay(start)} – today`;
+  return rangeLabel(start, end);
+}
+
+export function axisTicks(points: readonly string[]) {
+  return {
+    start: points[0] ?? "",
+    middle: points.length > 2 ? points[Math.floor(points.length / 2)] ?? "" : "",
+    end: points.length > 1 ? points.at(-1) ?? "" : "",
+  };
 }
 
 export type AppliedRange = "this" | "last" | "90" | "custom";

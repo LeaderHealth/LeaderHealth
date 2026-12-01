@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { axisCount, boardKind, boardPlatform, contentPosts, daySpan, metricFigure, percentChange, postEngagement, postsIn, saleDaysIn, saleHistory, salesTotals, storedMetric, sumStored, trafficIn, type SaleDayCount, type SalePeriodRefs, type StatsBoardPost } from "./stats-board";
+import { axisCount, axisTicks, boardKind, boardPlatform, contentPosts, daySpan, friendlyRange, metricFigure, percentChange, postEngagement, postsIn, rangeLabel, saleDaysIn, saleHistory, salesTotals, storedMetric, sumStored, trafficIn, type SaleDayCount, type SalePeriodRefs, type StatsBoardPost } from "./stats-board";
 
 const posts: StatsBoardPost[] = [
   { id: "a", title: "Labs", platform: "instagram", kind: "Reel", campaign: "Holiday", agreementLabel: "", postedOn: "2026-11-16", views: 100, likes: 10, comments: 2, shares: 1, saves: 1 },
@@ -68,6 +68,22 @@ test("chart axis keeps a half step when the peak is 1", () => {
   assert.equal(axisCount(1), "1");
   assert.equal(axisCount(0.5), "0.5");
   assert.equal(axisCount(0), "0");
+});
+
+test("friendly range names whole months and ranges ending today", () => {
+  assert.equal(friendlyRange("2026-11-01", "2026-11-30", "2026-12-01"), "November 2026");
+  assert.equal(friendlyRange("2026-02-01", "2026-02-28", "2026-12-01"), "February 2026");
+  assert.equal(friendlyRange("2026-12-01", "2026-12-01", "2026-12-01"), "Today, Dec 1");
+  assert.equal(friendlyRange("2026-12-01", "2026-12-15", "2026-12-15"), "Dec 1 – today");
+  assert.equal(friendlyRange("2026-11-03", "2026-11-20", "2026-12-01"), "Nov 3 – Nov 20, 2026");
+});
+
+test("a one-day range prints one date and one chart tick", () => {
+  assert.equal(rangeLabel("2026-12-01", "2026-12-01"), "Dec 1, 2026");
+  assert.equal(rangeLabel("2026-11-01", "2026-11-30"), "Nov 1 – Nov 30, 2026");
+  assert.deepEqual(axisTicks(["2026-12-01"]), { start: "2026-12-01", middle: "", end: "" });
+  assert.deepEqual(axisTicks(["2026-12-01", "2026-12-02"]), { start: "2026-12-01", middle: "", end: "2026-12-02" });
+  assert.deepEqual(axisTicks(["2026-11-01", "2026-11-15", "2026-11-30"]), { start: "2026-11-01", middle: "2026-11-15", end: "2026-11-30" });
 });
 
 test("website traffic ignores days outside the range", () => {

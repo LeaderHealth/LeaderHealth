@@ -9,6 +9,7 @@ import {
   appliedBounds,
   appliedVersus,
   axisCount,
+  axisTicks,
   barPath,
   chartMax,
   compactCount,
@@ -66,14 +67,12 @@ function Delta({ current, previous, points = false }: { current: number; previou
 
 export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePeriods, checkoutStarts = null, initialTab = "social" }: { today: string; posts: StatsBoardPost[]; traffic: StatsBoardDay[]; saleDays: SaleDayCount[]; salePeriods: SalePeriodRefs[]; checkoutStarts?: string[] | null; initialTab?: "social" | "web" | "posts" | "labs" }) {
   const [range, setRange] = useState<AppliedRange>("this");
-  const [customFrom, setCustomFrom] = useState("");
-  const [customTo, setCustomTo] = useState("");
   const [tab, setTab] = useState<"social" | "web" | "posts" | "labs">(initialTab);
   const [platform, setPlatform] = useState<BoardPlatform>("all");
   const [postFilter, setPostFilter] = useState<BoardPostFilter>("all");
   const [saleView, setSaleView] = useState<"commission" | "none">("commission");
   const [openId, setOpenId] = useState<string | null>(null);
-  const bounds = appliedBounds(today, range, customFrom, customTo);
+  const bounds = appliedBounds(today, range);
   const currentDays = useMemo(() => inclusiveDays(bounds.start, bounds.end), [bounds.start, bounds.end]);
   const earlier = previousBounds(bounds, range);
   const previousDays = useMemo(() => inclusiveDays(earlier.start, earlier.end), [earlier.start, earlier.end]);
@@ -133,9 +132,10 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
   const periodStart = periodLabels[0] ?? "";
   const periodMiddle = periodLabels.length > 2 ? periodLabels[Math.floor(periodLabels.length / 2)] ?? "" : "";
   const periodEnd = periodLabels.length > 1 ? periodLabels.at(-1) ?? "" : "";
-  const start = currentDays[0] ?? today;
-  const middle = currentDays[Math.floor(currentDays.length / 2)] ?? today;
-  const end = currentDays.at(-1) ?? today;
+  const ticks = axisTicks(currentDays);
+  const start = ticks.start || today;
+  const middle = ticks.middle;
+  const end = ticks.end;
   const versus = appliedVersus(range);
 
   return (
@@ -149,16 +149,12 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
         </div>
         <DateRangeBar
           range={range}
-          label={rangeLabel(start, end)}
+          label={rangeLabel(bounds.start, bounds.end)}
+          options={["this", "last", "90"]}
           onChange={(next) => {
             setRange(next);
             setOpenId(null);
-            if (next === "custom" && !customFrom) {
-              setCustomFrom(start);
-              setCustomTo(end);
-            }
           }}
-          custom={range === "custom" ? { from: customFrom || start, to: customTo || end, onFrom: setCustomFrom, onTo: setCustomTo, onApply: () => setRange("custom") } : null}
         />
       </div>
 
@@ -204,8 +200,8 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
             rightClass="text-[#D9534A]"
             height={260}
             start={shortDay(start)}
-            middle={shortDay(middle)}
-            end={shortDay(end)}
+            middle={middle ? shortDay(middle) : ""}
+            end={end ? shortDay(end) : ""}
           >
             <line x1="0" y1="10" x2="1000" y2="10" stroke="#F0E8E6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
             <line x1="0" y1="130" x2="1000" y2="130" stroke="#F0E8E6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
@@ -253,8 +249,8 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
             rightClass="text-[#1D6340]"
             height={220}
             start={shortDay(start)}
-            middle={shortDay(middle)}
-            end={shortDay(end)}
+            middle={middle ? shortDay(middle) : ""}
+            end={end ? shortDay(end) : ""}
           >
             <line x1="0" y1="210" x2="1000" y2="210" stroke="#DCCFCC" strokeWidth="1" vectorEffect="non-scaling-stroke" />
             <path d={barPath(clickSeries, clickMax)} fill="#D9C6C2" />

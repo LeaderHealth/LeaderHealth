@@ -174,7 +174,7 @@ export function PaymentRatesPanel({
     <form action={savePaymentRatesAction} className="space-y-4">
       {error ? <p className="text-sm text-ink">{error}</p> : null}
       <section id="monthly-rates" className="rounded-[28px] bg-white p-4 sm:p-5">
-        <h3 className="text-lg font-medium">Agreement pay</h3>
+        <h3 className="text-lg font-semibold">Agreement pay</h3>
         <p className="mt-2 max-w-2xl text-sm text-taupe">
           Negotiated in each affiliate&apos;s agreement. Paid in full for a month only when every required post is live.
         </p>
@@ -205,7 +205,7 @@ export function PaymentRatesPanel({
       </section>
 
       <section id="campaign-rates" className="rounded-[28px] bg-white p-4 sm:p-5">
-        <h3 className="text-lg font-medium">Campaign pay</h3>
+        <h3 className="text-lg font-semibold">Campaign pay</h3>
         <p className="mt-2 max-w-2xl text-sm text-taupe">
           The current agreement&apos;s campaign price is the starting amount. A campaign can use another amount. The full amount is paid only after every required post is verified.
         </p>
@@ -234,7 +234,7 @@ export function PaymentRatesPanel({
       </section>
 
       <section className="rounded-[28px] bg-white p-4 sm:p-5">
-        <h3 className="text-lg font-medium">Social Media Pay</h3>
+        <h3 className="text-lg font-semibold">Social media pay</h3>
         <div className="mt-4 flex flex-wrap items-stretch gap-3">
           <RateCard
             title="Views"
@@ -269,7 +269,7 @@ export function PaymentRatesPanel({
       </section>
 
       <section className="rounded-[28px] bg-white p-4 sm:p-5">
-        <h3 className="text-lg font-medium">Website traffic pay</h3>
+        <h3 className="text-lg font-semibold">Website traffic pay</h3>
         <div className="mt-4 flex flex-wrap items-stretch gap-3">
           <RateCard
             title="Verified link clicks"

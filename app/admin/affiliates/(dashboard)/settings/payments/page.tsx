@@ -57,7 +57,7 @@ export default async function PaymentRatesPage({
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-3xl">Payment rates</h2>
+        <h2 className="text-3xl font-medium">Payment rates</h2>
         <p className="mt-2 text-sm text-taupe">Set a rate to 0 to stop paying for a part.</p>
       </div>
       <PaymentRatesPanel

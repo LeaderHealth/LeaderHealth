@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildPayoutItems, itemsInRange, labPayoutRows, payoutCents, payoutMonths, payoutPeriodTotals, payoutReceipts, type PayoutBoardPost } from "./payout-board";
+import { buildPayoutItems, itemsInRange, labPayoutRows, needsApproval, payoutCents, payoutMonths, payoutPeriodTotals, payoutReceipts, type PayoutBoardPost } from "./payout-board";
 
 const today = "2026-11-17";
 
@@ -18,6 +18,7 @@ function post(overrides: Partial<PayoutBoardPost> = {}): PayoutBoardPost {
     maxPayCents: null,
     trackingDays: 14,
     views: 1000,
+    metricsRecordedAt: null,
     likes: 4,
     comments: 0,
     shares: 0,
@@ -95,6 +96,8 @@ test("payout items use real social, website, and paid amounts", () => {
   assert.equal(social?.kind, "social");
   assert.equal(social?.status, "review");
   assert.equal(social?.amountCents, 220);
+  assert.equal(social ? needsApproval(social) : false, true);
+  assert.equal(web ? needsApproval({ ...web, amountCents: 0 }) : false, false);
   assert.equal(base?.kind, "base");
   assert.equal(base?.status, "paid");
   assert.equal(base?.amountCents, 15000);
@@ -152,6 +155,8 @@ test("the monthly posting rate shows as a base payment once earned, and a short 
   assert.equal(october?.amountCents, 30000);
   assert.equal(november?.status, "review");
   assert.equal(november?.amountCents, 0);
+  assert.equal(november ? needsApproval(november) : true, false);
+  assert.equal(october ? needsApproval(october) : true, false);
   assert.match(november?.work ?? "", /2 of 4 required posts verified/);
   assert.equal(items.some((item) => item.id === "monthly-2026-09"), false);
 });

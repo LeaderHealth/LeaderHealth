@@ -41,10 +41,13 @@ export async function acceptAffiliateAgreementAction(formData: FormData) {
   const affiliate = await currentAffiliate();
   if (!affiliate) redirect("/affiliates");
   if (formData.get("accept") !== "yes") fail("accept");
+  const signature = formData.get("signature");
+  if (!(signature instanceof File) || signature.size === 0) fail("signature");
   try {
-    await acceptAgreement(affiliate.code, affiliate.name, formData.get("agreementId"));
+    await acceptAgreement(affiliate.code, affiliate.name, formData.get("agreementId"), signature);
   } catch (error) {
     if (error instanceof AgreementError && error.code === "question") fail("question-open");
+    if (error instanceof AgreementError && error.code === "signature") fail("signature");
     if (error instanceof AgreementError && (error.code === "status" || error.code === "signer")) fail("status");
     console.error("[affiliate] agreement accept failed", error instanceof Error ? error.message : "unknown");
     fail("unavailable");

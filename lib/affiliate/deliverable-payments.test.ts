@@ -104,6 +104,7 @@ test("a declined post closes the deliverable and a draft is omitted", () => {
         maxPayCents: null,
         trackingDays: null,
         views: null,
+        metricsRecordedAt: null,
         publishedAt: null,
         deliverableHoldStartedAt: null,
         deliverableRecheckedAt: null,
@@ -123,6 +124,7 @@ test("a declined post closes the deliverable and a draft is omitted", () => {
         maxPayCents: null,
         trackingDays: null,
         views: null,
+        metricsRecordedAt: null,
         publishedAt: null,
         deliverableHoldStartedAt: null,
         deliverableRecheckedAt: null,
@@ -166,9 +168,21 @@ test("1,500 views at $10 per 1,000 views is $15, a $12 maximum pays $12, and pay
     trackingDays: 14,
     views: 1500,
     publishedAt: "2026-10-01T16:00:00.000Z",
+    metricsRecordedAt: "2026-10-15T16:00:00.000Z",
     deliverableHoldStartedAt: null,
   });
   assert.equal(approvalDecision(ready, null, now), "create");
+  const stale = post({
+    id: "stalerate1",
+    agreedFeeCents: null,
+    viewRateCents: 1000,
+    trackingDays: 14,
+    views: 1500,
+    publishedAt: "2026-10-01T16:00:00.000Z",
+    metricsRecordedAt: "2026-10-14T16:00:00.000Z",
+    deliverableHoldStartedAt: null,
+  });
+  assert.equal(approvalDecision(stale, null, now), "window");
   assert.equal(
     manualReportDue(
       {
@@ -183,13 +197,15 @@ test("1,500 views at $10 per 1,000 views is $15, a $12 maximum pays $12, and pay
     true,
   );
   const lines = deliverableLines(
-    { affiliates: [{ code: "abc", name: "Ada" }], posts: [early, waitingOnCounts, ready], payments: [] },
+    { affiliates: [{ code: "abc", name: "Ada" }], posts: [early, waitingOnCounts, ready, stale], payments: [] },
     now,
   );
   assert.equal(lines.find((line) => line.postId === "livepost01")?.status, "measuring");
   assert.equal(lines.find((line) => line.postId === "livepost01")?.amountCents, 0);
   assert.equal(lines.find((line) => line.postId === "ratepost01")?.status, "pending");
   assert.equal(lines.find((line) => line.postId === "ratepost01")?.amountCents, 1200);
+  assert.equal(lines.find((line) => line.postId === "stalerate1")?.status, "measuring");
+  assert.equal(lines.find((line) => line.postId === "stalerate1")?.amountCents, 0);
   const short = post({
     id: "short00001",
     agreedFeeCents: null,
@@ -208,6 +224,20 @@ test("1,500 views at $10 per 1,000 views is $15, a $12 maximum pays $12, and pay
         publishedAt: ready.publishedAt,
         metricsRecordedAt: new Date(Date.parse(ready.publishedAt) + 7 * 24 * 60 * 60 * 1000).toISOString(),
         metricsSource: "manual",
+        connected: false,
+        trackingDays: 14,
+      },
+      now,
+    ),
+    true,
+  );
+  assert.equal(
+    manualReportDue(
+      {
+        publicationStatus: "tracking_active",
+        publishedAt: ready.publishedAt,
+        metricsRecordedAt: "2026-10-15T16:00:00.000Z",
+        metricsSource: "automatic",
         connected: false,
         trackingDays: 14,
       },

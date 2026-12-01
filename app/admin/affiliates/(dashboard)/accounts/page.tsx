@@ -260,6 +260,11 @@ function slotProgressNote(labels: readonly string[]) {
 
 const complianceNotices: Record<string, string> = {
   "agreement-saved": "Draft saved.",
+  "agreement-updated": "Saved.",
+  "agreement-revised": "Saved. Ask them to review the new version.",
+  "agreement-signed-saved": "Saved. The accepted agreement keeps its other terms.",
+  "agreement-copied": "Draft copied. The earlier agreement is unchanged.",
+  "agreement-amendment": "New version started. The accepted agreement is unchanged.",
   "agreement-deleted": "Draft deleted.",
   "agreement-waiting": "Sent. It’s on their Contracts page to read and accept.",
   "agreement-signed": "Signed PDF stored. It’s active.",
@@ -1159,7 +1164,7 @@ export default async function AffiliateAccountsPage({
         <section aria-labelledby="accounts-title" className="flex min-w-0 flex-col gap-[18px] rounded-[30px] bg-white px-4 py-6 sm:px-7">
           <div className="flex flex-wrap items-end gap-3.5">
             <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-1">
-              <h2 id="accounts-title" className="text-[30px] leading-tight">
+              <h2 id="accounts-title" className="text-[30px] font-medium leading-tight">
                 Affiliates
               </h2>
               <p className="text-[15px] text-[#4A3A37]">Everyone in the program. Click any affiliate in the table to view their profile: overview, tracking, agreements and posts.</p>
@@ -1246,7 +1251,7 @@ export default async function AffiliateAccountsPage({
                       <span className="grid gap-4 sm:grid-cols-2">
                         <span className="flex flex-col gap-2">
                           <span className="grid grid-cols-3 gap-2">
-                            <CompactStat label="Link visits" value={String(row.stats.visitors)} empty={!row.stats.visitors} hint="Not for pay" />
+                            <CompactStat label="Link visits" value={String(row.stats.visitors)} empty={!row.stats.visitors} hint="All time · not for pay" />
                             <CompactStat label="Engagements" value={row.engagements == null ? "—" : String(row.engagements)} empty={!row.engagements} hint=" " />
                             <CompactStat label="Lab orders" value={String(row.labOrders)} empty={!row.labOrders} tone={row.labOrders ? "text-[#1D6340]" : ""} hint=" " />
                           </span>
@@ -1272,7 +1277,7 @@ export default async function AffiliateAccountsPage({
                   <span className="text-[15px] font-semibold">Total{visible.length < rows.length ? " (shown)" : ""}</span>
                   <span className="mt-3 grid gap-4 sm:grid-cols-2">
                     <span className="grid grid-cols-3 gap-2">
-                      <CompactStat label="Link visits" value={String(visibleTotal((row) => row.stats.visitors) ?? 0)} empty={!visibleTotal((row) => row.stats.visitors)} hint="Not for pay" />
+                      <CompactStat label="Link visits" value={String(visibleTotal((row) => row.stats.visitors) ?? 0)} empty={!visibleTotal((row) => row.stats.visitors)} hint="All time · not for pay" />
                       <CompactStat label="Engagements" value={String(visibleTotal((row) => row.engagements) ?? 0)} empty={!visibleTotal((row) => row.engagements)} hint=" " />
                       <CompactStat label="Lab orders" value={String(visibleTotal((row) => row.labOrders) ?? 0)} empty={!visibleTotal((row) => row.labOrders)} hint=" " />
                     </span>

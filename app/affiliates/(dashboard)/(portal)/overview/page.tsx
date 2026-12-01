@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { OverviewRange } from "@/components/affiliate/OverviewRange";
+import { CopyTrackingLink } from "@/components/affiliate/CopyTrackingLink";
+import { OverviewTileRange } from "@/components/affiliate/OverviewRange";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { loadAffiliatePayoutBoard } from "@/lib/affiliate/affiliate-payout-load";
 import { affiliateCampaignBoard, type AffiliateActiveCampaign, type AffiliateCampaignSlot } from "@/lib/affiliate/affiliate-campaigns";
@@ -18,8 +19,10 @@ import { currentPayoutPeriod, formatPayoutMonth } from "@/lib/affiliate/payouts"
 import { agreementSlotRows, agreementSlotState, mixSentence, placedSlotNumber, postIdentity, postPlaceLabel, postTypeLabel, type AgreementBoardPost } from "@/lib/affiliate/post-agreement";
 import { contentStatusLabel, loadContentSubmissions, type ContentSubmission } from "@/lib/affiliate/post-review";
 import { earnsLabCommission, remainingSalesCents } from "@/lib/affiliate/refunds";
-import { sumStored } from "@/lib/affiliate/stats-board";
+import { friendlyRange, sumStored } from "@/lib/affiliate/stats-board";
+import { affiliateTrackingLink, shortTrackingLink } from "@/lib/affiliate/link";
 import { memo } from "@/lib/affiliate/memo";
+import { listPromoCodes, personalPromoForAffiliate } from "@/lib/genhealth/promocodes";
 import { loadMarketingCampaignRecords } from "@/lib/affiliate/roi-store";
 import { AffiliateStoreError, loadAffiliateActivity, loadUncommissionedPendingOrders, type ConversionSummary } from "@/lib/affiliate/store";
 import { currentAffiliate } from "../../../current";
@@ -31,25 +34,27 @@ export const metadata: Metadata = {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type Range = "this" | "last" | "90" | "custom";
+type Range = "this" | "last";
+type Tile = "perf" | "agreement" | "pay" | "posts";
+
+const TILES: Tile[] = ["perf", "agreement", "pay", "posts"];
 
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 const inkButton = `inline-flex h-[46px] items-center justify-center rounded-full bg-ink px-[22px] text-[15px] font-medium text-white hover:bg-brown ${focusRing}`;
 const quietButton = `inline-flex h-[46px] items-center justify-center rounded-full border border-[#CDBDBA] bg-white px-5 text-[15px] font-medium text-ink hover:bg-[#F7F3F2] ${focusRing}`;
 
 function rangeOf(value: string | undefined): Range {
-  if (value === "last" || value === "90" || value === "custom") return value;
-  return "this";
+  return value === "last" ? "last" : "this";
 }
 
-function dayKey(value: string | undefined) {
-  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
-}
-
-function shiftDay(day: string, delta: number) {
-  const date = new Date(`${day}T00:00:00.000Z`);
-  date.setUTCDate(date.getUTCDate() + delta);
-  return date.toISOString().slice(0, 10);
+function overviewHref(ranges: Record<Tile, Range>, tile: Tile, range: Range) {
+  const params = new URLSearchParams();
+  for (const key of TILES) {
+    const value = key === tile ? range : ranges[key];
+    if (value === "last") params.set(key, value);
+  }
+  const query = params.toString();
+  return query ? `/affiliates/overview?${query}` : "/affiliates/overview";
 }
 
 function shiftMonth(period: string, delta: number) {
@@ -71,48 +76,24 @@ function monthEnd(period: string) {
   return Date.UTC(year, month, 1);
 }
 
-function utcMidnight(now: number) {
-  const date = new Date(now);
-  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
-}
-
-function overviewWindow(range: Range, currentPeriod: string, custom: { from: string; to: string }, now = Date.now()) {
-  if (range === "custom") {
-    const today = new Date(now).toISOString().slice(0, 10);
-    const requestedEnd = dayKey(custom.to);
-    const end = requestedEnd && requestedEnd < today ? requestedEnd : today;
-    const requestedStart = dayKey(custom.from);
-    const startCandidate = requestedStart && requestedStart <= end ? requestedStart : shiftDay(end, -29);
-    const start = startCandidate < shiftDay(end, -179) ? shiftDay(end, -179) : startCandidate;
-    const windowStart = Date.parse(`${start}T00:00:00.000Z`);
-    const windowEnd = Date.parse(`${end}T00:00:00.000Z`) + 86_400_000;
-    return {
-      windowStart,
-      windowEnd,
-      previousStart: windowStart - (windowEnd - windowStart),
-      previousEnd: windowStart,
-      versus: "vs. the previous range",
-    };
-  }
-  if (range === "90") {
-    const day = 86_400_000;
-    const windowStart = utcMidnight(now) - 89 * day;
-    return {
-      windowStart,
-      windowEnd: now + 1,
-      previousStart: windowStart - 90 * day,
-      previousEnd: windowStart,
-      versus: "vs. previous 90 days",
-    };
-  }
+function overviewWindow(range: Range, currentPeriod: string, now = Date.now()) {
   const selectedPeriod = range === "last" ? shiftMonth(currentPeriod, -1) : currentPeriod;
   const previousPeriod = shiftMonth(selectedPeriod, -1);
+  const windowStart = monthStart(selectedPeriod);
+  const windowEnd = range === "last" ? monthEnd(selectedPeriod) : now + 1;
+  const startDay = new Date(windowStart).toISOString().slice(0, 10);
+  const endDay = new Date(windowEnd - 1).toISOString().slice(0, 10);
   return {
-    windowStart: monthStart(selectedPeriod),
-    windowEnd: range === "last" ? monthEnd(selectedPeriod) : now + 1,
+    windowStart,
+    windowEnd,
     previousStart: monthStart(previousPeriod),
     previousEnd: monthEnd(previousPeriod),
-    versus: "vs. last month",
+    versus: range === "last" ? `vs. ${formatPayoutMonth(previousPeriod)}` : "vs. last month",
+    startDay,
+    endDay,
+    period: selectedPeriod,
+    label: friendlyRange(startDay, endDay, new Date(now).toISOString().slice(0, 10)),
+    detail: rangeLabel(windowStart, windowEnd - 1),
   };
 }
 
@@ -172,7 +153,7 @@ function pipColor(label: string) {
   if (label === "Ready to publish") return "#33130F";
   if (label === "In review" || label === "Checking the link" || label === "Checking the update") return "#E9C98A";
   if (label === "Needs a fix" || label === "Changes requested" || label === "Live but changes requested") return "#9B2C1F";
-  return "#E8DEDC";
+  return "#DCCFCC";
 }
 
 const CAMPAIGN_PIP: Record<CampaignPostState, string> = {
@@ -266,19 +247,26 @@ function postTitle(post: ContentSubmission) {
 export default async function AffiliatePortalOverviewPage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string; from?: string; to?: string }>;
+  searchParams: Promise<Partial<Record<Tile, string>>>;
 }) {
   const affiliate = await currentAffiliate();
   if (!affiliate) redirect("/affiliates");
 
   const query = await searchParams;
-  const range = rangeOf(query.range);
+  const ranges: Record<Tile, Range> = { perf: rangeOf(query.perf), agreement: rangeOf(query.agreement), pay: rangeOf(query.pay), posts: rangeOf(query.posts) };
   const currentPeriod = currentPayoutPeriod();
-  const { windowStart, windowEnd, previousStart, previousEnd, versus } = overviewWindow(range, currentPeriod, { from: query.from ?? "", to: query.to ?? "" });
-  const startDay = new Date(windowStart).toISOString().slice(0, 10);
-  const endDay = new Date(windowEnd - 1).toISOString().slice(0, 10);
-  const rangePeriod = endDay.slice(0, 7);
+  const windows = Object.fromEntries(TILES.map((tile) => [tile, overviewWindow(ranges[tile], currentPeriod)])) as Record<Tile, ReturnType<typeof overviewWindow>>;
+  const thisMonth = overviewWindow("this", currentPeriod);
+  const rangePeriod = windows.agreement.period;
   const monthPhrase = rangePeriod === currentPeriod ? "this month" : `in ${formatPayoutMonth(rangePeriod)}`;
+  const tileRange = (tile: Tile) => (
+    <OverviewTileRange
+      range={ranges[tile]}
+      label={windows[tile].label}
+      detail={windows[tile].detail}
+      links={{ this: overviewHref(ranges, tile, "this"), last: overviewHref(ranges, tile, "last") }}
+    />
+  );
 
   let conversions: ConversionSummary[] = [];
   let clickTimes: string[] = [];
@@ -319,7 +307,7 @@ export default async function AffiliatePortalOverviewPage({
     if (!records) throw new Error("unavailable");
     const board = affiliateCampaignBoard({
       records,
-      today: endDay,
+      today: thisMonth.endDay,
       posts: ownPosts.map((post) => ({
         id: post.id,
         campaign: post.campaign,
@@ -341,12 +329,17 @@ export default async function AffiliatePortalOverviewPage({
       if (!record) return false;
       const begins = record.startsOn || "0000-01-01";
       const finishes = record.endsOn || "9999-12-31";
-      return begins <= endDay && finishes >= startDay;
+      return begins <= thisMonth.endDay && finishes >= thisMonth.startDay;
     });
   } catch {
     inviteName = "";
   }
   const acknowledged = hasAcceptedAgreement(agreements);
+  const personalCode = await memo("promo-codes", () => listPromoCodes())
+    .then((codes) => personalPromoForAffiliate(codes, affiliate.code)?.code ?? null)
+    .catch(() => null);
+  const trackingLink = affiliateTrackingLink(affiliate.code);
+  const promoLink = acknowledged && personalCode ? affiliateTrackingLink(affiliate.code, personalCode) : null;
 
   const countedIn = (start: number, end: number, commissioned: boolean) =>
     conversions.filter((conversion) => {
@@ -360,6 +353,7 @@ export default async function AffiliatePortalOverviewPage({
   const viewsIn = (start: number, end: number) => sumStored(postsIn(start, end).map((post) => post.views));
   const engagementsIn = (start: number, end: number) => sumStored(postsIn(start, end).map((post) => engagementsOf(post)));
 
+  const { windowStart, windowEnd, previousStart, previousEnd, versus } = windows.perf;
   const views = viewsIn(windowStart, windowEnd);
   const engagements = engagementsIn(windowStart, windowEnd);
   const clicks = clicksIn(windowStart, windowEnd);
@@ -376,7 +370,7 @@ export default async function AffiliatePortalOverviewPage({
 
   const rangedItems = payoutItems.filter((item) => {
     const earnedDay = item.earnedOn.slice(0, 10);
-    return earnedDay >= startDay && earnedDay <= endDay;
+    return earnedDay >= windows.pay.startDay && earnedDay <= windows.pay.endDay;
   });
   const payoutSum = (status: PayoutBoardItem["status"]) => rangedItems.filter((item) => item.status === status).reduce((sum, item) => sum + item.amountCents, 0);
   marketing = {
@@ -429,20 +423,16 @@ export default async function AffiliatePortalOverviewPage({
     .sort()
     .at(-1);
   const recentPosts = [...ownPosts]
-    .filter((post) => post.contentStatus !== "draft" && post.contentStatus !== "withdrawn" && inWindow(postStamp(post), windowStart, windowEnd))
+    .filter((post) => post.contentStatus !== "draft" && post.contentStatus !== "withdrawn" && inWindow(postStamp(post), windows.posts.windowStart, windows.posts.windowEnd))
     .sort((leftPost, rightPost) => (postStamp(rightPost) ?? "").localeCompare(postStamp(leftPost) ?? ""))
     .slice(0, 3);
-  const windowText = rangeLabel(windowStart, windowEnd - 1);
   const createHref = acknowledged ? "/affiliates/posts/new" : "/affiliates/contracts#agreements";
 
   return (
     <div className="space-y-[18px]">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1 basis-[20rem]">
-          <h2 className="text-[32px] font-medium leading-tight">Welcome back, {first}</h2>
-          <p className="mt-1.5 text-[15px] text-[#4A3A37]">Your posting requirements, marketing results and payments at a glance.</p>
-        </div>
-        <OverviewRange range={range} from={startDay} to={endDay} label={windowText} />
+      <div>
+        <h2 className="text-[32px] font-medium leading-tight">Welcome back, {first}</h2>
+        <p className="mt-1.5 text-[15px] text-[#4A3A37]">Your posting requirements, marketing results and payments at a glance.</p>
       </div>
 
       {loadError ? <p className="text-ink">{loadError}</p> : null}
@@ -461,10 +451,48 @@ export default async function AffiliatePortalOverviewPage({
         </TimedNotice>
       ) : null}
 
-      <section aria-labelledby="performance-title" className="flex flex-col gap-3.5 rounded-[24px] bg-white px-6 py-[22px]">
-        <div className="flex items-baseline gap-3">
+      <section aria-labelledby="share-title" className="flex flex-col gap-3.5 rounded-[24px] bg-[#3A1814] px-6 py-[22px] text-white">
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <div className="min-w-0 flex-1">
+            <h3 id="share-title" className="text-lg font-semibold">Your link and code</h3>
+            <p className="mt-0.5 text-sm text-white/75">Share these so visits and orders are credited to you.</p>
+          </div>
+          <Link href="/affiliates/marketing" className="whitespace-nowrap text-sm text-white">My marketing tools →</Link>
+        </div>
+        <div className="grid gap-2.5 md:grid-cols-3">
+          <ShareItem
+            label="Tracking link"
+            value={acknowledged ? shortTrackingLink(trackingLink) : ""}
+            copy={acknowledged ? trackingLink : ""}
+            empty="Opens once you accept your agreement."
+            copyName="Copy tracking link"
+            notice="Link copied."
+          />
+          <ShareItem
+            label="Promo code"
+            value={promoLink && personalCode ? personalCode : ""}
+            copy={promoLink && personalCode ? personalCode : ""}
+            empty={acknowledged ? "Not assigned yet." : "Waiting on your agreement."}
+            copyName="Copy promo code"
+            notice="Code copied."
+            code
+          />
+          <ShareItem
+            label="Promo tracking link"
+            value={promoLink ? promoLink.replace(/^https?:\/\//, "") : ""}
+            copy={promoLink ?? ""}
+            empty={acknowledged ? "Unlocks with your promo code." : "Waiting on your agreement."}
+            copyName="Copy promo tracking link"
+            notice="Promo link copied."
+          />
+        </div>
+      </section>
+
+      <section aria-labelledby="performance-title" className="@container flex flex-col gap-3.5 rounded-[24px] bg-white px-6 py-[22px]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <h3 id="performance-title" className="flex-1 text-lg font-semibold">Performance</h3>
-          <Link href="/affiliates/stats" className="text-sm text-ink">View stats →</Link>
+          <div className="order-last w-full @xl:order-none @xl:w-auto">{tileRange("perf")}</div>
+          <Link href="/affiliates/stats" className="whitespace-nowrap text-sm text-ink">View stats →</Link>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {performance.map((item) => (
@@ -478,49 +506,45 @@ export default async function AffiliatePortalOverviewPage({
       </section>
 
       <div className="grid items-stretch gap-[18px] xl:grid-cols-[1.6fr_1fr]">
-        <section aria-labelledby="agreement-title" className="flex flex-col gap-[18px] rounded-[24px] border-2 border-ink bg-white px-6 py-[22px]">
-          <div className="flex flex-wrap items-start gap-3">
-            <div className="min-w-0 flex-1 basis-[220px]">
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="text-[13px] font-semibold uppercase tracking-[0.06em] text-[#6B5A57]">My agreement</span>
-                <span className="rounded-full bg-[#F7F3F2] px-2.5 py-0.5 text-[13px] font-semibold normal-case tracking-normal text-[#4A3A37]">{rangePeriod === currentPeriod ? "This month" : formatPayoutMonth(rangePeriod)}</span>
-              </span>
-              <h3 id="agreement-title" className="mt-1 text-[22px] font-semibold leading-tight">{agreementTitle}</h3>
-              {agreementDates ? <span className="mt-1 block text-sm text-[#4A3A37]">{agreementDates}</span> : <span className="mt-1 block text-sm text-[#4A3A37]">{statusNote}</span>}
+        <section aria-labelledby="agreement-title" className="@container flex flex-col gap-[18px] rounded-[24px] border-2 border-ink bg-white px-6 py-[22px]">
+          <div className="flex flex-col gap-2 @xl:flex-row @xl:items-center @xl:justify-between">
+            <span className="text-[13px] font-semibold uppercase tracking-[0.06em] text-[#6B5A57]">My agreement</span>
+            {tileRange("agreement")}
+          </div>
+          <div className="-mt-2 flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <h3 id="agreement-title" className="text-[22px] font-semibold leading-tight">{agreementTitle}</h3>
+              {agreement || waiting ? (
+                <span className={`rounded-full px-3 py-1 text-[13px] font-semibold ${agreement ? "bg-[#DDF0E4] text-[#1D6340]" : "bg-[#FBEFD6] text-[#7A4E00]"}`}>{statusLabel}</span>
+              ) : null}
             </div>
-            {agreement ? <span className="rounded-full bg-[#DDF0E4] px-3 py-1 text-[13px] font-semibold text-[#1D6340]">Active</span> : waiting ? <span className="rounded-full bg-[#FBEFD6] px-3 py-1 text-[13px] font-semibold text-[#7A4E00]">{negotiating ? "Still negotiating" : "Waiting for you"}</span> : null}
+            <span className="text-sm text-[#4A3A37]">{agreementDates || statusNote}</span>
           </div>
           {shownAgreement && rate ? (
-            <div className="flex flex-wrap items-baseline gap-3">
-              <span className="text-[38px] font-medium tracking-tight">{rate}<span className="text-lg text-[#4A3A37]">/month</span></span>
-              {mix ? <span className="text-base">{mix}</span> : null}
+            <div className="flex flex-col gap-1">
+              <span className="text-[38px] font-medium leading-none tracking-tight">{rate}<span className="text-lg text-[#4A3A37]">/month</span></span>
+              {mix ? <span className="text-[15px] text-[#4A3A37]">{mix}</span> : null}
             </div>
           ) : null}
           {required > 0 ? (
-            <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col gap-3 rounded-2xl bg-[#F7F3F2] px-4 py-3.5">
               <div className="flex flex-wrap items-baseline justify-between gap-2.5">
                 <span className="text-[17px] font-semibold">{shownVerified} of {required} posts verified</span>
-                <span className="text-[15px] text-[#4A3A37]">{left ? `${left} ${left === 1 ? "post" : "posts"} left ${monthPhrase}` : rangePeriod === currentPeriod ? "All done for this month" : `All done for ${formatPayoutMonth(rangePeriod)}`}</span>
+                <span className="text-sm text-[#4A3A37]">{left ? `${left} ${left === 1 ? "post" : "posts"} left ${monthPhrase}` : rangePeriod === currentPeriod ? "All done for this month" : `All done for ${formatPayoutMonth(rangePeriod)}`}</span>
               </div>
               <div role="img" aria-label={`${shownVerified} of ${required} posts verified`} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.max(pips.length, 1)}, minmax(0, 1fr))` }}>
                 {pips.map((pip) => (
                   <div key={pip.number} className="flex flex-col gap-1.5">
-                    <span className="h-3.5 rounded-[7px]" style={{ background: pip.color }} />
-                    <span className="text-[13px] text-[#4A3A37]">Post {pip.number} · {pip.label}</span>
+                    <span className="h-2.5 rounded-full" style={{ background: pip.color }} />
+                    <span className="text-[13px] text-[#4A3A37]"><b className="font-semibold text-ink">Post {pip.number}</b> · {pip.label}</span>
                   </div>
                 ))}
               </div>
             </div>
           ) : null}
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            <div className="flex flex-col gap-0.5 rounded-[14px] bg-[#F7F3F2] px-3.5 py-3">
-              <span className="text-[13px] text-[#4A3A37]">Agreement status</span>
-              <span className="text-[15px] font-semibold">{statusLabel}</span>
-            </div>
-            <div className={`flex flex-col gap-0.5 rounded-[14px] px-3.5 py-3 ${payState.className}`}>
-              <span className="text-[13px] text-[#4A3A37]">{rangePeriod === currentPeriod ? "This month’s payment" : `${formatPayoutMonth(rangePeriod)} payment`}</span>
-              <span className="text-[15px] font-semibold">{payState.text}</span>
-            </div>
+          <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl px-4 py-3 ${payState.className}`}>
+            <span className="text-sm text-[#4A3A37]">{rangePeriod === currentPeriod ? "This month’s payment" : `${formatPayoutMonth(rangePeriod)} payment`}</span>
+            <span className="text-[15px] font-semibold">{payState.text}</span>
           </div>
           <span className="text-[13px] text-[#6B5A57]">Only verified posts count. Progress resets on the 1st of each month. Campaign posts don’t count toward this agreement.</span>
           <div className="flex flex-wrap gap-2.5">
@@ -529,11 +553,12 @@ export default async function AffiliatePortalOverviewPage({
           </div>
         </section>
 
-        <section aria-labelledby="payments-title" className="flex flex-col gap-3 rounded-[24px] bg-white px-6 py-[22px]">
+        <section aria-labelledby="payments-title" className="@container flex flex-col gap-3 rounded-[24px] bg-white px-6 py-[22px]">
           <div className="flex items-baseline gap-3">
             <h3 id="payments-title" className="flex-1 text-lg font-semibold">Payments</h3>
             <Link href="/affiliates/payouts" className="text-sm text-ink">View payouts →</Link>
           </div>
+          {tileRange("pay")}
           <div className="flex flex-col gap-0.5 rounded-2xl bg-[#F7F3F2] px-4 py-3.5">
             <span className="text-sm text-[#4A3A37]">Approved, not sent</span>
             <span className="text-[26px] font-medium">{formatCents(marketing.approvedCents)}</span>
@@ -610,10 +635,11 @@ export default async function AffiliatePortalOverviewPage({
       ) : null}
 
       <div className="grid items-start gap-[18px] xl:grid-cols-[1.6fr_1fr]">
-        <section aria-labelledby="recent-posts-title" className="flex flex-col rounded-[24px] bg-white px-6 py-[22px]">
-          <div className="flex items-baseline gap-3 pb-2">
+        <section aria-labelledby="recent-posts-title" className="@container flex flex-col rounded-[24px] bg-white px-6 py-[22px]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-3">
             <h3 id="recent-posts-title" className="flex-1 text-lg font-semibold">Recent posts</h3>
-            <Link href="/affiliates/posts" className="text-sm text-ink">View all posts →</Link>
+            <div className="order-last w-full @xl:order-none @xl:w-auto">{tileRange("posts")}</div>
+            <Link href="/affiliates/posts" className="whitespace-nowrap text-sm text-ink">View all posts →</Link>
           </div>
           {recentPosts.length === 0 ? (
             <p className="border-t border-[#F0E8E6] py-3 text-sm text-[#6B5A57]">No posts in this range.</p>
@@ -646,6 +672,22 @@ export default async function AffiliatePortalOverviewPage({
           <Link href="/affiliates/payouts" className={`${quietButton} h-[50px]`}>View payouts</Link>
         </section>
       </div>
+    </div>
+  );
+}
+
+function ShareItem({ label, value, copy, empty, copyName, notice, code = false }: { label: string; value: string; copy: string; empty: string; copyName: string; notice: string; code?: boolean }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2 rounded-2xl bg-white px-4 py-3.5 text-ink">
+      <span className="text-[13px] font-semibold uppercase tracking-[0.06em] text-[#6B5A57]">{label}</span>
+      {value ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <span className={`min-w-0 flex-1 truncate ${code ? "font-mono text-xl font-semibold tracking-[0.08em]" : "font-mono text-sm"}`} title={value}>{value}</span>
+          <CopyTrackingLink url={copy} label="Copy" tone="dark" accessibleName={copyName} copiedNotice={notice} failedNotice="Couldn't copy it." />
+        </div>
+      ) : (
+        <span className="text-sm text-[#6B5A57]">{empty}</span>
+      )}
     </div>
   );
 }

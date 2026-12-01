@@ -24,7 +24,7 @@ test("an assigned campaign starts as an invitation and moves when the affiliate 
   const invited = affiliateCampaignBoard({ today: "2026-11-16", code: "aa", records: [record({})], posts: [] });
   assert.equal(invited.newCount, 1);
   assert.equal(invited.invites[0]?.total, "$150");
-  assert.equal(invited.invites[0]?.terms, "$150 for the campaign, when all 2 posts are verified · total");
+  assert.equal(invited.invites[0]?.terms, "$150 for the campaign, when both posts are verified · total");
   assert.equal(invited.invites[0]?.content, "2 Instagram reels");
 
   const accepted = affiliateCampaignBoard({
@@ -36,7 +36,7 @@ test("an assigned campaign starts as an invitation and moves when the affiliate 
   assert.equal(accepted.invites.length, 0);
   assert.equal(accepted.active[0]?.status, "In progress");
   assert.equal(accepted.active[0]?.posts.length, 2);
-  assert.equal(accepted.active[0]?.posts[0]?.actionLabel, "Fill in");
+  assert.equal(accepted.active[0]?.posts[0]?.actionLabel, "Create post");
 
   const declined = affiliateCampaignBoard({
     today: "2026-11-16",

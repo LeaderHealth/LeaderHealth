@@ -626,6 +626,15 @@ function submissionFrom(id: string, data: DocumentData | undefined): ContentSubm
   };
 }
 
+export async function renameSubmissionCampaign(from: string, to: string) {
+  const previous = from.trim();
+  const next = to.trim();
+  if (!previous || !next || previous === next || !affiliateFirebaseConfigured()) return;
+  const db = affiliateFirestore();
+  const snap = await db.collection("contentSubmissions").where("campaign", "==", previous).get();
+  await Promise.all(snap.docs.map((doc) => doc.ref.update({ campaign: next })));
+}
+
 export async function loadContentSubmissions(code?: string) {
   if (!affiliateFirebaseConfigured()) return [];
   const normalized = code ? normalizeAffiliateCode(code) : null;
@@ -1512,6 +1521,10 @@ function importedMetrics(metrics: PostMetrics) {
   };
 }
 
+export function connectionMissedCheck() {
+  return { metricsCheckedAt: new Date() };
+}
+
 async function finishTikTokVerification(id: string, code: string, url: string) {
   const ref = requireDb().collection("contentSubmissions").doc(id);
   try {
@@ -1673,7 +1686,10 @@ async function writeFacebookPostMetrics(post: ContentSubmission) {
   if (!post.postUrl) return false;
   const secrets = await loadConnectionSecrets(post.code);
   const pages = secrets.flatMap((secret) => (secret.network === "facebook" ? secret.pages : []));
-  if (pages.length === 0) return false;
+  if (pages.length === 0) {
+    await requireDb().collection("contentSubmissions").doc(post.id).update(connectionMissedCheck());
+    return false;
+  }
   const posts = (await Promise.all(pages.map((page) => facebookPagePosts(page)))).flat();
   const match = selectFacebookUpdate({ postUrl: post.postUrl, posts });
   if (!match) {
@@ -1698,7 +1714,10 @@ async function writeYouTubePostMetrics(post: ContentSubmission) {
   if (!videoId) return false;
   const secrets = await loadConnectionSecrets(post.code);
   const connection = secrets.find((item): item is YouTubeConnectionSecret => item.network === "youtube");
-  if (!connection) return false;
+  if (!connection) {
+    await requireDb().collection("contentSubmissions").doc(post.id).update(connectionMissedCheck());
+    return false;
+  }
   const current = await currentYouTubeConnection(connection);
   const video = await readYouTubeVideo(current.accessToken, videoId);
   if (!video || video.channelId !== current.accountId) {
@@ -1722,7 +1741,10 @@ async function writeTikTokPostMetrics(post: ContentSubmission) {
   if (!post.tiktokVideoId && !post.postUrl) return false;
   const secrets = await loadConnectionSecrets(post.code);
   const connection = secrets.find((item): item is TikTokConnectionSecret => item.network === "tiktok");
-  if (!connection) return false;
+  if (!connection) {
+    await requireDb().collection("contentSubmissions").doc(post.id).update(connectionMissedCheck());
+    return false;
+  }
   const current = await currentTikTokConnection(connection);
   const savedVideos = await loadTikTokVideos(current, post.tiktokVideoId);
   const saved = selectTikTokUpdate({ videoId: post.tiktokVideoId, postUrl: post.postUrl, videos: savedVideos });
@@ -1764,7 +1786,10 @@ async function loadTikTokVideos(connection: TikTokConnectionSecret, videoId: str
 
 async function writeInstagramPostMetrics(post: ContentSubmission) {
   const pages = await instagramPages(post.code);
-  if (pages.length === 0) return false;
+  if (pages.length === 0) {
+    await requireDb().collection("contentSubmissions").doc(post.id).update(connectionMissedCheck());
+    return false;
+  }
   if (post.instagramMediaId) {
     for (const page of pages) {
       const media = await readInstagramMedia(page, post.instagramMediaId);
@@ -1824,7 +1849,8 @@ export async function saveManualMetrics(input: { id: string; code: string; views
   const code = normalizeAffiliateCode(input.code);
   if (!code) throw new PostReviewError("invalid");
   const post = await requireOwned(input.id, code);
-  if (post.publicationStatus !== "tracking_active" || post.metricsSource != null) throw new PostReviewError("status");
+  if (post.publicationStatus !== "tracking_active") throw new PostReviewError("status");
+  if (post.metricsSource != null && post.metricsSource !== "automatic") throw new PostReviewError("status");
   if (!(await manualCheckpointOpen(post))) throw new PostReviewError("status");
   const views = manualCount(input.views);
   const likes = manualCount(input.likes);

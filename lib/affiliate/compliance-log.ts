@@ -33,11 +33,27 @@ export async function recordComplianceEvent(input: {
   const fields = complianceEventFields(input);
   if (!fields || !affiliateFirebaseConfigured()) return false;
   if (complianceEventMutation() !== "create") return false;
+  if (await recentAgreementDuplicate(fields)) return false;
   await affiliateFirestore().collection("complianceEvents").add({
     ...fields,
     createdAt: new Date(),
   });
   return true;
+}
+
+const AGREEMENT_DUPLICATE_WINDOW_MS = 5000;
+
+async function recentAgreementDuplicate(fields: { actor: string; action: string; code: string | null; detail: string }) {
+  if (fields.action !== "agreement-saved" || !fields.code) return false;
+  const snap = await affiliateFirestore().collection("complianceEvents").where("code", "==", fields.code).get();
+  const now = Date.now();
+  return snap.docs.some((doc) => {
+    const data = doc.data();
+    if (data.action !== fields.action || data.actor !== fields.actor || data.detail !== fields.detail) return false;
+    const created = asDate(data.createdAt);
+    if (!created) return false;
+    return Math.abs(now - created.getTime()) <= AGREEMENT_DUPLICATE_WINDOW_MS;
+  });
 }
 
 export async function noteComplianceEvent(input: {

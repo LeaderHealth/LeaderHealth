@@ -14,6 +14,7 @@ import {
   agreementReplyUpdate,
   agreementSentHold,
   agreementShowsExpired,
+  agreementSignaturePath,
   agreementStatusLabel,
   parseAgreementDeliverables,
   parseAgreementTerms,
@@ -153,6 +154,13 @@ test("negotiation keeps a sent agreement under sent until it is accepted", () =>
   assert.equal(presentAgreement(agreement({ status: "signed", current: true, expiresOn: "2027-01-31" }), "2026-11-19").phase, "active");
 });
 
+test("a portal signature is stored beside the agreement, and a pdf path is not a signature", () => {
+  assert.equal(agreementSignaturePath("affiliate-agreement/qhwax57x/abcdefghij-signature.png"), true);
+  assert.equal(agreementSignaturePath("affiliate-agreement/qhwax57x/abcdefghij.pdf"), false);
+  assert.equal(presentAgreement(agreement({ status: "signed", current: true, signaturePath: "affiliate-agreement/aa/abcdefghij-signature.png" }), "2026-11-19").signature, true);
+  assert.equal(presentAgreement(agreement({ status: "signed", current: true }), "2026-11-19").signature, false);
+});
+
 test("an agreement marked accepted outside the portal is accepted for the affiliate", () => {
   const recorded = agreement({
     status: "signed",
@@ -218,6 +226,7 @@ function agreement(patch: Pick<AffiliateAgreement, "status" | "current"> & Parti
     fileName: null,
     contentType: null,
     signerName: null,
+    signaturePath: null,
     signedAt: null,
     sentAt: null,
     endedAt: null,
@@ -226,6 +235,7 @@ function agreement(patch: Pick<AffiliateAgreement, "status" | "current"> & Parti
     replacedAt: null,
     questions: [],
     ...patch,
+    amends: patch.amends ?? null,
   };
 }
 

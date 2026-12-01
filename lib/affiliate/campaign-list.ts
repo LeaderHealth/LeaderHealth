@@ -1,3 +1,4 @@
+import { whenPostsVerified } from "./agreement-pay";
 import type { MarketingCampaignRecord } from "./campaign-record";
 
 export type CampaignListStatus = "draft" | "sent" | "active" | "completed" | "cancelled";
@@ -51,6 +52,7 @@ export type CampaignListModel = {
   progressPct: number;
   budgetLabel: string;
   status: CampaignListStatus;
+  statusText: string;
   meta: string;
   pending: number;
   performance: "On" | "Off";
@@ -64,6 +66,7 @@ export type CampaignListModel = {
     posts: { text: string; state: CampaignPostState }[];
     terms: string;
     earnedLabel: string;
+    invited: boolean;
   }[];
 };
 
@@ -136,6 +139,26 @@ function dayLabel(value: string, withYear: boolean) {
   }).format(new Date(Date.UTC(year, month - 1, day)));
 }
 
+function joinFields(items: string[]) {
+  if (items.length <= 1) return items[0] ?? "";
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+}
+
+function missingCampaignFields(record: MarketingCampaignRecord) {
+  if (record.status === "draft") return [];
+  const missing: string[] = [];
+  if (!record.startsOn) missing.push("start date");
+  if (!record.endsOn) missing.push("end date");
+  if (record.assignedCodes.length === 0) missing.push("invited affiliates");
+  return missing;
+}
+
+function missingPhrase(fields: string[]) {
+  if (fields.length === 0) return "";
+  return `Incomplete · missing ${joinFields(fields)}`;
+}
+
 function dateSpan(startsOn: string, endsOn: string) {
   if (startsOn && endsOn) {
     const sameYear = startsOn.slice(0, 4) === endsOn.slice(0, 4);
@@ -164,8 +187,7 @@ function rateCents(record: MarketingCampaignRecord, code: string) {
 
 export function campaignPayTerms(cents: number, required: number) {
   const amount = money(cents);
-  if (required === 1) return `${amount} for the campaign, when the post is verified`;
-  if (required > 1) return `${amount} for the campaign, when all ${required} posts are verified`;
+  if (required >= 1) return `${amount} for the campaign, ${whenPostsVerified(required)}`;
   return `${amount} for the campaign`;
 }
 
@@ -326,6 +348,9 @@ export function campaignListRows(input: {
       const done = record.postsRequired > 0 && verified >= required && required > 0;
       const status: CampaignListStatus =
         record.status === "draft" ? "draft" : (ended && (required === 0 || done)) || (!record.endsOn && done) ? "completed" : joined.length > 0 ? "active" : "sent";
+      const gaps = missingCampaignFields(record);
+      const dateGaps = gaps.filter((field) => field === "start date" || field === "end date");
+      const dates = dateGaps.length > 0 ? missingPhrase(dateGaps) : dateSpan(record.startsOn, record.endsOn);
       const budget = joined.reduce((sum, affiliate) => {
         const rate = rateCents(record, affiliate.code);
         return sum + rate;
@@ -337,17 +362,22 @@ export function campaignListRows(input: {
       return {
         id: record.name.toLowerCase(),
         name: record.name,
-        dates: dateSpan(record.startsOn, record.endsOn),
-        affiliateLine: record.assignedCodes.length ? `${joined.length} of ${record.assignedCodes.length} joined` : "—",
-        progress: required > 0 ? `${verified} of ${required}` : "—",
+        dates,
+        affiliateLine: record.assignedCodes.length
+          ? `${joined.length} of ${record.assignedCodes.length} joined`
+          : gaps.includes("invited affiliates")
+            ? "Incomplete · missing invited affiliates"
+            : "—",
+        progress: required > 0 ? `${verified} of ${required}` : gaps.length > 0 ? "Incomplete" : "—",
         progressPct: required > 0 ? Math.round((verified / required) * 100) : 0,
         budgetLabel: money(budget),
         status,
-        meta: [dateSpan(record.startsOn, record.endsOn), platforms, content, pay].filter((part) => part && part !== "—").join(" · "),
+        statusText: gaps.length > 0 ? "Incomplete" : statusLabel(status),
+        meta: [dates, platforms, content, pay].filter((part) => part && part !== "—").join(" · "),
         pending,
         performance: record.performancePay ? "On" : "Off",
         stats: [
-          { label: "Affiliates joined", value: record.assignedCodes.length ? `${joined.length} of ${record.assignedCodes.length}` : "0 of 0" },
+          { label: "Affiliates joined", value: record.assignedCodes.length ? `${joined.length} of ${record.assignedCodes.length}` : gaps.includes("invited affiliates") ? "Missing invited affiliates" : "0 of 0" },
           { label: "Posts verified", value: `${verified} of ${required}` },
           { label: "In review", value: String(pending) },
           { label: "Campaign earned", value: money(earned) },
@@ -361,6 +391,7 @@ export function campaignListRows(input: {
           posts: affiliate.posts,
           terms: affiliate.terms,
           earnedLabel: money(affiliate.earned),
+          invited: affiliate.invited,
         })),
       };
     });

@@ -7,6 +7,7 @@ import {
   appliedBounds,
   appliedVersus,
   axisCount,
+  axisTicks,
   chartMax,
   compactCount,
   deltaLabel,
@@ -60,10 +61,8 @@ function Chip({ pressed, onClick, children }: { pressed: boolean; onClick: () =>
 
 export function AdminSocialStats({ today, posts }: { today: string; posts: AdminSocialPost[] }) {
   const [range, setRange] = useState<AppliedRange>("this");
-  const [customFrom, setCustomFrom] = useState("");
-  const [customTo, setCustomTo] = useState("");
   const [platform, setPlatform] = useState<BoardPlatform>("all");
-  const bounds = appliedBounds(today, range, customFrom, customTo);
+  const bounds = appliedBounds(today, range);
   const currentDays = useMemo(() => inclusiveDays(bounds.start, bounds.end), [bounds.start, bounds.end]);
   const earlier = previousBounds(bounds, range);
   const previousDays = useMemo(() => inclusiveDays(earlier.start, earlier.end), [earlier.start, earlier.end]);
@@ -97,30 +96,20 @@ export function AdminSocialStats({ today, posts }: { today: string; posts: Admin
     rows.set(post.code, row);
     return rows;
   }, new Map<string, { code: string; name: string; posts: number; views: number | null; engagements: number }>()).values()].sort((a, b) => (b.views ?? 0) - (a.views ?? 0) || b.engagements - a.engagements || a.name.localeCompare(b.name));
-  const start = currentDays[0] ?? today;
-  const middle = currentDays[Math.floor(currentDays.length / 2)] ?? today;
-  const end = currentDays.at(-1) ?? today;
+  const ticks = axisTicks(currentDays);
+  const start = ticks.start || today;
+  const middle = ticks.middle;
+  const end = ticks.end;
   const versus = appliedVersus(range);
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end gap-4">
         <div className="min-w-[16rem] flex-1">
-          <h2 className="text-2xl">Social media</h2>
+          <h2 className="text-2xl font-medium">Social media</h2>
           <p className="mt-2 max-w-2xl text-sm text-brown">Same views and engagements used for social pay. Approving and sending money stays in Payouts.</p>
         </div>
-        <DateRangeBar
-          range={range}
-          label={rangeLabel(start, end)}
-          onChange={(next) => {
-            setRange(next);
-            if (next === "custom" && !customFrom) {
-              setCustomFrom(start);
-              setCustomTo(end);
-            }
-          }}
-          custom={range === "custom" ? { from: customFrom || start, to: customTo || end, onFrom: setCustomFrom, onTo: setCustomTo, onApply: () => setRange("custom") } : null}
-        />
+        <DateRangeBar range={range} label={rangeLabel(bounds.start, bounds.end)} options={["this", "last", "90"]} onChange={setRange} />
       </div>
 
       <section aria-label="Social media totals" className="grid grid-cols-2 gap-2.5 sm:gap-3.5 xl:grid-cols-4">
@@ -160,8 +149,8 @@ export function AdminSocialStats({ today, posts }: { today: string; posts: Admin
             </svg>
             <div className="flex justify-between pt-1.5 text-xs text-[#6B5A57]">
               <span>{shortDay(start)}</span>
-              <span>{shortDay(middle)}</span>
-              <span>{shortDay(end)}</span>
+              <span>{middle ? shortDay(middle) : ""}</span>
+              <span>{end ? shortDay(end) : ""}</span>
             </div>
           </div>
           <div aria-hidden="true" className="flex h-[200px] w-12 flex-col justify-between text-xs text-[#D9534A]">
