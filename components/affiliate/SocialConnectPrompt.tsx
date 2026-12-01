@@ -10,7 +10,7 @@ const steps = {
       "A Meta window opens with Facebook and Instagram. Choose Instagram.",
       "Sign in with the Instagram account you post from.",
       "Select that account. Leave every other account unselected.",
-      "Use a professional account. Leader Health reads its posts and stats and does not post for you.",
+      "Use a professional account. Leader Health reads its posts and stats: views, likes, comments, shares, and saves. Leader Health does not post for you.",
     ],
   },
   facebook: {
@@ -19,7 +19,25 @@ const steps = {
       "A Facebook window opens. Continue as yourself.",
       "The first screen shows your name and picture. Continue.",
       "On the next screen, allow access to your Page.",
-      "Leader Health reads that Page's posts and stats and does not post for you.",
+      "Leader Health reads that Page's posts and stats: views, likes, comments, and shares. Leader Health does not post for you.",
+    ],
+  },
+  tiktok: {
+    title: "Connect TikTok",
+    lines: [
+      "A TikTok window opens.",
+      "Sign in with the TikTok account you post from.",
+      "Allow access to your profile and video list.",
+      "Leader Health reads views, likes, comments, and shares and does not post for you.",
+    ],
+  },
+  youtube: {
+    title: "Connect YouTube",
+    lines: [
+      "A Google window opens.",
+      "Sign in with the Google account for the YouTube channel you post from.",
+      "Allow Leader Health to view that YouTube account.",
+      "Leader Health reads views, likes, and comments and does not post for you.",
     ],
   },
 } as const;
@@ -33,7 +51,15 @@ export function SocialConnectLink({
   className: string;
   children: ReactNode;
 }) {
-  const network = href.includes("/instagram/start") ? "instagram" : href.includes("/meta/start") ? "facebook" : null;
+  const network = href.includes("/instagram/start")
+    ? "instagram"
+    : href.includes("/meta/start")
+      ? "facebook"
+      : href.includes("/tiktok/start")
+        ? "tiktok"
+        : href.includes("/youtube/start")
+          ? "youtube"
+          : null;
   if (!network) {
     return (
       <a href={href} className={className}>
@@ -120,7 +146,7 @@ function SocialConnectPrompt({
                 aria-labelledby={titleId}
                 className="relative w-full max-w-lg rounded-[28px] bg-white p-6 text-ink shadow-[0_24px_80px_rgba(51,17,16,0.22)] sm:p-8"
               >
-                <h2 id={titleId} className="text-2xl">
+                <h2 id={titleId} className="text-2xl font-medium">
                   {copy.title}
                 </h2>
                 <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-brown">

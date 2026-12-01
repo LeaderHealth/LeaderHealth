@@ -23,6 +23,9 @@ import {
   matchInstagramPost,
   storedMediaMatchesLink,
   manualReportDue,
+  metricLinesForFormat,
+  networkConnectedForPost,
+  connectionMissedCheck,
   metricsAreStale,
   nextContentStatus,
   postMetricFields,
@@ -196,13 +199,56 @@ test("a manual report stays open until the current checkpoint is saved", () => {
   assert.equal(manualReportDue(base, day30), true);
   assert.equal(manualReportDue(base, day30 + 1), true);
   assert.equal(manualReportDue({ ...base, connected: true }, day7), false);
-  assert.equal(manualReportDue({ ...base, metricsSource: "automatic" }, day7), false);
+  const imported = { ...base, metricsSource: "automatic" as const, metricsRecordedAt: publishedAt };
+  assert.equal(manualReportDue(imported, day7 - 1), false);
+  assert.equal(manualReportDue(imported, day7), true);
+  assert.equal(manualReportDue({ ...imported, connected: true }, day7), false);
   const savedAt = new Date(day7).toISOString();
   const saved = { ...base, metricsSource: "manual" as const, metricsRecordedAt: savedAt };
   assert.equal(manualReportDue(saved, day7), false);
   assert.equal(manualReportDue(saved, day7 + MANUAL_REPORT_MS), true);
   const late = { ...base, metricsSource: "manual" as const, metricsRecordedAt: new Date(day30 - MANUAL_REPORT_MS).toISOString() };
-  assert.equal(manualReportDue(late, day30), false);
+  assert.equal(manualReportDue(late, day30), true);
+  const covered = { ...base, metricsSource: "automatic" as const, metricsRecordedAt: new Date(day30).toISOString() };
+  assert.equal(manualReportDue(covered, day30), false);
+  assert.equal(manualReportDue({ ...covered, connected: true }, day30), false);
+});
+
+test("a pull with no connection stamps the check time only", () => {
+  const update = connectionMissedCheck();
+  assert.deepEqual(Object.keys(update), ["metricsCheckedAt"]);
+  assert.equal(update.metricsCheckedAt instanceof Date, true);
+  assert.equal("views" in update || "publicationStatus" in update, false);
+});
+
+test("a field a network never stores says it is not collected", () => {
+  const empty = { likes: null, comments: null, shares: null, saves: null, reach: null, views: null };
+  const youtube = metricLinesForFormat(empty, "youtube_video");
+  assert.equal(youtube.find((line) => line.label === "Shares")?.value, "Not collected");
+  assert.equal(youtube.find((line) => line.label === "Saves")?.value, "Not collected");
+  assert.equal(youtube.some((line) => line.label === "Reach"), false);
+  assert.equal(youtube.find((line) => line.label === "Views")?.value, "Not available yet");
+  const facebook = metricLinesForFormat(empty, "facebook_post");
+  assert.equal(facebook.find((line) => line.label === "Saves")?.value, "Not collected");
+  assert.equal(facebook.find((line) => line.label === "Shares")?.value, "Not available yet");
+  assert.equal(instagramCheckCopy("tracking_active", "").detail, "Views, likes, comments, and the shares or saves that network stores show in Stats and are used for social pay.");
+  assert.equal(instagramCheckCopy("verification_failed", verificationFailureNote("not_connected"), "YouTube").detail, "Connect it in Settings, then check again. Or ask an admin to check the link.");
+});
+
+test("a connected Facebook Page or YouTube channel uses pulled stats", () => {
+  const facebook = { network: "facebook", needsReconnect: false };
+  const youtube = { network: "youtube", needsReconnect: false };
+  assert.equal(networkConnectedForPost("facebook_post", [facebook]), true);
+  assert.equal(networkConnectedForPost("facebook_reel", [facebook]), true);
+  assert.equal(networkConnectedForPost("facebook_video", [facebook]), true);
+  assert.equal(networkConnectedForPost("youtube_short", [youtube]), true);
+  assert.equal(networkConnectedForPost("youtube_video", [youtube]), true);
+  assert.equal(networkConnectedForPost("facebook_post", [{ network: "facebook", needsReconnect: true }]), false);
+  assert.equal(networkConnectedForPost("youtube_video", [{ network: "youtube", needsReconnect: true }]), false);
+  assert.equal(networkConnectedForPost("facebook_post", []), false);
+  assert.equal(networkConnectedForPost("youtube_video", []), false);
+  assert.equal(networkConnectedForPost("tiktok", [{ network: "tiktok", needsReconnect: false }]), true);
+  assert.equal(networkConnectedForPost("instagram_reel", [{ network: "instagram", needsReconnect: false }]), true);
 });
 
 test("a post can use only an assigned campaign", () => {

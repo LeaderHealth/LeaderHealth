@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ADMIN_ERRORS } from "@/app/admin/affiliates/messages";
 import { CampaignRoiDetail } from "@/components/affiliate/CampaignRoiDetail";
+import { DateRangeBar } from "@/components/affiliate/DateRangeBar";
+import { appliedBounds, rangeLabel } from "@/lib/affiliate/stats-board";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { MarketingCostForm } from "@/components/affiliate/MarketingCostForm";
 import type { MarketingCampaignRecord } from "@/lib/affiliate/campaign-record";
 import { formatCents } from "@/lib/affiliate/format";
-import { campaignDates, campaignPhase, campaignPhaseLabel, formatRoi, roiPercent } from "@/lib/affiliate/roi-detail";
+import { campaignDates, campaignIncompleteLine, campaignPhase, campaignPhaseLabel, formatRoi, roiPercent } from "@/lib/affiliate/roi-detail";
 import { loadCampaignRoiDetail, loadPostPay } from "@/lib/affiliate/roi-detail-store";
 import { listAffiliateChoices } from "@/lib/affiliate/marketing-store";
 import {
@@ -30,24 +32,16 @@ export const metadata: Metadata = {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const ranges: { id: RoiRange; label: string }[] = [
-  { id: "30", label: "30 days" },
-  { id: "90", label: "90 days" },
-  { id: "all", label: "All time" },
-];
-
-const pillClass =
-  "inline-flex min-h-11 items-center justify-center rounded-full px-4 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 const affiliateColumns = "lg:grid-cols-[minmax(0,1fr)_4.5rem_6.5rem_6.5rem_6.5rem_5.5rem_1.5rem]";
 const gridColumns = "lg:grid-cols-[minmax(0,1fr)_7rem_4.5rem_6.5rem_6.5rem_6.5rem_5.5rem_1.5rem]";
 
 function roiHref(range: RoiRange) {
-  return range === "all" ? "/admin/affiliates/roi" : `/admin/affiliates/roi?range=${range}`;
+  return range === "last" || range === "90" ? `/admin/affiliates/roi?range=${range}` : "/admin/affiliates/roi";
 }
 
 function campaignHref(range: RoiRange, name: string) {
   const params = new URLSearchParams({ campaign: name });
-  if (range !== "all") params.set("range", range);
+  if (range === "last" || range === "90") params.set("range", range);
   return `/admin/affiliates/roi?${params.toString()}`;
 }
 
@@ -64,6 +58,7 @@ export default async function AffiliateRoiPage({
   const range = roiRange(query.range);
   const error = query.error ? ADMIN_ERRORS[query.error] ?? "" : "";
   const today = new Date().toISOString().slice(0, 10);
+  const bounds = appliedBounds(today, range === "all" ? "this" : range);
   const amountCents = Number(query.amount);
   const amount = Number.isFinite(amountCents) && amountCents > 0 ? formatCents(amountCents) : "";
 
@@ -114,15 +109,18 @@ export default async function AffiliateRoiPage({
   const tableRows = report.rows.filter((row) => row.campaign !== ROI_UNASSIGNED).map((row) => {
     const record = byName.get(row.campaign.toLowerCase());
     const phase = record ? campaignPhase(record, today) : null;
+    const incomplete = record
+      ? campaignIncompleteLine({ status: record.status, startsOn: record.startsOn, endsOn: record.endsOn, invited: record.assignedCodes.length })
+      : "";
     const roi = roiPercent(row.revenueCents, row.costCents);
     return {
       ...row,
       href: record ? campaignHref(range, record.name) : "",
       meta: record
-        ? `${campaignDates(record.startsOn, record.endsOn)} · ${record.assignedCodes.length} ${record.assignedCodes.length === 1 ? "affiliate" : "affiliates"}`
+        ? incomplete || `${campaignDates(record.startsOn, record.endsOn)} · ${record.assignedCodes.length} ${record.assignedCodes.length === 1 ? "affiliate" : "affiliates"}`
         : `${row.orders} ${row.orders === 1 ? "order" : "orders"} without a campaign code`,
-      status: phase ? campaignPhaseLabel(phase) : "",
-      running: phase?.phase === "running",
+      status: incomplete ? "Incomplete" : phase ? campaignPhaseLabel(phase) : "",
+      running: incomplete ? false : phase?.phase === "running",
       roi: formatRoi(roi),
       roiColor: roi == null ? "#2A1714" : roi >= 0 ? "#1D6340" : "#9B2C1F",
       netColor: row.profitCents >= 0 ? "#1D6340" : "#9B2C1F",
@@ -158,24 +156,18 @@ export default async function AffiliateRoiPage({
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl">ROI</h2>
+          <h2 className="text-2xl font-medium">ROI</h2>
           <p className="mt-2 max-w-2xl text-sm text-brown">
             Cost, revenue, and profit for each campaign. These totals stay inside admin and do not change affiliate pay.
           </p>
           <p className="mt-3 text-[15px] font-medium text-ink">ROI = (revenue − cost) ÷ cost</p>
         </div>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Time range">
-          {ranges.map((item) => (
-            <Link
-              key={item.id}
-              href={roiHref(item.id)}
-              aria-current={range === item.id ? "true" : undefined}
-              className={`${pillClass} ${range === item.id ? "bg-ink text-white" : "border border-ink/20 bg-white text-ink hover:bg-background"}`}
-            >
-              {item.label}
-            </Link>
-          ))}
-        </div>
+        <DateRangeBar
+          range={range === "all" ? "this" : range}
+          label={rangeLabel(bounds.start, bounds.end)}
+          options={["this", "last", "90"]}
+          links={{ this: roiHref("this"), last: roiHref("last"), "90": roiHref("90") }}
+        />
       </div>
 
       {query.notice === "cost-added" && amount && addedName ? (
@@ -211,7 +203,7 @@ export default async function AffiliateRoiPage({
       </div>
 
       <section aria-labelledby="roi-table-title" className="min-w-0 rounded-[28px] bg-white px-4 pb-3 pt-4 sm:px-6 sm:pt-6">
-        <h3 id="roi-table-title" className="text-xl">
+        <h3 id="roi-table-title" className="text-xl font-semibold">
           Campaigns
         </h3>
         <p className="pt-2 text-sm text-brown">Open a campaign to see what it cost, what it brought in, and what drove it.</p>
@@ -293,7 +285,7 @@ export default async function AffiliateRoiPage({
       </section>
 
       <section aria-labelledby="roi-affiliates-title" className="min-w-0 rounded-[28px] bg-white px-4 pb-3 pt-4 sm:px-6 sm:pt-6">
-        <h3 id="roi-affiliates-title" className="text-xl">
+        <h3 id="roi-affiliates-title" className="text-xl font-semibold">
           Affiliates
         </h3>
         <p className="pt-2 text-sm text-brown">What each affiliate cost compared with the paid orders they brought in.</p>

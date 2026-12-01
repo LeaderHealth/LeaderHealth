@@ -118,6 +118,7 @@ export async function submitPostsAction(formData: FormData) {
       termsAccepted: String(formData.get("terms") ?? "") === "yes",
       agreementId: String(formData.get("agreement") ?? ""),
       postingMonth: String(formData.get("postingMonth") ?? ""),
+      campaignPost: String(formData.get("campaignPost") ?? "") === "yes",
     });
     sentId = ids[0] ?? "";
   } catch (error) {

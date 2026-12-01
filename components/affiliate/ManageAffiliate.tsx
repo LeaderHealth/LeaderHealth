@@ -131,7 +131,7 @@ export function ManageAffiliate({
                 tabIndex={-1}
                 className="relative max-h-[85vh] w-full max-w-3xl overflow-y-auto rounded-[28px] bg-white p-6 text-ink shadow-[0_24px_80px_rgba(51,17,16,0.22)] lg:h-[calc(100dvh-3rem)] lg:max-h-none lg:max-w-6xl"
               >
-                <h2 id={titleId} className="text-2xl">
+                <h2 id={titleId} className="text-2xl font-medium">
                   {name}
                 </h2>
                 <p className="mt-1 break-all text-sm text-brown">{email}</p>

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { MarkPaidButton } from "@/components/affiliate/MarkPaidButton";
+import { PayoutMonthPicker } from "@/components/affiliate/PayoutMonthPicker";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { PayoutTable, type PayoutTableRow, type PayoutTableStatus } from "@/components/affiliate/PayoutTable";
-import { loadUnfinishedCheckoutCount, UnfinishedCheckoutsTile } from "@/components/affiliate/UnfinishedCheckoutsTile";
+import { checkoutMonthBounds, countCheckoutsIn, UnfinishedCheckoutsTile } from "@/components/affiliate/UnfinishedCheckoutsTile";
 import { LAB_COMMISSIONS_ENABLED } from "@/lib/affiliate/code";
 import {
   deliverableLines,
@@ -11,8 +11,8 @@ import {
   type DeliverableLine,
 } from "@/lib/affiliate/deliverable-payments";
 import { formatCents } from "@/lib/affiliate/format";
-import { loadMarketingEvents, loadWebsitePayouts } from "@/lib/affiliate/marketing-events";
-import { eventPeriod, marketingPayoutParts, socialMonthCents, websiteMonthAmount } from "@/lib/affiliate/payment-rates";
+import { loadAllWebsitePayouts, loadMarketingEvents, loadWebsitePayouts } from "@/lib/affiliate/marketing-events";
+import { eventPeriod, marketingPayoutParts, payableWebsitePeriods, socialMonthCents, websiteMonthAmount } from "@/lib/affiliate/payment-rates";
 import { loadPaymentRates } from "@/lib/affiliate/payment-store";
 import { loadContentSubmissions } from "@/lib/affiliate/post-review";
 import {
@@ -21,17 +21,20 @@ import {
   formatPayoutMonth,
   loadPayoutRecords,
   normalizePayoutPeriod,
+  payoutChipNote,
   payoutLines,
   payoutMonths,
   type PayoutLine,
 } from "@/lib/affiliate/payouts";
 import { memo } from "@/lib/affiliate/memo";
-import { AffiliateStoreError, loadAffiliateOverview } from "@/lib/affiliate/store";
+import { AffiliateStoreError, loadAffiliateOverview, loadUncommissionedPendingOrders } from "@/lib/affiliate/store";
 import { adminHasFullAccess, adminSessionActor } from "@/lib/affiliate/session";
 import { approveDeliverablePaymentAction, adjustDeliverableAction, approvePayoutAction, forfeitDeliverableAction, markDeliverablePaidAction, markPayoutPaidAction, recheckDeliverableAction, reinstateDeliverableAction } from "../../actions";
 import { approveAgreementPayoutAction, approveWebsitePayoutAction, markAgreementPayoutPaidAction, markWebsitePayoutPaidAction } from "../../payment-actions";
+import { campaignPerformanceUnlocked, campaignPayouts } from "@/lib/affiliate/campaign-list";
+import { loadMarketingCampaignRecords } from "@/lib/affiliate/roi-store";
 import { agreementMonthEarning } from "@/lib/affiliate/agreement-earnings";
-import { loadAgreementPayouts } from "@/lib/affiliate/agreement-payouts";
+import { loadAllAgreementPayouts } from "@/lib/affiliate/agreement-payouts";
 import { loadAffiliateAgreements } from "@/lib/affiliate/agreements";
 import { ADMIN_ERRORS } from "../../messages";
 
@@ -68,6 +71,16 @@ function bucketRank(status: PayoutTableStatus) {
   return 4;
 }
 
+function paymentNotes(parts: { label: string; paidAt: string | null; reference: string }[]) {
+  return parts
+    .filter((part) => part.paidAt || part.reference.trim())
+    .map((part) => {
+      const when = formatPayoutDate(part.paidAt);
+      const body = [when === "—" ? "" : when, part.reference.trim()].filter(Boolean).join(" · ") || "Recorded";
+      return `${part.label} · ${body}`;
+    });
+}
+
 function postBucket(status: DeliverableLine["status"]): PayoutTableStatus | null {
   if (status === "pending") return "needs";
   if (status === "approved") return "approved";
@@ -75,6 +88,39 @@ function postBucket(status: DeliverableLine["status"]): PayoutTableStatus | null
   if (status === "hold" || status === "recheck") return "hold";
   if (status === "review" || status === "changes" || status === "waiting" || status === "measuring") return "waiting";
   return null;
+}
+
+function payoutMonthStatus(input: {
+  period: string;
+  currentPeriod: string;
+  totalCents: number;
+  counts: number;
+  campaignCents: number;
+  agreementStatus: "none" | "earned" | "approved" | "paid" | "short";
+  monthPostCount: number;
+  labPayable: "pending" | "approved" | null;
+  labPaid: boolean;
+  websiteStatus: "pending" | "approved" | "paid";
+  postStatuses: DeliverableLine["status"][];
+}): PayoutTableStatus | null {
+  if (input.totalCents === 0 && input.counts === 0 && input.monthPostCount === 0 && input.agreementStatus === "none" && input.campaignCents === 0) return null;
+  const buckets: PayoutTableStatus[] = [];
+  if (input.labPayable === "pending") buckets.push("needs");
+  if (input.labPayable === "approved") buckets.push("approved");
+  if (input.labPaid) buckets.push("paid");
+  if (input.websiteStatus === "paid") buckets.push("paid");
+  else if (input.websiteStatus === "approved") buckets.push("approved");
+  else if (input.counts > 0) buckets.push("needs");
+  if (input.campaignCents > 0) buckets.push("needs");
+  if (input.agreementStatus === "earned") buckets.push("needs");
+  else if (input.agreementStatus === "approved") buckets.push("approved");
+  else if (input.agreementStatus === "paid") buckets.push("paid");
+  else if (input.agreementStatus === "short" && input.period === input.currentPeriod) buckets.push("waiting");
+  for (const status of input.postStatuses) {
+    const bucket = postBucket(status);
+    if (bucket) buckets.push(bucket);
+  }
+  return [...buckets].sort((left, right) => bucketRank(left) - bucketRank(right))[0] ?? "paid";
 }
 
 const POST_ACTION_STATUSES = new Set<DeliverableLine["status"]>(["pending", "approved", "paid", "recheck", "hold", "forfeited"]);
@@ -253,45 +299,64 @@ export default async function AffiliatePayoutsPage({
   let affiliates: { code: string; name: string }[] = [];
   let posts: Awaited<ReturnType<typeof loadContentSubmissions>> = [];
   let payments: Awaited<ReturnType<typeof loadDeliverablePayments>> = [];
-  let events: Awaited<ReturnType<typeof loadMarketingEvents>> = [];
+  let allEvents: Awaited<ReturnType<typeof loadMarketingEvents>> = [];
   let websitePayouts: Awaited<ReturnType<typeof loadWebsitePayouts>> = [];
+  let allWebsitePayouts: Awaited<ReturnType<typeof loadAllWebsitePayouts>> = [];
   let rates: Awaited<ReturnType<typeof loadPaymentRates>> | null = null;
   let agreements: Awaited<ReturnType<typeof loadAffiliateAgreements>> = [];
-  let agreementPayouts: Awaited<ReturnType<typeof loadAgreementPayouts>> = [];
+  let allAgreementPayouts: Awaited<ReturnType<typeof loadAllAgreementPayouts>> = [];
+  let records: Awaited<ReturnType<typeof loadMarketingCampaignRecords>> = [];
   let marketingError = "";
   const month = normalizePayoutPeriod(query.month) ?? currentPayoutPeriod();
-  const unfinishedCheckouts = await loadUnfinishedCheckoutCount();
+  const bounds = checkoutMonthBounds(month);
+  const pending = await memo("unpaid-orders", () => loadUncommissionedPendingOrders()).catch(() => null);
+  const unfinishedCheckouts = countCheckoutsIn(pending ? pending.values() : null, bounds.start, bounds.end);
   try {
     const [overview, payouts] = await Promise.all([
       memo("admin-overview", () => loadAffiliateOverview()),
       memo("payout-records:all", () => loadPayoutRecords()),
     ]);
     affiliates = overview.affiliates.map((affiliate) => ({ code: affiliate.code, name: affiliate.name }));
-    months = [...new Set([month, ...payoutMonths(overview.conversions, payouts)])].sort((left, right) => right.localeCompare(left));
     allLines = payoutLines({
       affiliates: overview.affiliates,
       orders: overview.conversions,
       payouts,
     });
     lines = allLines.filter((line) => line.period === month);
+    months = [...new Set([month, ...payoutMonths(overview.conversions, payouts)])].sort((left, right) => right.localeCompare(left));
     try {
-      const [loadedPosts, loadedPayments, loadedEvents, loadedWebsite, loadedRates, loadedAgreements, loadedAgreementPayouts] = await Promise.all([
+      const [loadedPosts, loadedPayments, loadedEvents, loadedWebsite, loadedAllWebsite, loadedRates, loadedAgreements, loadedAgreementPayouts, loadedRecords] = await Promise.all([
         memo("submissions:all", () => loadContentSubmissions()),
         memo("payments:all", () => loadDeliverablePayments()),
-        memo(`marketing-events:${month}`, () => loadMarketingEvents({ period: month })),
+        memo("marketing-events:all", () => loadMarketingEvents({ all: true })),
         memo(`website-payouts-period:${month}`, () => loadWebsitePayouts(month)),
+        memo("website-payouts:all", () => loadAllWebsitePayouts()),
         memo("payment-rates", () => loadPaymentRates()),
         memo("agreements:all", () => loadAffiliateAgreements()),
-        memo(`agreement-payouts-period:${month}`, () => loadAgreementPayouts(month)),
+        memo("agreement-payouts:all", () => loadAllAgreementPayouts()),
+        memo("campaign-records", () => loadMarketingCampaignRecords()),
       ]);
       agreements = loadedAgreements;
-      agreementPayouts = loadedAgreementPayouts;
+      allAgreementPayouts = loadedAgreementPayouts;
       posts = loadedPosts;
       payments = loadedPayments;
-      events = loadedEvents;
+      allEvents = loadedEvents;
       websitePayouts = loadedWebsite;
+      allWebsitePayouts = loadedAllWebsite;
       rates = loadedRates;
-      marketing = deliverableLines({ affiliates: overview.affiliates, posts, payments });
+      records = loadedRecords;
+      const websitePeriods = rates ? payableWebsitePeriods(allEvents, rates, allWebsitePayouts) : allWebsitePayouts.map((row) => row.period);
+      months = [...new Set([month, ...payoutMonths(overview.conversions, payouts, websitePeriods)])].sort((left, right) => right.localeCompare(left));
+      const payoutsByCode = new Map<string, ReturnType<typeof campaignPayouts>>();
+      const payoutsFor = (code: string) => {
+        const found = payoutsByCode.get(code);
+        if (found) return found;
+        const next = campaignPayouts({ records, code, posts });
+        payoutsByCode.set(code, next);
+        return next;
+      };
+      const payablePosts = posts.filter((post) => campaignPerformanceUnlocked(payoutsFor(post.code), post.campaign));
+      marketing = deliverableLines({ affiliates: overview.affiliates, posts: payablePosts, payments });
     } catch (caught) {
       marketingError = caught instanceof Error ? "Could not load marketing payments." : "Could not load marketing payments.";
     }
@@ -300,34 +365,50 @@ export default async function AffiliatePayoutsPage({
     months = [month];
   }
 
-  const approvedCodes = new Set(lines.filter((line) => line.status === "approved").map((line) => line.code));
-  const rows: PayoutTableRow[] = affiliates.flatMap((affiliate) => {
+  const currentPeriod = currentPayoutPeriod();
+  const campaignCache = new Map<string, ReturnType<typeof campaignPayouts>>();
+  function campaignRowsFor(code: string) {
+    const found = campaignCache.get(code);
+    if (found) return found;
+    const next = campaignPayouts({ records, code, posts });
+    campaignCache.set(code, next);
+    return next;
+  }
+  function factsFor(code: string, period: string) {
+    const campaignRows = campaignRowsFor(code);
+    const campaignCents = campaignRows
+      .filter((row) => row.earnedCents > 0 && (row.earnedOn || paidOn).startsWith(period))
+      .reduce((sum, row) => sum + row.earnedCents, 0);
     const social = socialMonthCents({
-      period: month,
-      posts: posts.filter((post) => post.code === affiliate.code),
-      payments: payments.filter((payment) => payment.code === affiliate.code),
+      period,
+      posts: posts.filter((post) => post.code === code && campaignPerformanceUnlocked(campaignRows, post.campaign)),
+      payments: payments.filter((payment) => payment.code === code),
     });
-    const snapshot = websitePayouts.find((row) => row.code === affiliate.code) ?? null;
+    const snapshot = period === month
+      ? websitePayouts.find((row) => row.code === code) ?? null
+      : allWebsitePayouts.find((row) => row.code === code && row.period === period) ?? null;
+    const periodEvents = allEvents.filter((event) => eventPeriod(event.createdAt) === period);
     const website = rates
-      ? websiteMonthAmount({ events, code: affiliate.code, period: month, rates, snapshot })
+      ? websiteMonthAmount({ events: periodEvents, code, period, rates, snapshot })
       : { clicks: 0, pageViews: 0, amountCents: 0, status: "pending" as const };
-    const labLines = lines.filter((line) => line.code === affiliate.code);
+    const labLines = allLines.filter((line) => line.code === code && line.period === period);
     const labPayable = labLines.find((line) => line.status !== "paid");
     const labPaid = labLines.find((line) => line.status === "paid");
     const labCents = labLines.reduce((sum, line) => sum + line.earnedCents, 0);
     const counts = website.clicks + website.pageViews;
+    const agreementSaved = allAgreementPayouts.find((row) => row.code === code && row.period === period) ?? null;
     const monthly = agreementMonthEarning({
       agreements,
       posts,
-      code: affiliate.code,
-      period: month,
-      snapshot: agreementPayouts.find((row) => row.code === affiliate.code) ?? null,
+      code,
+      period,
+      snapshot: agreementSaved,
     });
     const monthPosts = marketing.filter((line) => {
-      if (line.code !== affiliate.code) return false;
+      if (line.code !== code) return false;
       const payment = payments.find((item) => item.postId === line.postId);
       const post = posts.find((item) => item.id === line.postId);
-      return eventPeriod(line.paidAt ?? payment?.approvedAt ?? payment?.paidAt ?? post?.publishedAt ?? "") === month;
+      return eventPeriod(line.paidAt ?? payment?.approvedAt ?? payment?.paidAt ?? post?.publishedAt ?? "") === period;
     });
     const marketingPay = marketingPayoutParts({
       socialCents: social.socialCents,
@@ -336,24 +417,27 @@ export default async function AffiliatePayoutsPage({
       socialNote: monthPosts.length === 1 ? monthPosts[0].label : monthPosts.length > 1 ? `${monthPosts.length} posts this month` : "Views and engagements this month",
       baseNote: monthly.status === "none" ? "No monthly posting rate this month" : `Posting rate ${formatCents(monthly.rateCents)} · ${monthly.verifiedPosts} of ${monthly.requiredPosts} posts verified`,
     });
-    const totalCents = marketingPay.socialAndBaseCents + website.amountCents + labCents;
-    if (totalCents === 0 && counts === 0 && monthPosts.length === 0 && monthly.status === "none") return [];
-    const buckets: PayoutTableStatus[] = [];
-    if (labPayable?.status === "pending") buckets.push("needs");
-    if (labPayable?.status === "approved") buckets.push("approved");
-    if (labPaid) buckets.push("paid");
-    if (website.status === "paid") buckets.push("paid");
-    else if (website.status === "approved") buckets.push("approved");
-    else if (counts > 0) buckets.push("needs");
-    if (monthly.status === "earned") buckets.push("needs");
-    else if (monthly.status === "approved") buckets.push("approved");
-    else if (monthly.status === "paid") buckets.push("paid");
-    else if (monthly.status === "short" && month === currentPayoutPeriod()) buckets.push("waiting");
-    for (const post of monthPosts) {
-      const bucket = postBucket(post.status);
-      if (bucket) buckets.push(bucket);
-    }
-    const status = [...buckets].sort((left, right) => bucketRank(left) - bucketRank(right))[0] ?? "paid";
+    const totalCents = marketingPay.socialAndBaseCents + website.amountCents + labCents + campaignCents;
+    const status = payoutMonthStatus({
+      period,
+      currentPeriod,
+      totalCents,
+      counts,
+      campaignCents,
+      agreementStatus: monthly.status,
+      monthPostCount: monthPosts.length,
+      labPayable: labPayable?.status === "pending" || labPayable?.status === "approved" ? labPayable.status : null,
+      labPaid: Boolean(labPaid),
+      websiteStatus: website.status,
+      postStatuses: monthPosts.map((post) => post.status),
+    });
+    return { campaignCents, social, website, labPayable, labPaid, labCents, counts, monthly, monthPosts, marketingPay, totalCents, status, agreementSaved };
+  }
+  const approvedCodes = new Set(lines.filter((line) => line.status === "approved").map((line) => line.code));
+  const rows: PayoutTableRow[] = affiliates.flatMap((affiliate) => {
+    const facts = factsFor(affiliate.code, month);
+    if (!facts.status) return [];
+    const { campaignCents, social, website, labPayable, labPaid, labCents, counts, monthly, monthPosts, totalCents, status, agreementSaved } = facts;
     const steps: string[] = [];
     if (canPay && labPayable) steps.push("lab");
     if (canPay && website.status === "pending" && counts > 0) steps.push("website");
@@ -364,10 +448,28 @@ export default async function AffiliatePayoutsPage({
       if (post.status === "pending" || post.status === "approved") steps.push(post.postId);
     }
     const primary = steps[0] ?? "";
-    const paidLine = labPaid ?? monthPosts.find((post) => post.status === "paid");
-    const paidWhen = paidLine && "paidAt" in paidLine ? formatPayoutDate(paidLine.paidAt) : "";
-    const paidRef = paidLine && "reference" in paidLine ? paidLine.reference : "";
-    const detail = status === "paid" ? [paidWhen === "—" ? "" : paidWhen, paidRef].filter(Boolean).join(" · ") : status === "waiting" ? "Still counting" : status === "approved" ? "Not sent yet" : status === "hold" ? "" : month === currentPayoutPeriod() ? "Month still open" : "Earned, not approved yet";
+    const websiteSaved = websitePayouts.find((row) => row.code === affiliate.code) ?? null;
+    const notes = paymentNotes([
+      ...(agreementSaved?.status === "paid" ? [{ label: "Agreement", paidAt: agreementSaved.paidAt, reference: agreementSaved.reference }] : []),
+      ...monthPosts.filter((post) => post.status === "paid").map((post) => ({ label: post.label || "Social", paidAt: post.paidAt, reference: post.reference })),
+      ...(websiteSaved?.status === "paid" ? [{ label: "Website", paidAt: websiteSaved.paidAt, reference: websiteSaved.reference }] : []),
+      ...(labPaid ? [{ label: "Lab", paidAt: labPaid.paidAt, reference: labPaid.reference }] : []),
+    ]);
+    const openMonth = month === currentPeriod;
+    const detail =
+      status === "paid" || (status === "waiting" && totalCents === 0 && !openMonth)
+        ? ""
+        : status === "waiting"
+          ? openMonth
+            ? "Month still open"
+            : "Still counting"
+          : status === "approved"
+            ? "Not sent yet"
+            : status === "hold"
+              ? ""
+              : openMonth
+                ? "Month still open"
+                : "Earned, not approved yet";
     const websiteApprove = (
       <form action={approveWebsitePayoutAction}>
         <input type="hidden" name="code" value={affiliate.code} />
@@ -445,12 +547,14 @@ export default async function AffiliatePayoutsPage({
         key: affiliate.code,
         name: affiliate.name,
         agreementCents: monthly.earnedCents,
+        campaignCents,
         socialCents: social.socialCents + social.adjustmentCents,
         websiteCents: website.amountCents,
         labCents,
         totalCents,
         status,
         detail,
+        notes,
         action,
         record,
         extra:
@@ -491,44 +595,27 @@ export default async function AffiliatePayoutsPage({
   const holdCount = bucketCount("hold");
   const paidCount = bucketCount("paid");
   function chipNote(period: string) {
-    if (period === month) {
-      if (rows.length === 0) return "Nothing yet";
-      const unpaid = rows.filter((row) => row.status !== "paid").length;
-      return unpaid === 0 ? "All paid" : `${unpaid} not paid yet`;
-    }
-    const monthLines = allLines.filter((line) => line.period === period);
-    const unpaid = new Set(monthLines.filter((line) => line.status !== "paid").map((line) => line.code)).size;
-    if (unpaid > 0) return `${unpaid} not paid yet`;
-    if (monthLines.some((line) => line.status === "paid")) return "All paid";
-    return "Nothing yet";
+    const chipRows = affiliates.flatMap((affiliate) => {
+      const facts = factsFor(affiliate.code, period);
+      return facts.status ? [{ status: facts.status, cents: facts.totalCents }] : [];
+    });
+    return payoutChipNote(chipRows, { current: period === currentPeriod });
   }
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end gap-4">
         <div className="min-w-[16rem] flex-1">
-          <h2 className="text-[30px] font-normal">Payouts</h2>
+          <h2 className="text-[30px] font-medium">Payouts</h2>
           <p className="mt-1.5 max-w-xl text-[15px] text-[#4a3a37]">
-            {canPay ? "Each total adds agreement pay, social performance, website traffic, and lab commission. Approve it, send the money, then record it here." : "Approving and recording a payment is limited to main admins and admins."}
+            {canPay ? "Each total adds agreement pay, campaign pay, social performance, website traffic, and lab commission. An earned campaign fee stays in Needs approval. Approve the other amounts, send the money, then record it here." : "Approving and recording a payment is limited to main admins and admins."}
             {LAB_COMMISSIONS_ENABLED ? "" : " Lab commission is not active."}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Month">
-          {months.map((item) => {
-            const selected = item === month;
-            return (
-              <Link
-                key={item}
-                href={`/admin/affiliates/payouts?month=${item}`}
-                aria-current={selected ? "true" : undefined}
-                className={`inline-flex min-w-[170px] flex-col rounded-2xl border px-4 py-2 text-left ${selected ? "border-ink bg-ink text-white" : "border-[#cdbdbA] bg-white text-ink hover:bg-background"}`}
-              >
-                <span className="text-[15px] font-semibold">{formatPayoutMonth(item)}</span>
-                <span className={`text-[13px] ${selected ? "text-white/85" : "text-[#6b5a57]"}`}>{chipNote(item)}</span>
-              </Link>
-            );
-          })}
-        </div>
+        <PayoutMonthPicker
+          selected={month}
+          months={months.map((item) => ({ period: item, label: formatPayoutMonth(item), note: chipNote(item) }))}
+        />
       </div>
 
       {notice ? <TimedNotice message={notice} query="notice" /> : null}
@@ -560,9 +647,9 @@ export default async function AffiliatePayoutsPage({
         <section className="flex flex-col gap-1 rounded-[20px] border-2 border-transparent bg-white px-[18px] py-4">
           <h3 className="text-sm text-[#4a3a37]">Not ready</h3>
           <p className="text-[28px]">{formatCents(waitingCents)}</p>
-          <p className="text-[13px] text-[#6b5a57]">Still counting</p>
+          <p className="text-[13px] text-[#6b5a57]">{month === currentPeriod || waitingCents > 0 ? "Still counting" : "Nothing left to send"}</p>
         </section>
-        <UnfinishedCheckoutsTile count={unfinishedCheckouts} className="border-2 border-transparent" />
+        <UnfinishedCheckoutsTile count={unfinishedCheckouts} note={formatPayoutMonth(month)} className="border-2 border-transparent" />
       </div>
 
       <PayoutTable month={month} title={formatPayoutMonth(month)} rows={rows} />

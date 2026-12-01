@@ -86,6 +86,24 @@ export function campaignDates(startsOn: string, endsOn: string) {
   return "No dates";
 }
 
+function joinFields(items: string[]) {
+  if (items.length <= 1) return items[0] ?? "";
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+}
+
+export function campaignIncompleteLine(input: { status?: string; startsOn: string; endsOn: string; invited: number }) {
+  if (input.status === "draft") return "";
+  const missing: string[] = [];
+  if (!input.startsOn) missing.push("start date");
+  if (!input.endsOn) missing.push("end date");
+  if (input.invited <= 0) missing.push("invited affiliates");
+  if (missing.length === 0) return "";
+  const phrase = `Incomplete · missing ${joinFields(missing)}`;
+  if (input.startsOn && input.endsOn) return `${campaignDates(input.startsOn, input.endsOn)} · ${phrase}`;
+  return phrase;
+}
+
 export function campaignPhaseLabel(detail: { phase: CampaignPhase; day: number; days: number }, long = false) {
   if (detail.phase === "ended") return "Ended";
   if (detail.phase === "upcoming") return "Upcoming";
@@ -210,7 +228,8 @@ export function campaignRoiDetail(input: {
 }
 
 export function campaignAdvice(detail: CampaignRoiDetail) {
-  if (detail.affiliates.length === 0) return "Assign affiliates to this campaign so it can start earning.";
+  const incomplete = campaignIncompleteLine({ startsOn: detail.startsOn, endsOn: detail.endsOn, invited: detail.affiliates.length });
+  if (incomplete) return incomplete;
   if (detail.phase === "upcoming") return `Starts ${campaignDay(detail.startsOn)}. Results appear once posts go live.`;
   if (detail.costCents <= 0) return "Add this campaign’s costs to see its return.";
   const missing = detail.required - detail.verified;

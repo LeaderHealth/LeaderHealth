@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import {
   acceptAgreement,
   AgreementError,
+  copyAgreementDraft,
   deleteAgreementDraft,
   endAgreement,
   markAgreementAwaiting,
@@ -17,7 +18,9 @@ import {
   withdrawAgreement,
 } from "@/lib/affiliate/agreements";
 import { agreementSendError } from "@/lib/affiliate/agreement-partnership";
+import { agreementChangeDetail } from "@/lib/affiliate/agreement-edit";
 import { noteComplianceEvent } from "@/lib/affiliate/compliance-log";
+import { affiliateEmailConfigured, sendAgreementRevisedEmail } from "@/lib/affiliate/email";
 import { acknowledgeAgreementDisclosure } from "@/lib/affiliate/disclosures";
 import { normalizeAffiliateCode } from "@/lib/affiliate/code";
 import { adminAccountEmail, adminIsSignedIn, adminSessionActor } from "@/lib/affiliate/session";
@@ -47,6 +50,7 @@ function termsFrom(formData: FormData) {
     effectiveOn: formData.get("effectiveOn"),
     expiresOn: formData.get("expiresOn"),
     monthlyAmount: formData.get("monthlyAmount"),
+    campaignAmount: formData.get("campaignAmount"),
     platforms: formData.getAll("platform"),
     postMix: formData.getAll("postMix"),
     guidelines: formData.get("guidelines"),
@@ -69,6 +73,11 @@ function pdfFrom(formData: FormData) {
 function wizardStep(formData: FormData) {
   const step = formData.get("returnStep");
   return step === "1" || step === "2" || step === "3" ? step : "";
+}
+
+function agreementTarget(formData: FormData) {
+  const id = formData.get("agreementId");
+  return typeof id === "string" ? id : "";
 }
 
 function agreementsPage(code: string, kind: "error" | "notice", value: string, step = "") {
@@ -104,13 +113,29 @@ export async function saveAgreementAction(formData: FormData) {
   const step = wizardStep(formData);
   const name = await affiliateName(code);
   const terms = termsFrom(formData);
+  let saved: Awaited<ReturnType<typeof saveAgreementDraft>>;
   try {
-    await saveAgreementDraft(code, terms, pdfFrom(formData));
+    saved = await saveAgreementDraft(code, terms, pdfFrom(formData), agreementTarget(formData));
   } catch (error) {
     fail(code, error, step);
   }
-  await noteComplianceEvent({ actor: await actor(), action: "agreement-saved", code, detail: `${name} agreement saved.` });
-  done(code, "agreement-saved", step);
+  const detail =
+    saved.before && saved.after ? `${name}. ${agreementChangeDetail(saved.before, saved.after)}`.slice(0, 500) : `${name} agreement saved.`;
+  if (saved.kind === "created") {
+    await noteComplianceEvent({ actor: await actor(), action: "agreement-saved", code, detail: `${name} agreement saved.` });
+  } else {
+    await noteComplianceEvent({ actor: await actor(), action: "agreement-revised", code, detail });
+  }
+  if (saved.kind === "revised") {
+    try {
+      const affiliate = await getAffiliate(code);
+      if (affiliate?.email && affiliateEmailConfigured()) await sendAgreementRevisedEmail(affiliate.email);
+    } catch (error) {
+      console.error("[affiliate] agreement revision email failed", error instanceof Error ? error.message : "unknown");
+    }
+  }
+  const notice = saved.kind === "revised" ? "agreement-revised" : saved.kind === "signed" ? "agreement-signed-saved" : saved.source === "awaiting_signature" ? "agreement-updated" : "agreement-saved";
+  done(code, notice, step);
 }
 
 export async function markAgreementWaitingAction(formData: FormData) {
@@ -121,11 +146,11 @@ export async function markAgreementWaitingAction(formData: FormData) {
   const terms = termsFrom(formData);
   if (agreementSendError(terms)) redirect(agreementsPage(code, "error", "agreement-invalid", step));
   try {
-    await markAgreementAwaiting(code, terms, pdfFrom(formData));
+    await markAgreementAwaiting(code, terms, pdfFrom(formData), agreementTarget(formData));
   } catch (error) {
     if (error instanceof AgreementError && error.code === "pdf") {
       try {
-        await saveAgreementDraft(code, terms);
+        await saveAgreementDraft(code, terms, { file: null, remove: false }, agreementTarget(formData));
       } catch (saveError) {
         fail(code, saveError, step);
       }
@@ -231,6 +256,25 @@ export async function endAgreementAction(formData: FormData) {
     detail: `${name} agreement ended. ${typeof note === "string" ? note : ""}`.trim(),
   });
   done(code, "agreement-ended", wizardStep(formData));
+}
+
+export async function copyAgreementDraftAction(formData: FormData) {
+  await requireAdmin();
+  const code = agreementCode(formData);
+  const name = await affiliateName(code);
+  const amendment = formData.get("amendment") === "1";
+  try {
+    await copyAgreementDraft(code, formData.get("agreementId"), amendment);
+  } catch (error) {
+    fail(code, error);
+  }
+  await noteComplianceEvent({
+    actor: await actor(),
+    action: "agreement-revised",
+    code,
+    detail: amendment ? `${name} new version started. The accepted agreement is unchanged.` : `${name} agreement copied as a new draft. The earlier agreement is unchanged.`,
+  });
+  done(code, amendment ? "agreement-amendment" : "agreement-copied");
 }
 
 export async function replaceAgreementAction(formData: FormData) {

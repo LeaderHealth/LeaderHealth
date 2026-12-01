@@ -8,6 +8,7 @@ import { MyAgreement, type MyAgreementCard } from "@/components/affiliate/MyAgre
 import type { AgreementView } from "@/components/affiliate/agreement-types";
 import { LAB_COMMISSIONS_ENABLED } from "@/lib/affiliate/code";
 import { agreementMonthPeriods } from "@/lib/affiliate/agreement-earnings";
+import { verifiedPostsSubject } from "@/lib/affiliate/agreement-pay";
 import { affiliateAgreementPlace, presentAgreement } from "@/lib/affiliate/agreement-view";
 import { loadAffiliateAgreements, utcAgreementToday } from "@/lib/affiliate/agreements";
 import { agreementBoardPeriod, agreementMonthBoard, type AgreementBoardPost } from "@/lib/affiliate/post-agreement";
@@ -28,6 +29,7 @@ export const dynamic = "force-dynamic";
 const errors: Record<string, string> = {
   question: "Write your question first.",
   accept: "Read the agreement and check the box before accepting.",
+  signature: "Sign in the box before accepting.",
   "question-open": "This agreement can’t be accepted until Leader Health replies to your question.",
   status: "That agreement isn’t waiting for your review anymore. Reload to see the latest version.",
   unavailable: "That couldn’t be saved right now. Try again.",
@@ -95,7 +97,7 @@ export default async function AffiliateContractsPage({ searchParams }: { searchP
             <AgreementGroup
               id="accepted-agreements"
               title="Accepted"
-              description="Accepted agreements, including one Leader Health recorded after you accepted outside the portal."
+              description="Accepted agreements, including any Leader Health recorded after you accepted outside the portal."
               empty="You haven’t accepted an agreement yet."
               filled={accepted.length > 0}
             >
@@ -112,7 +114,7 @@ export default async function AffiliateContractsPage({ searchParams }: { searchP
                         <span className="rounded-full bg-[#EFEAE9] px-3 py-1 text-xs font-medium text-[#4A3A37]">{agreement.phase === "ended" ? "Ended early" : "Expired"}</span>
                       </summary>
                       <div className="mt-4">
-                        <AgreementSummary agreement={agreement} commission={payLabel} pdfHref={pdfHref(agreement)} />
+                        <AgreementSummary agreement={agreement} commission={payLabel} pdfHref={pdfHref(agreement)} signatureHref={signatureHref(agreement)} />
                       </div>
                       <PastQuestions agreement={agreement} />
                     </details>
@@ -145,7 +147,7 @@ function AgreementGroup({
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <div className="flex flex-col gap-0.5">
-        <h3 id={id} className="text-lg font-medium">{title}</h3>
+        <h3 id={id} className="text-lg font-semibold">{title}</h3>
         <p className="text-sm text-[#4A3A37]">{description}</p>
       </div>
       {filled ? children : <p className="rounded-[24px] bg-white p-5 text-[15px] text-[#4A3A37]">{empty}</p>}
@@ -217,6 +219,7 @@ function blankCard(agreement: AgreementView, mode: MyAgreementCard["mode"]): MyA
     guidelines: agreement.guidelines,
     fileName: agreement.fileName,
     pdfHref: pdfHref(agreement),
+    signatureHref: signatureHref(agreement),
     openQuestion: agreement.openQuestion,
     questions: agreement.questions,
     summary: "",
@@ -225,6 +228,7 @@ function blankCard(agreement: AgreementView, mode: MyAgreementCard["mode"]): MyA
     payText: "",
     slots: [],
     noMonth: false,
+    campaignPay: agreement.campaignPay,
   };
 }
 
@@ -251,12 +255,16 @@ function activeCard(agreement: AgreementView, posts: ContentSubmission[], today:
     ? "This agreement has no full month, so the monthly amount is not earned."
     : agreement.postTotal > 0 && verified === agreement.postTotal
       ? `${monthly} for ${name} is approved and will be sent to you manually.`
-      : `${name}’s ${monthly} is paid once all ${agreement.postTotal} are verified.`;
+      : `${name}’s ${monthly} is paid once ${verifiedPostsSubject(agreement.postTotal)} verified.`;
   return card;
 }
 
 function pdfHref(agreement: AgreementView) {
   return agreement.file ? `/affiliates/agreement-file?agreement=${encodeURIComponent(agreement.id)}` : null;
+}
+
+function signatureHref(agreement: AgreementView) {
+  return agreement.signature ? `/affiliates/agreement-signature?agreement=${encodeURIComponent(agreement.id)}` : null;
 }
 
 function PastQuestions({ agreement }: { agreement: AgreementView }) {

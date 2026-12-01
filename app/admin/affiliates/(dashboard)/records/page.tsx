@@ -119,7 +119,7 @@ export default async function ComplianceRecordsPage({
   return (
     <div className="space-y-4">
       <section className="rounded-[28px] bg-white p-4 sm:p-8">
-        <h2 className="text-2xl">Compliance records</h2>
+        <h2 className="text-2xl font-medium">Compliance records</h2>
         <p className="mt-2 max-w-2xl text-sm text-brown">
           Account changes, payment authorizations, marketing reports, disclosure reviews, and correction requests. Records are kept and are not edited.
         </p>
@@ -164,7 +164,7 @@ export default async function ComplianceRecordsPage({
       <section className="min-w-0 rounded-[28px] bg-white" aria-labelledby="compliance-events-title">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 pt-4">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 id="compliance-events-title" className="text-2xl">
+            <h2 id="compliance-events-title" className="text-2xl font-medium">
               History
             </h2>
             {matches.length > 0 ? (

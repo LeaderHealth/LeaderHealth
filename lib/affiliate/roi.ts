@@ -5,7 +5,7 @@ export const ROI_UNASSIGNED = "No promo code";
 
 const CAMPAIGN_NAME = /^[A-Za-z0-9][A-Za-z0-9 '&.,-]{0,59}$/;
 
-export type RoiRange = "30" | "90" | "all";
+export type RoiRange = "this" | "last" | "90" | "all";
 
 export type RoiOrder = {
   promoCode: string;
@@ -81,7 +81,7 @@ export type CampaignWindow = {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function roiRange(value: unknown): RoiRange {
-  return value === "30" || value === "90" ? value : "all";
+  return value === "last" || value === "90" ? value : "this";
 }
 
 export function roiCampaignName(value: unknown) {
@@ -172,8 +172,11 @@ export function roiInRange(value: string | null, range: RoiRange, now: number) {
   const time = Date.parse(value);
   if (Number.isNaN(time)) return false;
   if (range === "all") return true;
-  const days = range === "30" ? 30 : 90;
-  return time >= now - days * DAY_MS;
+  if (range === "90") return time >= now - 90 * DAY_MS;
+  const today = new Date(now);
+  const thisStart = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1);
+  if (range === "this") return time >= thisStart;
+  return time >= Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1) && time < thisStart;
 }
 
 function campaignKey(value: string) {

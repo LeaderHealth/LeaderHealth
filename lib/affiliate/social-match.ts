@@ -1,4 +1,5 @@
 import { normalizeAffiliateCode } from "./code";
+import { youtubeVideoId } from "./compliance-rules";
 import {
   currentReportMonth,
   marketingReportFields,
@@ -56,6 +57,9 @@ export function canonicalPostUrl(value: string) {
 
 export function samePublishedPost(left: string | null, right: string | null) {
   if (!left || !right) return false;
+  const leftYouTube = youtubeVideoId(left);
+  const rightYouTube = youtubeVideoId(right);
+  if (leftYouTube || rightYouTube) return Boolean(leftYouTube && leftYouTube === rightYouTube);
   const a = canonicalPostUrl(left);
   const b = canonicalPostUrl(right);
   if (a && b && a === b) return true;
@@ -77,9 +81,7 @@ export function textHasTrackingCode(text: string, code: string) {
 
 export function postMatchesCampaign(post: Pick<SocialPost, "caption" | "links" | "permalink">, code: string, proofUrls: readonly string[]) {
   if ([post.caption, ...post.links].some((text) => textHasTrackingCode(text, code))) return true;
-  const permalink = canonicalPostUrl(post.permalink);
-  if (!permalink) return false;
-  return proofUrls.some((url) => canonicalPostUrl(url) === permalink);
+  return proofUrls.some((url) => samePublishedPost(post.permalink, url));
 }
 
 export function selectCampaignPosts(posts: readonly SocialPost[], code: string, proofUrls: readonly string[]) {

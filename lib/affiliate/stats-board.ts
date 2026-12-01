@@ -6,11 +6,11 @@ export type StatsBoardPost = {
   campaign: string;
   agreementLabel: string;
   postedOn: string;
-  views: number;
-  likes: number;
-  comments: number;
-  shares: number;
-  saves: number;
+  views: number | null;
+  likes: number | null;
+  comments: number | null;
+  shares: number | null;
+  saves: number | null;
 };
 
 export type StatsBoardDay = {
@@ -88,20 +88,135 @@ export function fullDay(day: string) {
 }
 
 export function rangeLabel(start: string, end: string) {
+  if (start === end) return fullDay(start);
   const sameYear = start.slice(0, 4) === end.slice(0, 4);
   return `${sameYear ? shortDay(start) : fullDay(start)} – ${fullDay(end)}`;
+}
+
+export function friendlyRange(start: string, end: string, today: string) {
+  const monthLast = new Date(Date.UTC(Number(start.slice(0, 4)), Number(start.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  if (start.endsWith("-01") && end === monthLast) {
+    return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${start}T00:00:00.000Z`));
+  }
+  if (end === today) return start === today ? `Today, ${shortDay(today)}` : `${shortDay(start)} – today`;
+  return rangeLabel(start, end);
+}
+
+export function axisTicks(points: readonly string[]) {
+  return {
+    start: points[0] ?? "",
+    middle: points.length > 2 ? points[Math.floor(points.length / 2)] ?? "" : "",
+    end: points.length > 1 ? points.at(-1) ?? "" : "",
+  };
+}
+
+export type AppliedRange = "this" | "last" | "90" | "custom";
+
+function monthPeriod(day: string, delta: number) {
+  const year = Number(day.slice(0, 4));
+  const month = Number(day.slice(5, 7));
+  const date = new Date(Date.UTC(year, month - 1 + delta, 1));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+function monthBounds(period: string) {
+  const year = Number(period.slice(0, 4));
+  const month = Number(period.slice(5, 7));
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return { start: `${period}-01`, end: `${period}-${String(last).padStart(2, "0")}` };
+}
+
+export function appliedBounds(today: string, range: AppliedRange, customFrom = "", customTo = "") {
+  if (range === "last") return monthBounds(monthPeriod(today, -1));
+  if (range === "90") return { start: shiftDay(today, -89), end: today };
+  if (range === "custom") {
+    const end = /^\d{4}-\d{2}-\d{2}$/.test(customTo) && customTo < today ? customTo : today;
+    const requested = /^\d{4}-\d{2}-\d{2}$/.test(customFrom) && customFrom <= end ? customFrom : shiftDay(end, -29);
+    const start = requested < shiftDay(end, -179) ? shiftDay(end, -179) : requested;
+    return { start, end };
+  }
+  return { start: `${today.slice(0, 7)}-01`, end: today };
+}
+
+export function previousBounds(bounds: { start: string; end: string }, range: AppliedRange) {
+  if (range === "this" || range === "last") return monthBounds(monthPeriod(bounds.start, -1));
+  const length = inclusiveDays(bounds.start, bounds.end).length;
+  const end = shiftDay(bounds.start, -1);
+  return { start: shiftDay(end, -(length - 1)), end };
+}
+
+export function inclusiveDays(start: string, end: string) {
+  const days: string[] = [];
+  let cursor = start;
+  while (cursor <= end && days.length < 400) {
+    days.push(cursor);
+    cursor = shiftDay(cursor, 1);
+  }
+  return days;
+}
+
+export function appliedVersus(range: AppliedRange) {
+  if (range === "90") return "vs. previous 90 days";
+  if (range === "custom") return "vs. the previous range";
+  return "vs. last month";
 }
 
 function inDays(day: string, days: string[]) {
   return days.includes(day);
 }
 
-function countOf(value: number | null | undefined) {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+export function storedMetric(value: number | null | undefined): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+  return Math.floor(value);
+}
+
+export function sumStored(values: readonly (number | null | undefined)[]): number | null {
+  let total = 0;
+  let seen = false;
+  for (const value of values) {
+    const stored = storedMetric(value);
+    if (stored == null) continue;
+    seen = true;
+    total += stored;
+  }
+  return seen ? total : null;
+}
+
+export function metricFigure(value: number | null | undefined) {
+  const stored = storedMetric(value);
+  return stored == null ? "" : compactCount(stored);
 }
 
 export function postEngagement(post: Pick<StatsBoardPost, "likes" | "comments" | "shares" | "saves">) {
-  return countOf(post.likes) + countOf(post.comments) + countOf(post.shares) + countOf(post.saves);
+  return (storedMetric(post.likes) ?? 0) + (storedMetric(post.comments) ?? 0) + (storedMetric(post.shares) ?? 0) + (storedMetric(post.saves) ?? 0);
+}
+
+export function boardPlatform(format: string | null, postUrl: string | null): StatsBoardPost["platform"] {
+  if (format === "tiktok") return "tiktok";
+  if (format === "instagram_post" || format === "instagram_reel") return "instagram";
+  if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video") return "facebook";
+  if (format === "youtube_short" || format === "youtube_video") return "youtube";
+  const host = (() => {
+    try {
+      return new URL(postUrl ?? "").hostname.toLowerCase().replace(/^www\./, "");
+    } catch {
+      return "";
+    }
+  })();
+  if (host.endsWith("tiktok.com")) return "tiktok";
+  if (host.endsWith("instagram.com")) return "instagram";
+  if (host.endsWith("facebook.com") || host === "fb.com" || host === "fb.watch") return "facebook";
+  if (host.endsWith("youtube.com") || host === "youtu.be") return "youtube";
+  return "other";
+}
+
+export function boardKind(format: string | null, fileCount: number, platform: StatsBoardPost["platform"]) {
+  if (format === "youtube_short") return "Short";
+  if (format === "youtube_video" || format === "facebook_video" || format === "tiktok") return "Video";
+  if (format === "facebook_reel" || format === "instagram_reel") return "Reel";
+  if (fileCount > 1) return "Carousel";
+  if (platform === "tiktok" || platform === "youtube") return "Video";
+  return "Post";
 }
 
 export function postsIn(posts: StatsBoardPost[], days: string[], platform: BoardPlatform = "all") {

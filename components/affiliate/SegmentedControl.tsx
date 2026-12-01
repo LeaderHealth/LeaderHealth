@@ -11,12 +11,14 @@ export function SegmentedControl<T extends string>({
   options,
   onChange,
   className = "",
+  wrap = false,
 }: {
   label: string;
   value: T;
   options: readonly { id: T; label: string }[];
   onChange: (id: T) => void;
   className?: string;
+  wrap?: boolean;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const nodes = useRef(new Map<string, HTMLButtonElement>());
@@ -45,7 +47,7 @@ export function SegmentedControl<T extends string>({
   }, [value]);
 
   return (
-    <div ref={rootRef} role="group" aria-label={label} className={`relative flex w-fit gap-1 rounded-full bg-[#F7F3F2] p-1 ${className}`}>
+    <div ref={rootRef} role="group" aria-label={label} className={`relative flex gap-1 bg-[#F7F3F2] p-1 ${wrap ? "max-w-full flex-wrap rounded-[22px]" : "w-fit rounded-full"} ${className}`}>
       {frame ? (
         <span
           aria-hidden="true"

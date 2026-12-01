@@ -33,7 +33,7 @@ export function RecordPaymentPanel({ record, onCancel }: { record: PaymentRecord
 
   return (
     <form action={record.action} onSubmit={onSubmit} className="rounded-2xl border-2 border-ink px-4 py-4">
-      <h4 className="text-base font-medium">Record the {formatCents(record.amountCents)} payment to {record.name}</h4>
+      <h4 className="text-base font-semibold">Record the {formatCents(record.amountCents)} payment to {record.name}</h4>
       <p className="mt-1 text-sm text-brown">Send the money outside the dashboard first, then fill this in.</p>
       <input type="hidden" name="code" value={record.code} />
       <input type="hidden" name="period" value={record.period} />

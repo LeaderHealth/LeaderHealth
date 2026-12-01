@@ -5,6 +5,7 @@ import {
   advertisingEfficiencyCents,
   costPerMilleCents,
   marketingReportFields,
+  networkLabel,
   visitsInMonth,
 } from "./marketing";
 
@@ -38,6 +39,10 @@ test("a marketing report stores totals and not a commission", () => {
     }),
     0,
   );
+});
+
+test("a YouTube report is labeled YouTube", () => {
+  assert.equal(networkLabel("youtube"), "YouTube");
 });
 
 test("CPM and efficiency use impressions and visits as the divisor", () => {

@@ -83,6 +83,25 @@ export function websitePayCents(input: { impressions: number; clicks: number; pa
   return input.clicks * input.clickRateCents + Math.round((input.pageViews * input.pageViewRateCents) / 1000);
 }
 
+export function payableWebsitePeriods(events: readonly MarketingEventQuote[], rates: PaymentRates, payouts: readonly { period: string }[]) {
+  const periods = new Set<string>();
+  for (const payout of payouts) {
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(payout.period)) periods.add(payout.period);
+  }
+  const codes = new Set(events.map((event) => event.code));
+  const eventPeriods = new Set(events.map((event) => eventPeriod(event.createdAt)).filter(Boolean));
+  for (const period of eventPeriods) {
+    for (const code of codes) {
+      const amount = websiteMonthAmount({ events: [...events], code, period, rates, snapshot: null });
+      if (amount.clicks + amount.pageViews > 0) {
+        periods.add(period);
+        break;
+      }
+    }
+  }
+  return [...periods];
+}
+
 export function eventPeriod(createdAt: string) {
   const date = new Date(createdAt);
   if (Number.isNaN(date.getTime())) return "";

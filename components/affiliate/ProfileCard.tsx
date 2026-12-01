@@ -75,7 +75,7 @@ function ChangePasswordForm({
                 aria-labelledby={titleId}
                 className="lh-popup-panel relative w-full max-w-sm rounded-[28px] bg-white p-6 text-ink shadow-[0_24px_80px_rgba(51,17,16,0.22)] lg:max-w-lg lg:p-8"
               >
-                <h2 id={titleId} className="text-2xl">
+                <h2 id={titleId} className="text-2xl font-medium">
                   Change password
                 </h2>
                 <form key={result?.status === "saved" ? "saved" : "edit"} action={submitPassword} className="mt-6 space-y-3">

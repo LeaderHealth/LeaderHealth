@@ -2,28 +2,28 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatCents } from "@/lib/affiliate/format";
+import { appliedBounds, rangeLabel, type AppliedRange } from "@/lib/affiliate/stats-board";
+import { DateRangeBar } from "./DateRangeBar";
 import { SlidingTabs, TabPanel } from "./SlidingTabs";
 import {
   PAYOUT_KINDS,
   PAYOUT_STATUSES,
-  itemsInRange,
+  needsApproval,
   payoutCents,
   payoutDateLabel,
   payoutKindOrder,
   payoutMonthLabel,
   payoutPeriodTotals,
-  payoutRangeStart,
   payoutReceipts,
   type PayoutBoardItem,
-  type PayoutBoardRange,
   type PayoutBoardStatus,
   type PayoutLabPeriod,
   type PayoutPeriodTotal,
   type PayoutReceipt,
 } from "@/lib/affiliate/payout-board";
 
-const KIND_SHORT = { base: "Agreement", social: "Social", web: "Website", lab: "Lab" } as const;
-const COLUMNS = "minmax(0,1.5fr) repeat(4,minmax(0,0.8fr)) minmax(0,1fr) minmax(0,1.1fr) 40px";
+const KIND_SHORT = { base: "Agreement", campaign: "Campaign", social: "Social", web: "Website", lab: "Lab" } as const;
+const COLUMNS = "minmax(0,1.5fr) repeat(5,minmax(0,0.8fr)) minmax(0,1fr) minmax(0,1.1fr) 40px";
 const FILTER_EMPTY: Record<PayoutBoardStatus, string> = {
   review: "No months waiting for review.",
   approved: "Nothing approved and waiting to be sent.",
@@ -32,16 +32,14 @@ const FILTER_EMPTY: Record<PayoutBoardStatus, string> = {
 };
 
 function amountCell(cents: number) {
-  return cents > 0 ? { text: formatCents(cents), color: "#2A1714" } : { text: "—", color: "#B3A5A2" };
+  return cents > 0 ? { text: formatCents(cents), color: "#2A1714" } : { text: formatCents(0), color: "#B3A5A2" };
 }
 
-function monthsInRange(today: string, range: PayoutBoardRange) {
-  if (range === "all") return [today.slice(0, 7)];
-  const start = payoutRangeStart(today, range).slice(0, 7);
-  const end = today.slice(0, 7);
+function monthsInRange(start: string, end: string) {
   const periods: string[] = [];
-  let cursor = start;
-  while (cursor && cursor <= end) {
+  let cursor = start.slice(0, 7);
+  const last = end.slice(0, 7);
+  while (cursor && cursor <= last && periods.length < 24) {
     periods.push(cursor);
     const [year, month] = cursor.split("-").map(Number);
     cursor = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 7);
@@ -50,7 +48,7 @@ function monthsInRange(today: string, range: PayoutBoardRange) {
 }
 
 function blankMonth(period: string): PayoutPeriodTotal {
-  return { period, label: payoutMonthLabel(period), total: 0, base: 0, social: 0, web: 0, lab: 0, status: "review", items: [] };
+  return { period, label: payoutMonthLabel(period), total: 0, base: 0, campaign: 0, social: 0, web: 0, lab: 0, status: "review", items: [] };
 }
 
 function monthWhen(month: PayoutPeriodTotal, today: string) {
@@ -70,6 +68,23 @@ function monthWhen(month: PayoutPeriodTotal, today: string) {
   return notes.length === 1 && notes[0] === "After this month ends" ? notes[0] : "Earned, not approved yet";
 }
 
+const NOT_READY = { label: "Not ready", background: "#EFEAE9", color: "#4A3A37" };
+const NO_EARNINGS = { label: "No earnings", background: "#F7F3F2", color: "#6B5A57" };
+
+function monthTone(month: PayoutPeriodTotal, today: string) {
+  const current = month.period === today.slice(0, 7);
+  if (month.items.length === 0) return current ? NOT_READY : NO_EARNINGS;
+  if (current && month.items.every((item) => item.status === "review" && item.amountCents === 0)) return NOT_READY;
+  if (month.status === "mixed") return { label: "Mixed", background: "#EFEAE9", color: "#4A3A37" };
+  return PAYOUT_STATUSES[month.status];
+}
+
+function matchesStatus(item: PayoutBoardItem, status: PayoutBoardStatus | "all") {
+  if (status === "all") return true;
+  if (status === "review") return needsApproval(item);
+  return item.status === status;
+}
+
 function kindSummary(rows: PayoutBoardItem[], refs: string[]) {
   const work = rows.map((item) => item.work.trim()).filter(Boolean).join(" ");
   const summary = work || "Nothing counted";
@@ -78,50 +93,52 @@ function kindSummary(rows: PayoutBoardItem[], refs: string[]) {
 
 const slide = "duration-[140ms] ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none";
 
-const selectedChip = "border-ink bg-ink text-white";
-const quietChip = "border-[#CDBDBA] bg-white text-ink";
-
-function Chip({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: string }) {
-  return (
-    <button type="button" aria-pressed={pressed} onClick={onClick} className={`inline-flex h-10 items-center rounded-full border px-4 text-sm font-medium ${pressed ? selectedChip : quietChip}`}>
-      {children}
-    </button>
-  );
-}
-
 export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; items: PayoutBoardItem[]; labs: PayoutLabPeriod[] }) {
-  const [range, setRange] = useState<PayoutBoardRange>("90");
+  const [range, setRange] = useState<AppliedRange>("this");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
   const [tab, setTab] = useState<"earnings" | "history">("earnings");
   const [status, setStatus] = useState<PayoutBoardStatus | "all">("all");
   const [openPeriod, setOpenPeriod] = useState<string | null>(null);
   const [openReceipt, setOpenReceipt] = useState<string | null>(null);
-  const visible = useMemo(() => itemsInRange(items, today, range), [items, today, range]);
-  const receipts = useMemo(() => payoutReceipts(items, today, range), [items, today, range]);
-  const filtered = visible.filter((item) => status === "all" || item.status === status);
+  const bounds = appliedBounds(today, range, customFrom, customTo);
+  const visible = useMemo(
+    () => items.filter((item) => {
+      const day = item.earnedOn.slice(0, 10);
+      return day >= bounds.start && day <= bounds.end;
+    }),
+    [items, bounds.start, bounds.end],
+  );
+  const receipts = useMemo(
+    () => payoutReceipts(items, today, "all").filter((receipt) => {
+      const day = receipt.date.slice(0, 10);
+      return day >= bounds.start && day <= bounds.end;
+    }),
+    [items, today, bounds.start, bounds.end],
+  );
+  const filtered = visible.filter((item) => matchesStatus(item, status));
   const periods = useMemo(() => {
-    const current = today.slice(0, 7);
     const totals = new Map(payoutPeriodTotals(status === "all" ? visible : filtered).map((month) => [month.period, month]));
-    const openMonth = !visible.some((item) => item.earnedOn.startsWith(current));
     const slots = [...new Set([
-      ...(status === "all" ? monthsInRange(today, range) : []),
-      ...(status === "review" && openMonth ? [current] : []),
+      ...(status === "all" ? monthsInRange(bounds.start, bounds.end) : []),
       ...totals.keys(),
     ])].sort((left, right) => right.localeCompare(left));
     return slots
       .map((period) => totals.get(period) ?? blankMonth(period))
-      .filter((month) => status === "all" || month.items.length > 0 || (status === "review" && month.period === today.slice(0, 7) && month.items.length === 0));
-  }, [filtered, range, status, today, visible]);
+      .filter((month) => status === "all" || month.items.length > 0);
+  }, [bounds.end, bounds.start, filtered, status, visible]);
   const cards = [
-    { label: "Needs approval", value: formatCents(payoutCents(items.filter((item) => item.status === "review"))), detail: "Earned, not approved yet", highlight: false },
-    { label: "Approved, not sent", value: formatCents(payoutCents(items.filter((item) => item.status === "approved"))), detail: "We’ll email you when it goes out.", highlight: true },
-    { label: "Paid", value: formatCents(payoutCents(items.filter((item) => item.status === "paid"))), detail: "Sent to you", highlight: false },
+    { label: "Needs approval", value: formatCents(payoutCents(visible.filter((item) => item.status === "review"))), detail: "Earned, not approved yet", highlight: false },
+    { label: "Approved, not sent", value: formatCents(payoutCents(visible.filter((item) => item.status === "approved"))), detail: "We’ll email you when it goes out.", highlight: true },
+    { label: "Paid", value: formatCents(payoutCents(visible.filter((item) => item.status === "paid"))), detail: "Sent to you", highlight: false },
   ];
   const counts = (id: PayoutBoardStatus | "all") => {
-    if (id === "all") return new Set([...monthsInRange(today, range), ...payoutPeriodTotals(visible).map((month) => month.period)]).size;
-    return payoutPeriodTotals(visible.filter((item) => item.status === id)).length + (id === "review" && !visible.some((item) => item.earnedOn.startsWith(today.slice(0, 7))) ? 1 : 0);
+    if (id === "all") return new Set([...monthsInRange(bounds.start, bounds.end), ...payoutPeriodTotals(visible).map((month) => month.period)]).size;
+    return payoutPeriodTotals(visible.filter((item) => matchesStatus(item, id))).length;
   };
   const shown = {
     base: periods.reduce((sum, month) => sum + month.base, 0),
+    campaign: periods.reduce((sum, month) => sum + month.campaign, 0),
     social: periods.reduce((sum, month) => sum + month.social, 0),
     web: periods.reduce((sum, month) => sum + month.web, 0),
     lab: periods.reduce((sum, month) => sum + month.lab, 0),
@@ -166,11 +183,20 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
           <h2 id="portal-payouts-title" className="text-[32px] font-medium leading-none">Payouts</h2>
           <p className="text-[15px] text-[#4A3A37]">What you’ve earned from marketing and lab commission, and when it’s paid.</p>
         </div>
-        <div role="group" aria-label="Date range" className="flex flex-wrap gap-2">
-          {([["30", "30 days"], ["90", "90 days"], ["all", "All time"]] as const).map(([id, label]) => (
-            <Chip key={id} pressed={range === id} onClick={() => { setRange(id); setOpenPeriod(null); setOpenReceipt(null); }}>{label}</Chip>
-          ))}
-        </div>
+        <DateRangeBar
+          range={range}
+          label={rangeLabel(bounds.start, bounds.end)}
+          onChange={(next) => {
+            setRange(next);
+            setOpenPeriod(null);
+            setOpenReceipt(null);
+            if (next === "custom" && !customFrom) {
+              setCustomFrom(bounds.start);
+              setCustomTo(bounds.end);
+            }
+          }}
+          custom={range === "custom" ? { from: customFrom || bounds.start, to: customTo || bounds.end, onFrom: setCustomFrom, onTo: setCustomTo, onApply: () => setRange("custom") } : null}
+        />
       </div>
 
       <section aria-label="Payout overview" className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
@@ -199,7 +225,7 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
       <section aria-labelledby="monthly-payout-title" className="flex flex-col gap-5 rounded-[28px] bg-white px-4 py-7 sm:px-[30px]">
         <div className="flex flex-wrap items-start gap-4">
           <div className="flex min-w-[min(100%,20rem)] flex-1 flex-col gap-1">
-            <h3 id="monthly-payout-title" className="text-[26px] font-medium">Monthly payouts</h3>
+            <h3 id="monthly-payout-title" className="text-[26px] font-semibold">Monthly payouts</h3>
             <span className="text-[15px] text-[#4A3A37]">What you earned each month and where it is. Payments are sent manually after approval.</span>
           </div>
           <div ref={filterRef} role="group" aria-label="Status" className="relative flex flex-wrap gap-1.5 rounded-full bg-[#F7F3F2] p-[5px]">
@@ -216,7 +242,7 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
           </div>
         </div>
         <div className="overflow-x-auto">
-          <div className="min-w-[920px]">
+          <div className="min-w-[1080px]">
             <div className="grid items-center gap-3.5 border-b border-[#E8DEDC] px-3 pb-2.5 text-sm font-semibold text-[#4A3A37]" style={{ gridTemplateColumns: COLUMNS }}>
               <span>Month</span>
               {payoutKindOrder().map((kind) => (
@@ -231,11 +257,7 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
             </div>
             {periods.map((month) => {
               const open = openPeriod === month.period;
-              const tone = month.items.length === 0 && month.period !== today.slice(0, 7)
-                ? { label: "No earnings", background: "#F7F3F2", color: "#6B5A57" }
-                : month.status === "mixed"
-                  ? { label: "Mixed", background: "#EFEAE9", color: "#4A3A37" }
-                  : PAYOUT_STATUSES[month.status];
+              const tone = monthTone(month, today);
               const refs = month.items.some((item) => item.kind === "lab") ? labs.filter((row) => row.period === month.period).flatMap((row) => row.refs.map((ref) => ref.id)) : [];
               return (
                 <div key={month.period} className="border-b border-[#F0E8E6]">
@@ -250,7 +272,7 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
                       const cell = amountCell(month[kind]);
                       return <span key={kind} className="text-right text-[15px]" style={{ color: cell.color }}>{cell.text}</span>;
                     })}
-                    <span className="text-right text-[17px] font-bold">{formatCents(month.total)}</span>
+                    <span className="text-right text-[17px] font-medium">{formatCents(month.total)}</span>
                     <span className="flex flex-col items-start gap-1.5 pl-3">
                       <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-[5px] text-[12px] leading-none font-semibold whitespace-nowrap" style={{ background: tone.background, color: tone.color }}>
                         <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />
@@ -264,7 +286,7 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B5A57" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`justify-self-end transition-transform duration-200 ${open ? "rotate-90" : ""}`}><path d="M9 6l6 6-6 6" /></svg>
                   </button>
                   {open ? (
-                    <div className="mx-3 mb-4 grid grid-cols-2 gap-3.5 rounded-2xl bg-[#F7F3F2] px-4 py-3.5 lg:grid-cols-4">
+                    <div className="mx-3 mb-4 grid grid-cols-2 gap-3.5 rounded-2xl bg-[#F7F3F2] px-4 py-3.5 lg:grid-cols-5">
                       {payoutKindOrder().map((kind) => (
                         <div key={kind} className="flex flex-col gap-[3px]">
                           <span className="text-[13px] text-[#6B5A57]">{KIND_SHORT[kind]}</span>
@@ -277,8 +299,8 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
               );
             })}
             {periods.length === 0 ? <p className="px-3 py-4 text-[15px] text-[#4A3A37]">{status === "all" ? "Nothing in this range." : FILTER_EMPTY[status]}</p> : null}
-            <div className="grid gap-3.5 px-3 pt-4 text-[15px] font-bold tabular-nums" style={{ gridTemplateColumns: COLUMNS }}>
-              <span>{status === "all" ? "Total" : "Total shown"}</span>
+            <div className="grid gap-3.5 px-3 pt-4 text-[15px] font-medium tabular-nums" style={{ gridTemplateColumns: COLUMNS }}>
+              <span className="font-semibold">{status === "all" ? "Total" : "Total shown"}</span>
               {payoutKindOrder().map((kind) => <span key={kind} className="text-right">{formatCents(shown[kind])}</span>)}
               <span className="text-right text-[17px]">{formatCents(shown.total)}</span>
               <span />

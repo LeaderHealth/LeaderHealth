@@ -1,11 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { chartMax, compactCount, linePath } from "@/lib/affiliate/stats-board";
-import { FilterDatePicker } from "./FilterDatePicker";
+import { DateRangeBar } from "./DateRangeBar";
 import { SegmentedControl } from "./SegmentedControl";
 
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#33130F]";
@@ -24,8 +23,6 @@ type PlatformId = (typeof PLATFORMS)[number]["id"];
 function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
-
-export type OverviewRange = { id: string; label: string; href: string; current: boolean };
 
 export type OverviewTodo = {
   n: string;
@@ -89,33 +86,11 @@ export type OverviewAffiliate = {
 
 export type OverviewActivity = { text: string; when: string; color: string };
 
-export function AdminOverviewBoard({
-  ranges,
-  customRange = null,
-  rangeText,
-  todoCount,
-  todos,
-  kpis,
-  days,
-  axisStart,
-  axisEnd,
-  posts,
-  stats,
-  agreements,
-  owed,
-  periodWord,
-  payLabel,
-  paySegments,
-  paid,
-  affiliates,
-  monthNote,
-  activity,
-}: {
-  ranges: OverviewRange[];
-  customRange?: { from: string; to: string } | null;
+export type OverviewRangeId = "this" | "last";
+
+export type OverviewView = {
   rangeText: string;
-  todoCount: string;
-  todos: OverviewTodo[];
+  rangeDetail: string;
   kpis: OverviewKpi[];
   days: string[];
   axisStart: string;
@@ -123,28 +98,38 @@ export function AdminOverviewBoard({
   posts: OverviewChartPost[];
   stats: OverviewStat[];
   agreements: OverviewAgreement[];
+  agreementsTitle: string;
+  agreementsEmpty: string;
   owed: string;
   periodWord: string;
   payLabel: string;
   paySegments: OverviewPay[];
   paid: string;
   affiliates: OverviewAffiliate[];
+  compareNow: string;
+  compareLast: string;
   monthNote: string;
   activity: OverviewActivity[];
+};
+
+type OverviewTile = "kpi" | "marketing" | "agreements" | "payouts" | "top" | "activity";
+
+export function AdminOverviewBoard({
+  byRange,
+  todoCount,
+  todos,
+}: {
+  byRange: Record<OverviewRangeId, OverviewView>;
+  todoCount: string;
+  todos: OverviewTodo[];
 }) {
-  const router = useRouter();
-  const rangeFrom = customRange?.from ?? "";
-  const rangeTo = customRange?.to ?? "";
-  const [from, setFrom] = useState(rangeFrom);
-  const [to, setTo] = useState(rangeTo);
-  const [syncedFrom, setSyncedFrom] = useState(rangeFrom);
-  const [syncedTo, setSyncedTo] = useState(rangeTo);
-  if (syncedFrom !== rangeFrom || syncedTo !== rangeTo) {
-    setSyncedFrom(rangeFrom);
-    setSyncedTo(rangeTo);
-    setFrom(rangeFrom);
-    setTo(rangeTo);
-  }
+  const [tiles, setTiles] = useState<Record<OverviewTile, OverviewRangeId>>({ kpi: "this", marketing: "this", agreements: "this", payouts: "this", top: "this", activity: "this" });
+  const { kpis } = byRange[tiles.kpi];
+  const { days, axisStart, axisEnd, posts, stats } = byRange[tiles.marketing];
+  const { agreements, agreementsTitle, agreementsEmpty } = byRange[tiles.agreements];
+  const { owed, periodWord, payLabel, paySegments, paid } = byRange[tiles.payouts];
+  const { affiliates, compareNow, compareLast, monthNote } = byRange[tiles.top];
+  const { activity } = byRange[tiles.activity];
   const [platform, setPlatform] = useState<PlatformId>("all");
   const [compare, setCompare] = useState<string | null>(null);
   const [entered, setEntered] = useState(false);
@@ -187,10 +172,19 @@ export function AdminOverviewBoard({
     };
   }, []);
 
-  function applyCustomRange() {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return;
-    const params = new URLSearchParams({ range: "custom", from, to });
-    router.push(`/admin/affiliates/overview?${params.toString()}`);
+  function rangeBar(tile: OverviewTile) {
+    const view = byRange[tiles[tile]];
+    return (
+      <DateRangeBar
+        range={tiles[tile]}
+        label={view.rangeText}
+        labelDetail={view.rangeDetail}
+        onChange={(next) => {
+          if (next === "this" || next === "last") setTiles((current) => ({ ...current, [tile]: next }));
+        }}
+        compact
+      />
+    );
   }
 
   useEffect(() => {
@@ -218,35 +212,6 @@ export function AdminOverviewBoard({
         <div className="flex min-w-[16rem] flex-1 flex-col gap-1.5">
           <h2 className="text-[30px] font-normal leading-tight">Overview</h2>
           <p className="text-[15px] text-[#4A3A37]">What needs you today, and how the affiliate program is doing.</p>
-        </div>
-        <div className="flex flex-col items-end gap-2">
-          <div role="group" aria-label="Date range" className="flex flex-wrap justify-end gap-2">
-            {ranges.map((item) => (
-              <Link
-                key={item.id}
-                href={item.href}
-                aria-current={item.current ? "true" : undefined}
-                className={`inline-flex h-10 items-center rounded-full border px-4 text-sm font-medium ${item.current ? "border-[#33130F] bg-[#33130F] text-white" : "border-[#CDBDBA] bg-white text-[#33130F] hover:bg-[#F7F3F2]"} ${focusRing}`}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </div>
-          {customRange ? (
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <div className="w-[11.5rem]">
-                <FilterDatePicker label="From" placeholder="Start date" value={from} onChange={setFrom} variant="field" />
-              </div>
-              <div className="w-[11.5rem]">
-                <FilterDatePicker label="To" placeholder="End date" value={to} onChange={setTo} variant="field" />
-              </div>
-              <button type="button" onClick={applyCustomRange} className={`inline-flex h-11 items-center rounded-full bg-[#33130F] px-4 text-sm font-medium text-white hover:bg-[#4A1E19] ${focusRing}`}>
-                Apply
-              </button>
-            </div>
-          ) : null}
-          <span className="text-[13px] text-[#6B5A57]">{rangeText}</span>
-          <span className="max-w-sm text-right text-[13px] text-[#6B5A57]">This range covers Program at a glance, Marketing and sales, and the top affiliates.</span>
         </div>
       </div>
 
@@ -279,34 +244,43 @@ export function AdminOverviewBoard({
         </div>
       </section>
 
-      <section aria-labelledby="kpi-h" className="flex flex-col gap-3.5 rounded-[24px] bg-white px-6 py-[22px]">
-        <h3 id="kpi-h" className="text-lg font-semibold">
-          Program at a glance
-        </h3>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
-          {kpis.map((item) => (
-            <div key={item.label} className="flex min-w-0 flex-col gap-1 rounded-2xl bg-[#F7F3F2] px-4 py-3.5">
-              <span className="truncate text-sm text-[#4A3A37]">{item.label}</span>
-              <span className="text-[28px] font-medium tabular-nums leading-none">{item.value}</span>
-              <span className={`text-[13px] leading-snug ${item.noteClass}`}>{item.note}</span>
-            </div>
-          ))}
+      <section aria-labelledby="kpi-h" className="@container flex flex-col gap-3.5 rounded-[24px] bg-white px-6 py-[22px]">
+        <div className="flex flex-wrap items-center gap-3">
+          <h3 id="kpi-h" className="min-w-[12rem] flex-1 text-lg font-semibold">
+            Program at a glance
+          </h3>
+          {rangeBar("kpi")}
+        </div>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          {kpis.map((item, index) => {
+            const aloneOnPhone = kpis.length % 2 === 1 && index === kpis.length - 1;
+            return (
+              <div key={item.label} className={`flex min-w-0 flex-col gap-1 rounded-2xl bg-[#F7F3F2] px-4 py-3.5 ${aloneOnPhone ? "col-span-2 sm:col-span-1" : ""}`}>
+                <span className="text-sm leading-snug text-[#4A3A37]">{item.label}</span>
+                <span className="min-h-7 text-[28px] font-medium tabular-nums leading-none">{item.value}</span>
+                <span className={`min-h-[1.125rem] text-[13px] leading-snug ${item.noteClass}`}>{item.note}</span>
+              </div>
+            );
+          })}
         </div>
       </section>
 
-      <section aria-labelledby="mp-h" className="flex flex-col gap-4 rounded-[24px] bg-white px-6 py-[22px]">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex min-w-[16rem] flex-1 flex-col gap-0.5">
+      <section aria-labelledby="mp-h" className="@container flex flex-col gap-4 rounded-[24px] bg-white px-4 py-5 sm:px-6 sm:py-[22px]">
+        <div className="flex flex-col gap-3 @xl:flex-row @xl:items-start @xl:justify-between">
+          <div className="flex min-w-0 flex-col gap-0.5">
             <h3 id="mp-h" className="text-lg font-semibold">
               Marketing and sales
             </h3>
             <span className="text-[13px] text-[#6B5A57]">All affiliates combined</span>
           </div>
-          <Link href="/admin/affiliates/social" className={`text-sm ${focusRing}`}>
-            Full stats →
-          </Link>
+          <div className="flex min-w-0 flex-col items-start gap-2 @xl:items-end">
+            <Link href="/admin/affiliates/social" className={`text-sm ${focusRing}`}>
+              Full stats →
+            </Link>
+            {rangeBar("marketing")}
+          </div>
         </div>
-        <div className="flex flex-col gap-6 xl:flex-row xl:items-stretch">
+        <div className="flex flex-col gap-6 @3xl:flex-row @3xl:items-stretch">
           <div className="flex min-w-0 flex-[1.3] flex-col gap-2">
             <div className="flex flex-wrap gap-x-[18px] gap-y-2 text-sm text-[#4A3A37]">
               <span className="inline-flex items-center gap-2">
@@ -321,58 +295,59 @@ export function AdminOverviewBoard({
                 Engagement rate <b className="text-[#2A1714]">{rate}</b>
               </span>
             </div>
-            <div className="flex gap-2">
-              <div aria-hidden="true" className="flex h-[170px] w-11 flex-col justify-between text-right text-xs text-[#33130F]">
+            <div className="flex gap-1.5 sm:gap-2">
+              <div aria-hidden="true" className="flex h-[148px] w-8 flex-col justify-between text-right text-xs text-[#33130F] @md:h-[170px] @md:w-11">
                 <span>{compactCount(viewMax)}</span>
                 <span>0</span>
               </div>
               <div className="min-w-0 flex-1">
-                <svg role="img" aria-label={`Daily views and engagements, ${platform === "all" ? "all platforms" : platform}`} viewBox="0 0 1000 200" preserveAspectRatio="none" className="block h-[170px] w-full overflow-visible">
+                <svg role="img" aria-label={`Daily views and engagements, ${platform === "all" ? "all platforms" : platform}`} viewBox="0 0 1000 200" preserveAspectRatio="none" className="block h-[148px] w-full @md:h-[170px]">
                   <line x1="0" y1="100" x2="1000" y2="100" stroke="#F0E8E6" />
                   <line x1="0" y1="194" x2="1000" y2="194" stroke="#DCCFCC" />
                   {viewPath ? <path d={`${viewPath} L1000 194 L0 194 Z`} fill="#33130F" fillOpacity="0.06" stroke="none" /> : null}
                   {viewPath ? <path d={viewPath} fill="none" stroke="#33130F" strokeWidth="2.5" strokeLinejoin="round" /> : null}
                   {engagementPath ? <path d={engagementPath} fill="none" stroke="#D9534A" strokeWidth="2.5" strokeDasharray="6 4" strokeLinejoin="round" /> : null}
                 </svg>
-                <div className="flex justify-between pt-1.5 text-xs text-[#6B5A57]">
+                <div className="flex justify-between gap-2 pt-1.5 text-xs text-[#6B5A57]">
                   <span>{axisStart}</span>
                   <span>{axisEnd}</span>
                 </div>
               </div>
-              <div aria-hidden="true" className="flex h-[170px] w-11 flex-col justify-between text-xs text-[#D9534A]">
+              <div aria-hidden="true" className="flex h-[148px] w-8 flex-col justify-between text-xs text-[#D9534A] @md:h-[170px] @md:w-11">
                 <span>{compactCount(engagementMax)}</span>
                 <span>0</span>
               </div>
             </div>
-            <SegmentedControl label="Platform" value={platform} options={PLATFORMS} onChange={setPlatform} className="mt-1" />
+            <SegmentedControl label="Platform" value={platform} options={PLATFORMS} onChange={setPlatform} wrap className="mt-1" />
           </div>
-          <div className="flex min-w-0 flex-1 flex-col justify-center gap-2.5 border-[#F0E8E6] xl:border-l xl:pl-6">
-            <div className="grid grid-cols-2 gap-2.5">
+          <div className="flex min-w-0 flex-1 flex-col justify-center gap-2.5 border-[#F0E8E6] @3xl:border-l @3xl:pl-6">
+            <div className="grid grid-cols-1 gap-2.5 @min-[28rem]:grid-cols-2">
               {stats.map((item) => (
                 <div key={item.label} title={item.tip} className="flex min-w-0 flex-col gap-0.5 rounded-[14px] bg-[#F7F3F2] px-3.5 py-3">
-                  <span className="truncate text-[13px] text-[#4A3A37]">{item.label}</span>
+                  <span className="text-[13px] leading-snug text-[#4A3A37]">{item.label}</span>
                   <span className="text-[22px] font-medium tabular-nums">{item.value}</span>
-                  <span className={`truncate text-xs ${item.noteClass}`}>{item.note}</span>
+                  <span className={`text-xs leading-snug ${item.noteClass}`}>{item.note}</span>
                 </div>
               ))}
             </div>
-            <span className="text-xs text-[#6B5A57]">Only lab orders earn commission. Likes, comments, shares and saves are on Full stats.</span>
+            <span className="text-xs leading-5 text-[#6B5A57]">Only lab orders earn commission. Likes, comments, shares and saves are on Full stats.</span>
           </div>
         </div>
       </section>
 
       <div className="flex flex-col items-start gap-[18px] xl:flex-row">
-        <section aria-labelledby="ag-h" className="flex min-w-0 flex-[1.4] flex-col gap-1 self-stretch rounded-[24px] bg-white px-6 py-[22px]">
-          <div className="flex items-baseline pb-2">
+        <section aria-labelledby="ag-h" className="@container flex min-w-0 flex-[1.4] flex-col gap-1 self-stretch rounded-[24px] bg-white px-6 py-[22px]">
+          <div className="flex items-baseline">
             <h3 id="ag-h" className="flex-1 text-lg font-semibold">
-              Agreements this month
+              {agreementsTitle}
             </h3>
             <Link href="/admin/affiliates/accounts" className={`text-sm ${focusRing}`}>
               All agreements →
             </Link>
           </div>
+          <div className="pb-2 pt-2">{rangeBar("agreements")}</div>
           {agreements.length === 0 ? (
-            <p className="border-t border-[#F0E8E6] py-3.5 text-sm text-[#6B5A57]">No agreements this month.</p>
+            <p className="border-t border-[#F0E8E6] py-3.5 text-sm text-[#6B5A57]">{agreementsEmpty}</p>
           ) : (
             agreements.map((item) => (
               <Link key={item.href + item.name} href={item.href} className={`grid grid-cols-1 items-center gap-3 border-t border-[#F0E8E6] py-3.5 text-[#2A1714] sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_auto] sm:gap-4 ${focusRing}`}>
@@ -399,7 +374,7 @@ export function AdminOverviewBoard({
           )}
         </section>
 
-        <section aria-labelledby="pay-h" className="flex min-w-0 flex-1 flex-col gap-3 self-stretch rounded-[24px] bg-white px-6 py-[22px]">
+        <section aria-labelledby="pay-h" className="@container flex min-w-0 flex-1 flex-col gap-3 self-stretch rounded-[24px] bg-white px-6 py-[22px]">
           <div className="flex items-baseline">
             <h3 id="pay-h" className="flex-1 text-lg font-semibold">
               Payouts
@@ -408,6 +383,7 @@ export function AdminOverviewBoard({
               Go to payouts →
             </Link>
           </div>
+          {rangeBar("payouts")}
           <div className="flex items-baseline gap-2.5">
             <span className="text-[32px] font-medium tabular-nums">{owed}</span>
             <span className="text-sm text-[#4A3A37]">earned {periodWord}</span>
@@ -432,23 +408,24 @@ export function AdminOverviewBoard({
       </div>
 
       <div className="flex flex-col items-start gap-[18px] xl:flex-row">
-        <section aria-labelledby="top-h" className="min-w-0 flex-[1.4] self-stretch rounded-[24px] bg-white px-6 py-[22px]">
+        <section aria-labelledby="top-h" className="@container min-w-0 flex-[1.4] self-stretch rounded-[24px] bg-white px-6 py-[22px]">
           <div className="flex items-baseline gap-3 pb-2.5">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <h3 id="top-h" className="text-lg font-semibold">
                 Top affiliates
               </h3>
-              <span className="text-sm text-[#4A3A37]">Select anyone to compare this month with last month.</span>
+              <span className="text-sm text-[#4A3A37]">Select anyone to compare {compareNow.toLowerCase()} with {compareLast.toLowerCase()}.</span>
             </div>
             <Link href="/admin/affiliates/accounts" className={`whitespace-nowrap text-sm ${focusRing}`}>
               All affiliates →
             </Link>
           </div>
+          <div className="pb-3">{rangeBar("top")}</div>
           {affiliates.length === 0 ? (
             <p className="border-t border-[#E8DEDC] py-3.5 text-sm text-[#6B5A57]">No affiliates yet.</p>
           ) : (
             <div>
-              <div className="grid grid-cols-[minmax(0,1.3fr)_3.4rem_9.5rem_6.2rem_5.2rem_4.4rem_2.25rem] gap-3 border-b border-[#E8DEDC] pb-2 text-[13px] font-semibold whitespace-nowrap text-[#4A3A37]">
+              <div className="hidden grid-cols-[minmax(0,1.3fr)_3.4rem_9.5rem_6.2rem_5.2rem_4.4rem_2.25rem] gap-3 border-b @min-[38rem]:grid border-[#E8DEDC] pb-2 text-[13px] font-semibold whitespace-nowrap text-[#4A3A37]">
                 <span>Affiliate</span>
                 <span className="text-right">Views</span>
                 <span className="text-right">Verified link clicks</span>
@@ -462,25 +439,55 @@ export function AdminOverviewBoard({
                   key={affiliate.code}
                   type="button"
                   onClick={() => openCompare(affiliate.code)}
-                  aria-label={`Compare ${affiliate.name}’s stats: this month and last month`}
-                  className={`grid w-full grid-cols-[minmax(0,1.3fr)_3.4rem_9.5rem_6.2rem_5.2rem_4.4rem_2.25rem] items-center gap-3 border-b border-[#F0E8E6] bg-transparent py-3 text-left text-[15px] whitespace-nowrap text-[#2A1714] tabular-nums ${focusRing}`}
+                  aria-label={`Compare ${affiliate.name}’s stats: ${compareNow.toLowerCase()} and ${compareLast.toLowerCase()}`}
+                  className={`block w-full border-b border-[#F0E8E6] bg-transparent py-3 text-left text-[#2A1714] tabular-nums ${focusRing}`}
                 >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <span className="w-4 shrink-0 text-[13px] text-[#6B5A57]">{affiliate.rank}</span>
-                    <span className="whitespace-normal font-semibold">{affiliate.name}</span>
+                  <span className="flex flex-col gap-2.5 @min-[38rem]:hidden">
+                    <span className="flex items-center gap-2.5">
+                      <span className="w-4 shrink-0 text-[13px] text-[#6B5A57]">{affiliate.rank}</span>
+                      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{affiliate.name}</span>
+                      <span className="text-[15px] font-semibold">{affiliate.earned}</span>
+                      <span className="inline-flex size-8 items-center justify-center rounded-full border border-[#CDBDBA] bg-white text-[#33130F]" title="Compare">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M4 20V10" />
+                          <path d="M10 20V4" />
+                          <path d="M16 20v-8" />
+                          <path d="M22 20H2" />
+                        </svg>
+                      </span>
+                    </span>
+                    <span className="ml-[26px] grid grid-cols-2 gap-1.5 @min-[24rem]:grid-cols-4">
+                      {[
+                        ["Views", affiliate.views, ""],
+                        ["Link clicks", affiliate.linkClicks, ""],
+                        ["Engagements", affiliate.engagements, ""],
+                        ["Lab orders", affiliate.labOrders, affiliate.labClass],
+                      ].map(([label, value, tone]) => (
+                        <span key={label} className="flex flex-col rounded-[10px] bg-[#F7F3F2] px-2.5 py-1.5">
+                          <span className="text-[11px] text-[#6B5A57]">{label}</span>
+                          <span className={`text-sm font-semibold ${tone}`}>{value}</span>
+                        </span>
+                      ))}
+                    </span>
                   </span>
-                  <span className="text-right">{affiliate.views}</span>
-                  <span className="text-right">{affiliate.linkClicks}</span>
-                  <span className="text-right">{affiliate.engagements}</span>
-                  <span className={`text-right font-semibold ${affiliate.labClass}`}>{affiliate.labOrders}</span>
-                  <span className="text-right font-semibold">{affiliate.earned}</span>
-                  <span className="inline-flex size-9 items-center justify-center justify-self-end rounded-full border border-[#CDBDBA] bg-white text-[#33130F]" title="Compare">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M4 20V10" />
-                      <path d="M10 20V4" />
-                      <path d="M16 20v-8" />
-                      <path d="M22 20H2" />
-                    </svg>
+                  <span className="hidden grid-cols-[minmax(0,1.3fr)_3.4rem_9.5rem_6.2rem_5.2rem_4.4rem_2.25rem] items-center gap-3 text-[15px] whitespace-nowrap @min-[38rem]:grid">
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <span className="w-4 shrink-0 text-[13px] text-[#6B5A57]">{affiliate.rank}</span>
+                      <span className="whitespace-normal font-semibold">{affiliate.name}</span>
+                    </span>
+                    <span className="text-right">{affiliate.views}</span>
+                    <span className="text-right">{affiliate.linkClicks}</span>
+                    <span className="text-right">{affiliate.engagements}</span>
+                    <span className={`text-right font-semibold ${affiliate.labClass}`}>{affiliate.labOrders}</span>
+                    <span className="text-right font-semibold">{affiliate.earned}</span>
+                    <span className="inline-flex size-9 items-center justify-center justify-self-end rounded-full border border-[#CDBDBA] bg-white text-[#33130F]" title="Compare">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M4 20V10" />
+                        <path d="M10 20V4" />
+                        <path d="M16 20v-8" />
+                        <path d="M22 20H2" />
+                      </svg>
+                    </span>
                   </span>
                 </button>
               ))}
@@ -488,12 +495,13 @@ export function AdminOverviewBoard({
           )}
         </section>
 
-        <section aria-labelledby="act-h" className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch rounded-[24px] bg-white px-6 py-[22px]">
-          <h3 id="act-h" className="pb-2 text-lg font-semibold">
+        <section aria-labelledby="act-h" className="@container flex min-w-0 flex-1 flex-col gap-0.5 self-stretch rounded-[24px] bg-white px-6 py-[22px]">
+          <h3 id="act-h" className="text-lg font-semibold">
             Recent activity
           </h3>
+          <div className="pb-2 pt-2">{rangeBar("activity")}</div>
           {activity.length === 0 ? (
-            <p className="border-t border-[#F0E8E6] py-2.5 text-sm text-[#6B5A57]">No activity yet.</p>
+            <p className="border-t border-[#F0E8E6] py-2.5 text-sm text-[#6B5A57]">No activity in this range.</p>
           ) : (
             activity.map((item) => (
               <div key={`${item.when}-${item.text}`} className="flex gap-3 border-t border-[#F0E8E6] py-2.5 text-sm">
@@ -534,7 +542,7 @@ export function AdminOverviewBoard({
             <div className="flex items-center gap-3.5">
               <span className="inline-flex size-12 flex-none items-center justify-center rounded-full bg-[#F3CFCB] text-[15px] font-semibold">{shown.initials}</span>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <h3 id="compare-title" className="text-[22px] font-medium">
+                <h3 id="compare-title" className="text-[22px] font-semibold">
                   {shown.name}
                 </h3>
                 <span className="text-sm text-[#4A3A37]">{shown.sub}</span>
@@ -548,15 +556,15 @@ export function AdminOverviewBoard({
             </div>
             <div className="mt-[18px] grid grid-cols-[minmax(0,1.4fr)_repeat(2,minmax(0,1fr))_minmax(0,0.9fr)] gap-3 rounded-xl bg-[#F7F3F2] px-3 py-2 text-[13px] font-semibold text-[#4A3A37]">
               <span />
-              <span className="text-right">This month</span>
-              <span className="text-right">Last month</span>
+              <span className="text-right">{compareNow}</span>
+              <span className="text-right">{compareLast}</span>
               <span className="text-right">Change</span>
             </div>
             <div className="mt-1 flex flex-col">
               {shown.rows.map((row) => (
                 <div key={row.label} className={`grid grid-cols-[minmax(0,1.4fr)_repeat(2,minmax(0,1fr))_minmax(0,0.9fr)] items-center gap-3 border-b border-[#F0E8E6] px-3 py-[11px] tabular-nums ${row.rowClass}`}>
                   <span className="flex flex-col gap-px">
-                    <span className={`text-[15px] ${row.strong ? "font-bold" : "font-medium"}`}>{row.label}</span>
+                    <span className={`text-[15px] ${row.strong ? "font-semibold" : "font-medium"}`}>{row.label}</span>
                     {row.note ? <span className="text-xs text-[#6B5A57]">{row.note}</span> : null}
                   </span>
                   <span className={`text-right text-base font-semibold ${row.nowClass}`}>{row.now}</span>

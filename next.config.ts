@@ -23,6 +23,8 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: "220mb",
     },
+    // The proxy otherwise keeps only the first 10MB, which cuts a high-quality upload in half.
+    proxyClientMaxBodySize: "220mb",
   },
   // PostHog's ingest paths use a trailing slash. Next would redirect those
   // POSTs and drop the event body. Public links on this site have no slash.

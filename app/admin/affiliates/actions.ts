@@ -22,6 +22,7 @@ import { affiliateFirebaseConfigured } from "@/lib/affiliate/firebase";
 import {
   affiliateEmailConfigured,
   sendAdminInvitationEmail,
+  sendCampaignRevisedEmail,
   sendAffiliateInvitationEmail,
   sendApplicationLinkEmail,
   sendLoginLockEmail,
@@ -32,8 +33,11 @@ import { noteComplianceEvent } from "@/lib/affiliate/compliance-log";
 import { adjustDeliverablePayment, approveDeliverablePayment, canReleaseDeliverablePayment, DeliverablePaymentError, forfeitDeliverable, markDeliverablePaid, recheckDeliverable, reinstateDeliverable } from "@/lib/affiliate/deliverable-payments";
 import { approvePayout, formatPayoutMonth, markPayoutPaid, PayoutError } from "@/lib/affiliate/payouts";
 import { notifyAffiliatePayout } from "@/lib/affiliate/payout-mail";
+import { campaignChangeDetail } from "@/lib/affiliate/campaign-edit";
+import { campaignListRows } from "@/lib/affiliate/campaign-list";
 import { readCampaignFlow, type CampaignFlowInput } from "@/lib/affiliate/campaign-record";
-import { RoiStoreError, deleteMarketingCost, saveCampaignBrief, saveMarketingCampaign, saveMarketingCost, updateMarketingCost } from "@/lib/affiliate/roi-store";
+import { loadContentSubmissions, renameSubmissionCampaign } from "@/lib/affiliate/post-review";
+import { RoiStoreError, copyCampaignAsDraft, deleteCampaignDraft, deleteMarketingCost, loadMarketingCampaignRecords, saveCampaignBrief, saveMarketingCampaign, saveMarketingCost, updateMarketingCost } from "@/lib/affiliate/roi-store";
 import { roiRange } from "@/lib/affiliate/roi";
 import {
   ApplicationError,
@@ -53,7 +57,7 @@ import { clearLoginFailures, loginBlocked, recordLoginFailure } from "@/lib/affi
 import { formatCommissionRate } from "@/lib/affiliate/format";
 import { absoluteUrl } from "@/lib/seo/schema";
 import { acceptMarketingCounter, declineMarketingOffer, MarketingOfferError, saveMarketingOffer, withdrawMarketingOffer } from "@/lib/affiliate/marketing-offers";
-import { AffiliateStoreError, createAffiliate, issueAffiliateInvitation, setAffiliateActive, setAffiliatePassword } from "@/lib/affiliate/store";
+import { AffiliateStoreError, createAffiliate, issueAffiliateInvitation, loadAffiliateOverview, setAffiliateActive, setAffiliatePassword } from "@/lib/affiliate/store";
 import { PromoCodeError, assignPromoCode, listPromoCodes, promoByCode, unassignPromoCode } from "@/lib/genhealth/promocodes";
 import {
   adminAccountEmail,
@@ -735,7 +739,7 @@ const CAMPAIGNS_PATH = "/admin/affiliates/campaigns";
 
 function roiQuery(range: string, values: Record<string, string>) {
   const params = new URLSearchParams(values);
-  if (range === "30" || range === "90") params.set("range", range);
+  if (range === "last" || range === "90") params.set("range", range);
   const search = params.toString();
   return search ? `${ROI_PATH}?${search}` : ROI_PATH;
 }
@@ -780,17 +784,83 @@ export async function saveMarketingCampaignAction(formData: FormData) {
   redirect(campaignDestination(formData, range, { notice }));
 }
 
+async function campaignEditContext(previousName: string) {
+  const records = await loadMarketingCampaignRecords();
+  const record = records.find((item) => item.name.toLowerCase() === previousName.toLowerCase());
+  if (!record) return { error: "That draft was already removed." } as const;
+  const posts = await loadContentSubmissions();
+  const [row] = campaignListRows({
+    records: [record],
+    posts: posts
+      .filter((post) => post.contentStatus !== "withdrawn")
+      .map((post) => ({
+        id: post.id,
+        code: post.code,
+        campaign: post.campaign,
+        contentStatus: post.contentStatus,
+        publicationStatus: post.publicationStatus,
+        createdAt: post.createdAt,
+        postUrl: post.postUrl,
+        publishedAt: post.publishedAt,
+        caption: post.caption,
+        liveFixNote: post.liveFixNote,
+      })),
+    affiliates: [],
+  });
+  return {
+    record,
+    listStatus: row?.status ?? (record.status === "draft" ? "draft" : "sent"),
+    finishedCodes: row?.affiliates.filter((affiliate) => affiliate.invited && affiliate.state === "completed").map((affiliate) => affiliate.code) ?? [],
+  } as const;
+}
+
 export async function saveCampaignFlowAction(input: CampaignFlowInput) {
   await requireAdmin();
-  const parsed = readCampaignFlow(input);
+  const previousName = typeof input.previousName === "string" ? input.previousName.trim() : "";
+  let edit: { previousName: string; listStatus: "draft" | "sent" | "active" | "completed"; finishedCodes: string[] } | undefined;
+  if (previousName) {
+    try {
+      const context = await campaignEditContext(previousName);
+      if ("error" in context) return { ok: false as const, error: context.error };
+      if (context.listStatus === "completed" || context.listStatus === "cancelled") {
+        return { ok: false as const, error: "This campaign is finished, so its fields stay as they are." };
+      }
+      if (context.record.status !== "draft" && input.mode === "draft") return { ok: false as const, error: "A sent campaign stays sent." };
+      edit = { previousName: context.record.name, listStatus: context.listStatus, finishedCodes: context.finishedCodes };
+    } catch (error) {
+      console.error("[affiliate] campaign edit failed", error instanceof Error ? error.message : "unknown");
+      return { ok: false as const, error: "Campaigns are unavailable right now." };
+    }
+  }
+  const parsed = readCampaignFlow(input, { skipSendCheck: edit?.listStatus === "sent" || edit?.listStatus === "active" });
   if ("error" in parsed) return { ok: false as const, error: parsed.error };
+  if (edit && edit.listStatus !== "draft") parsed.brief.status = "sent";
+  let saved: Awaited<ReturnType<typeof saveCampaignBrief>>;
   try {
-    const notice = await saveCampaignBrief(parsed.name, parsed.brief);
-    if (notice === "exists") return { ok: false as const, error: "That campaign is already on the list." };
+    saved = await saveCampaignBrief(parsed.name, parsed.brief, edit);
+    if (saved.notice === "exists") return { ok: false as const, error: "That campaign is already on the list." };
+    if (saved.renamedFrom) await renameSubmissionCampaign(saved.renamedFrom, parsed.name);
   } catch (error) {
-    if (error instanceof RoiStoreError) return { ok: false as const, error: "Campaigns are unavailable right now." };
+    if (error instanceof RoiStoreError) {
+      return { ok: false as const, error: error.code === "status" || error.code === "draft" || error.code === "campaign" ? error.message : "Campaigns are unavailable right now." };
+    }
     console.error("[affiliate] campaign flow failed", error instanceof Error ? error.message : "unknown");
     return { ok: false as const, error: "Campaigns are unavailable right now." };
+  }
+  const detail = saved.before && saved.after ? `${parsed.name}. ${campaignChangeDetail(saved.before, saved.after)}` : `${parsed.name} saved.`;
+  await noteComplianceEvent({ actor: await complianceActor(), action: "campaign-revised", detail: detail.slice(0, 500) });
+  if (saved.reviewCodes.length && affiliateEmailConfigured()) {
+    try {
+      const overview = await loadAffiliateOverview();
+      await Promise.all(
+        saved.reviewCodes.map(async (code) => {
+          const affiliate = overview.affiliates.find((item) => item.code === code);
+          if (affiliate?.email) await sendCampaignRevisedEmail(affiliate.email, parsed.name);
+        }),
+      );
+    } catch (error) {
+      console.error("[affiliate] campaign revision email failed", error instanceof Error ? error.message : "unknown");
+    }
   }
   clearAffiliateMemo();
   revalidatePath(ROI_PATH);
@@ -803,6 +873,44 @@ export async function saveCampaignFlowAction(input: CampaignFlowInput) {
   clearAffiliateMemo();
   revalidatePath("/affiliates/posts");
   return { ok: true as const, status: parsed.brief.status, count: parsed.brief.assignedCodes.length };
+}
+
+export async function copyCampaignDraftAction(formData: FormData) {
+  await requireAdmin();
+  const name = String(formData.get("name") ?? "");
+  try {
+    const context = await campaignEditContext(name);
+    if ("error" in context) redirect(`${CAMPAIGNS_PATH}?error=roi-draft`);
+    if (context.listStatus !== "completed") redirect(`${CAMPAIGNS_PATH}?error=campaign-copy`);
+    await copyCampaignAsDraft(context.record.name);
+  } catch (error) {
+    if (error instanceof RoiStoreError) redirect(`${CAMPAIGNS_PATH}?status=completed&error=roi-${error.code}`);
+    console.error("[affiliate] campaign copy failed", error instanceof Error ? error.message : "unknown");
+    redirect(`${CAMPAIGNS_PATH}?status=completed&error=roi-unavailable`);
+  }
+  clearAffiliateMemo();
+  revalidatePath(CAMPAIGNS_PATH);
+  redirect(`${CAMPAIGNS_PATH}?status=draft&notice=copied`);
+}
+
+export async function deleteCampaignDraftAction(formData: FormData) {
+  await requireAdmin();
+  try {
+    await deleteCampaignDraft(formData.get("name"));
+  } catch (error) {
+    if (error instanceof RoiStoreError) redirect(`${CAMPAIGNS_PATH}?status=draft&error=roi-${error.code}`);
+    console.error("[affiliate] campaign draft delete failed", error instanceof Error ? error.message : "unknown");
+    redirect(`${CAMPAIGNS_PATH}?status=draft&error=roi-unavailable`);
+  }
+  clearAffiliateMemo();
+  revalidatePath(ROI_PATH);
+  clearAffiliateMemo();
+  revalidatePath(CAMPAIGNS_PATH);
+  clearAffiliateMemo();
+  revalidatePath("/admin/affiliates/posts");
+  clearAffiliateMemo();
+  revalidatePath("/affiliates/campaigns");
+  redirect(`${CAMPAIGNS_PATH}?status=draft&notice=deleted`);
 }
 
 async function costRecorder() {

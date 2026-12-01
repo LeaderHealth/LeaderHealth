@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { blankCampaignRecord } from "./campaign-record";
-import { campaignAdvice, campaignPhase, campaignRoiCsv, campaignRoiDetail, formatRoi, roiPercent } from "./roi-detail";
+import { campaignAdvice, campaignIncompleteLine, campaignPhase, campaignRoiCsv, campaignRoiDetail, formatRoi, roiPercent } from "./roi-detail";
 
 const record = {
   ...blankCampaignRecord("Fall wellness"),
@@ -56,14 +56,14 @@ test("a campaign detail counts sales inside its dates and its recorded costs", (
   assert.equal(detail.affiliates[0].salesCents, 10000);
 });
 
-test("a 30-day range drops an order and a cost outside that range", () => {
+test("last month drops an order and a cost outside that month", () => {
   const detail = campaignRoiDetail({
     record,
     today: "2026-11-10",
     now: Date.parse("2026-11-10T18:00:00.000Z"),
-    range: "30",
+    range: "last",
     orders: [
-      order({ createdAt: "2026-10-01T12:00:00.000Z" }),
+      order({ createdAt: "2026-09-30T12:00:00.000Z" }),
       order({ amountCents: 2500, createdAt: "2026-10-12T12:00:00.000Z" }),
     ],
     costs: [
@@ -90,7 +90,21 @@ test("advice points to the next useful action", () => {
   assert.match(campaignAdvice({ ...base, phase: "running" }), /4 of 4 required posts/);
   assert.match(campaignAdvice({ ...base, orders: 0, views: 50 }), /views but no orders/);
   assert.match(campaignAdvice({ ...base, roiPct: -20 }), /Lost money at −20\.0%/);
-  assert.match(campaignAdvice({ ...base, affiliates: [] }), /Assign affiliates/);
+  assert.match(campaignAdvice({ ...base, affiliates: [] }), /Sep 15 – Oct 15, 2026 · Incomplete · missing invited affiliates/);
+});
+
+test("an incomplete campaign names only the missing fields", () => {
+  assert.equal(
+    campaignIncompleteLine({ startsOn: "", endsOn: "", invited: 0 }),
+    "Incomplete · missing start date, end date, and invited affiliates",
+  );
+  assert.equal(
+    campaignIncompleteLine({ startsOn: "2026-12-01", endsOn: "2026-12-31", invited: 0 }),
+    "Dec 1 – Dec 31, 2026 · Incomplete · missing invited affiliates",
+  );
+  assert.equal(campaignIncompleteLine({ startsOn: "", endsOn: "2026-12-31", invited: 1 }), "Incomplete · missing start date");
+  assert.equal(campaignIncompleteLine({ status: "draft", startsOn: "", endsOn: "", invited: 0 }), "");
+  assert.equal(campaignAdvice({ ...campaignRoiDetail({ record: { ...record, startsOn: "", endsOn: "", assignedCodes: [] }, orders: [], costs: [], posts: [] }), affiliates: [] }), "Incomplete · missing start date, end date, and invited affiliates");
 });
 
 test("ROI needs a cost and shows a signed percent", () => {

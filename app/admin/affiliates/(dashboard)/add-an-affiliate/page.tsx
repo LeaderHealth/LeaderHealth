@@ -28,7 +28,7 @@ export default async function AddAffiliatePage({
       {error ? <TimedNotice message={error} tone="warn" query="error" /> : null}
       {query.declined === "1" ? <TimedNotice message="That application was declined." tone="plain" query="declined" /> : null}
       <section className="rounded-[28px] bg-white p-4 sm:p-8">
-        <h2 className="text-4xl">Send an application link</h2>
+        <h2 className="text-4xl font-medium">Send an application link</h2>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-taupe">
           Choose how this affiliate gets paid, then create the link. You&apos;ll approve them before their account is made.
         </p>

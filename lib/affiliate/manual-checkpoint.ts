@@ -66,6 +66,14 @@ export function viewWindowEnded(publishedAt: string | null, now = Date.now(), tr
   return now >= published + trackingWindowMs(trackingDays);
 }
 
+export function metricsCoverWindow(publishedAt: string | null, recordedAt: string | null | undefined, trackingDays?: number | null) {
+  if (!publishedAt || !recordedAt) return false;
+  const published = Date.parse(publishedAt);
+  const recorded = Date.parse(recordedAt);
+  if (Number.isNaN(published) || Number.isNaN(recorded)) return false;
+  return recorded >= published + trackingWindowMs(trackingDays);
+}
+
 export type MetricsOrigin = "automatic" | "manual";
 
 export type CheckpointInput = {
@@ -77,9 +85,15 @@ export type CheckpointInput = {
   trackingDays?: number | null;
 };
 
+function networkForFormat(format: string | null) {
+  if (format === "tiktok") return "tiktok";
+  if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video") return "facebook";
+  if (format === "youtube_short" || format === "youtube_video") return "youtube";
+  return "instagram";
+}
+
 export function networkConnectedForPost(format: string | null, accounts: readonly { network: string; needsReconnect: boolean }[]) {
-  if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "youtube_short" || format === "youtube_video") return false;
-  const network = format === "tiktok" ? "tiktok" : "instagram";
+  const network = networkForFormat(format);
   return accounts.some((account) => account.network === network && !account.needsReconnect);
 }
 
@@ -95,7 +109,10 @@ export function checkpointOpensAt(input: CheckpointInput) {
 }
 
 export function manualReportDue(input: CheckpointInput, now = Date.now()) {
-  if (input.connected || input.publicationStatus !== "tracking_active" || input.metricsSource === "automatic") return false;
+  if (input.connected || input.publicationStatus !== "tracking_active") return false;
+  if (viewWindowEnded(input.publishedAt, now, input.trackingDays)) {
+    return !metricsCoverWindow(input.publishedAt, input.metricsRecordedAt, input.trackingDays);
+  }
   const opens = checkpointOpensAt(input);
   if (opens == null) return false;
   return now >= opens;

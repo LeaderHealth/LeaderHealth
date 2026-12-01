@@ -138,7 +138,7 @@ export async function syncAttributedGenHealthSales() {
     const promos = await promoCatalog();
     for (const order of orders) {
       if (!attributableOrderStatus(order.paymentStatus)) continue;
-      const pendingCode = pending.get(order.orderId) ?? "";
+      const pendingCode = pending.get(order.orderId)?.code ?? "";
       const code = affiliateForPaidOrder(order, pendingCode && ids.has(pendingCode) ? pendingCode : "", ids, promos);
       if (!code) continue;
       await recordPaidOrder(order, code);
@@ -152,7 +152,8 @@ export async function syncAttributedGenHealthSales() {
   try {
     const remaining = await loadUncommissionedPendingOrders();
     const promos = await promoCatalog();
-    for (const [orderId, pendingCode] of remaining) {
+    for (const [orderId, row] of remaining) {
+      const pendingCode = row.code;
       try {
         const order = await getOrderSettlement(orderId);
         if (!order) continue;

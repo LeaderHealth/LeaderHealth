@@ -1,10 +1,11 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import Link from "next/link";
 import { excludeTrafficAction, keepTrafficAction } from "@/app/admin/affiliates/payment-actions";
+import { DateRangeBar } from "@/components/affiliate/DateRangeBar";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
-import type { TrafficRowStatus, TrafficStepTone } from "@/lib/affiliate/traffic-review";
+import { axisTicks, type AppliedRange } from "@/lib/affiliate/stats-board";
+import type { TrafficRowStatus } from "@/lib/affiliate/traffic-review";
 
 type Row = {
   code: string;
@@ -33,39 +34,31 @@ const STATUS: Record<TrafficRowStatus, [string, string, string]> = {
   flagged: ["Needs review", "#FBE3DF", "#9B2C1F"],
 };
 
-const STEP: Record<TrafficStepTone, { bg: string; fg: string }> = {
-  done: { bg: "#DDF0E4", fg: "#1D6340" },
-  current: { bg: "#33130F", fg: "#FFFFFF" },
-  next: { bg: "#FFFFFF", fg: "#4A3A37" },
-};
-
 function count(value: number) {
   return value.toLocaleString("en-US");
 }
 
 export function TrafficReview({
   month,
-  monthLabel,
-  previousHref,
-  nextHref,
+  range,
+  rangeText,
+  links,
   canReview,
   notice,
   error,
   openCode = "",
-  steps,
   rows,
   days,
   totals,
 }: {
   month: string;
-  monthLabel: string;
-  previousHref: string;
-  nextHref: string | null;
+  range: AppliedRange;
+  rangeText: string;
+  links: Partial<Record<AppliedRange, string>>;
   canReview: boolean;
   notice: string;
   error: string;
   openCode?: string;
-  steps: { n: string; label: string; sub: string; tone: TrafficStepTone }[];
   rows: Row[];
   days: Day[];
   totals: { clicks: number; pageViews: number; promoLink: number; promoOrders: number; excluded: number };
@@ -83,33 +76,37 @@ export function TrafficReview({
   const max = Math.max(...bars.map((bar) => bar.clicks + bar.excluded), 0);
   const nice = Math.max(10, Math.ceil(max / 10) * 10);
   const height = (value: number) => Math.round((value / nice) * 180);
-  const first = bars[0]?.label ?? "";
-  const middle = bars[Math.floor((bars.length - 1) / 2)]?.label ?? "";
-  const last = bars[bars.length - 1]?.label ?? "";
+  const ticks = axisTicks(bars.map((bar) => bar.label));
+  const first = ticks.start;
+  const middle = ticks.middle;
+  const last = ticks.end;
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-3xl font-normal">Website traffic</h2>
-        <p className="mt-1.5 text-[15px] text-[#4A3A37]">Check each affiliate’s clicks and page views. Unusual spikes are flagged for review.</p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-[16rem] flex-1">
+          <h2 className="text-3xl font-normal">Website traffic</h2>
+          <p className="mt-1.5 text-[15px] text-[#4A3A37]">
+            Check each affiliate’s clicks and page views. {month ? "Unusual spikes are flagged for review." : "Spike review is available for This month and Last month."}
+          </p>
+        </div>
+        <DateRangeBar range={range} label={rangeText} options={["this", "last", "90"]} links={links} />
       </div>
-
-      <ol aria-label="Monthly steps" className="grid list-none grid-cols-1 gap-2.5 p-0 sm:grid-cols-2">
-        {steps.map((step) => (
-          <li key={step.n} className="flex flex-col gap-0.5 rounded-2xl px-3.5 py-3" style={{ background: STEP[step.tone].bg, color: STEP[step.tone].fg }}>
-            <span className="text-[13px] font-semibold opacity-80">{step.n}</span>
-            <span className="text-[15px] font-semibold">{step.label}</span>
-            <span className="text-[13px] opacity-85">{step.sub}</span>
-          </li>
-        ))}
-      </ol>
 
       {notice ? <TimedNotice message={notice} query="notice" /> : null}
       {error ? <TimedNotice message={error} tone="warn" query="error" /> : null}
 
+      <dl aria-label={`${rangeText} totals`} className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+        <Total label="Verified link clicks" value={count(totals.clicks)} />
+        <Total label="Page views" value={count(totals.pageViews)} />
+        <Total label="Promo code link" value={count(totals.promoLink)} />
+        <Total label="Promo code orders" value={count(totals.promoOrders)} />
+        <Total label="Not counted" value={count(totals.excluded)} muted />
+      </dl>
+
       <section aria-labelledby="traffic-chart-title" className="flex flex-col gap-3.5 rounded-3xl bg-white px-4 py-5 sm:px-6">
         <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
-          <h3 id="traffic-chart-title" className="text-xl font-medium">Verified link clicks per day</h3>
+          <h3 id="traffic-chart-title" className="text-xl font-semibold">Verified link clicks per day</h3>
           <div role="group" aria-label="Chart" className="flex flex-wrap gap-1.5 lg:ml-auto">
             <Filter pressed={who === "all"} color="#6B5A57" label="All affiliates" onClick={() => setWho("all")} />
             {rows.map((row) => (
@@ -117,7 +114,7 @@ export function TrafficReview({
             ))}
           </div>
         </div>
-        {days.length === 0 ? <p className="text-sm text-[#6B5A57]">No days in this month yet.</p> : (
+        {days.length === 0 ? <p className="text-sm text-[#6B5A57]">No days in this range yet.</p> : (
           <>
             <div className="flex gap-2.5">
               <div aria-hidden="true" className="flex h-[220px] w-10 flex-col justify-end">
@@ -147,18 +144,14 @@ export function TrafficReview({
             <div className="flex justify-between pl-12 text-[13px] text-[#6B5A57]"><span>{first}</span><span>{middle}</span><span>{last}</span></div>
             <div className="flex flex-wrap gap-4 pl-12 text-[13px] text-[#4A3A37]">
               <span className="flex items-center gap-1.5"><span className="size-3 rounded-sm" style={{ background: "repeating-linear-gradient(45deg, #DCCFCC 0 3px, #F7F3F2 3px 6px)" }} />Not counted</span>
-              <span className="flex items-center gap-1.5"><span className="size-3 rounded-sm bg-[#9B2C1F]" />Flagged, waiting for review</span>
+              {month ? <span className="flex items-center gap-1.5"><span className="size-3 rounded-sm bg-[#9B2C1F]" />Flagged, waiting for review</span> : null}
             </div>
           </>
         )}
       </section>
 
       <section className="flex flex-col rounded-3xl bg-white px-4 py-5 sm:px-6">
-        <div className="flex flex-wrap items-center gap-3 pb-2.5">
-          <h3 className="text-xl font-medium">{monthLabel}</h3>
-          <Link href={previousHref} className="text-sm text-ink underline">Previous month</Link>
-          {nextHref ? <Link href={nextHref} className="text-sm text-ink underline">Next month</Link> : null}
-        </div>
+        <h3 className="pb-2.5 text-xl font-semibold">By affiliate</h3>
         {rows.length === 0 ? <p className="py-6 text-sm text-[#6B5A57]">No affiliates yet.</p> : (
           <>
           <ul className="flex flex-col lg:hidden">
@@ -170,7 +163,7 @@ export function TrafficReview({
                   <div className="flex flex-wrap items-center gap-2.5">
                     <span className="flex size-[34px] shrink-0 items-center justify-center rounded-full bg-[#F3CFCB] text-xs font-semibold">{row.initials}</span>
                     <span className="min-w-0 flex-1 text-base font-semibold">{row.name}</span>
-                    <span className="rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap" style={{ background, color }}>{label}</span>
+                    {month ? <span className="rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap" style={{ background, color }}>{label}</span> : null}
                   </div>
                   <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
                     <Metric label="Verified link clicks" value={count(row.clicks)} strong />
@@ -207,7 +200,7 @@ export function TrafficReview({
                 <th scope="col" className="px-2 py-2 text-right font-semibold whitespace-nowrap">Promo code link</th>
                 <th scope="col" className="px-2 py-2 text-right font-semibold whitespace-nowrap">Promo code orders</th>
                 <th scope="col" className="px-2 py-2 text-right font-semibold whitespace-nowrap">Not counted</th>
-                <th scope="col" className="px-2 py-2 text-left font-semibold whitespace-nowrap">Status</th>
+                {month ? <th scope="col" className="px-2 py-2 text-left font-semibold whitespace-nowrap">Status</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -228,18 +221,18 @@ export function TrafficReview({
                       <td className="px-2 py-3.5 text-right text-base tabular-nums">{count(row.promoLink)}</td>
                       <td className="px-2 py-3.5 text-right text-base tabular-nums">{count(row.promoOrders)}</td>
                       <td className="px-2 py-3.5 text-right text-base text-[#6B5A57] tabular-nums">{count(row.excluded)}</td>
-                      <td className="px-2 py-3.5">
+                      {month ? <td className="px-2 py-3.5">
                         <span className="flex flex-wrap items-center gap-2.5">
                           <span className="rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap" style={{ background, color }}>{label}</span>
                           {canReview && !reviewing && row.status === "flagged" ? (
                             <button type="button" onClick={() => setReview(row.code)} className="inline-flex h-[38px] items-center rounded-full bg-ink px-4 text-sm font-medium text-white">Review spike</button>
                           ) : null}
                         </span>
-                      </td>
+                      </td> : null}
                     </tr>
                     {reviewing ? (
                       <tr className="border-b border-[#F0E8E6]">
-                        <td colSpan={7} className="px-2 pb-4">
+                        <td colSpan={month ? 7 : 6} className="px-2 pb-4">
                           <SpikeReview row={row} month={month} onClose={() => setReview("")} inset />
                         </td>
                       </tr>
@@ -254,7 +247,7 @@ export function TrafficReview({
                 <td className="px-2 pt-3.5 text-right tabular-nums">{count(totals.promoLink)}</td>
                 <td className="px-2 pt-3.5 text-right tabular-nums">{count(totals.promoOrders)}</td>
                 <td className="px-2 pt-3.5 text-right tabular-nums">{count(totals.excluded)}</td>
-                <td />
+                {month ? <td /> : null}
               </tr>
             </tbody>
           </table>
@@ -271,6 +264,15 @@ function Metric({ label, value, strong = false, muted = false }: { label: string
     <div className="flex flex-col gap-0.5">
       <dt className="text-[12px] font-semibold tracking-wide text-[#6B5A57] uppercase">{label}</dt>
       <dd className={`text-base tabular-nums ${strong ? "font-semibold" : ""} ${muted ? "text-[#6B5A57]" : ""}`}>{value}</dd>
+    </div>
+  );
+}
+
+function Total({ label, value, muted = false }: { label: string; value: string; muted?: boolean }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-2xl bg-white px-4 py-3.5">
+      <dt className="text-[12px] font-semibold tracking-wide text-[#6B5A57] uppercase">{label}</dt>
+      <dd className={`text-2xl font-semibold tabular-nums ${muted ? "text-[#6B5A57]" : ""}`}>{value}</dd>
     </div>
   );
 }

@@ -2,33 +2,38 @@
 
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
+import { DateRangeBar } from "./DateRangeBar";
 import { SlidingTabs, TabPanel } from "./SlidingTabs";
 import { formatCents } from "@/lib/affiliate/format";
 import {
+  appliedBounds,
+  appliedVersus,
   axisCount,
+  axisTicks,
   barPath,
   chartMax,
   compactCount,
   contentPosts,
-  customLengths,
-  daySpan,
   deltaLabel,
-  fullDay,
+  inclusiveDays,
   linePath,
+  metricFigure,
   pageViewPath,
   postEngagement,
   postsIn,
+  previousBounds,
   rangeLabel,
-  rangeLength,
   salePeriodLabel,
   saleDaysIn,
   saleHistory,
   salesTotals,
   shortDay,
+  storedMetric,
+  sumStored,
   trafficIn,
+  type AppliedRange,
   type BoardPlatform,
   type BoardPostFilter,
-  type BoardRange,
   type SaleDayCount,
   type SalePeriodRefs,
   type StatsBoardDay,
@@ -60,43 +65,41 @@ function Delta({ current, previous, points = false }: { current: number; previou
   );
 }
 
-export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePeriods }: { today: string; posts: StatsBoardPost[]; traffic: StatsBoardDay[]; saleDays: SaleDayCount[]; salePeriods: SalePeriodRefs[] }) {
-  const [range, setRange] = useState<BoardRange>("30");
-  const [fromDays, setFromDays] = useState(14);
-  const [tab, setTab] = useState<"social" | "web" | "posts" | "labs">("social");
+export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePeriods, checkoutStarts = null, initialTab = "social" }: { today: string; posts: StatsBoardPost[]; traffic: StatsBoardDay[]; saleDays: SaleDayCount[]; salePeriods: SalePeriodRefs[]; checkoutStarts?: string[] | null; initialTab?: "social" | "web" | "posts" | "labs" }) {
+  const [range, setRange] = useState<AppliedRange>("this");
+  const [tab, setTab] = useState<"social" | "web" | "posts" | "labs">(initialTab);
   const [platform, setPlatform] = useState<BoardPlatform>("all");
   const [postFilter, setPostFilter] = useState<BoardPostFilter>("all");
   const [saleView, setSaleView] = useState<"commission" | "none">("commission");
   const [openId, setOpenId] = useState<string | null>(null);
-  const days = rangeLength(range, fromDays);
-  const currentDays = useMemo(() => daySpan(today, days), [today, days]);
-  const previousDays = useMemo(() => daySpan(currentDays[0] ? shiftBefore(currentDays[0]) : today, days), [currentDays, today, days]);
+  const bounds = appliedBounds(today, range);
+  const currentDays = useMemo(() => inclusiveDays(bounds.start, bounds.end), [bounds.start, bounds.end]);
+  const earlier = previousBounds(bounds, range);
+  const previousDays = useMemo(() => inclusiveDays(earlier.start, earlier.end), [earlier.start, earlier.end]);
   const currentPosts = postsIn(posts, currentDays);
   const previousPosts = postsIn(posts, previousDays);
-  const views = sum(currentPosts, (post) => post.views);
-  const previousViews = sum(previousPosts, (post) => post.views);
+  const views = sumStored(currentPosts.map((post) => post.views));
+  const previousViews = sumStored(previousPosts.map((post) => post.views));
   const engagements = sum(currentPosts, postEngagement);
   const previousEngagements = sum(previousPosts, postEngagement);
-  const rate = views > 0 ? (engagements / views) * 100 : 0;
-  const previousRate = previousViews > 0 ? (previousEngagements / previousViews) * 100 : 0;
+  const viewCount = views ?? 0;
+  const previousViewCount = previousViews ?? 0;
+  const rate = viewCount > 0 ? (engagements / viewCount) * 100 : 0;
+  const previousRate = previousViewCount > 0 ? (previousEngagements / previousViewCount) * 100 : 0;
   const site = trafficIn(traffic, currentDays);
   const previousSite = trafficIn(traffic, previousDays);
   const socialPosts = postsIn(posts, currentDays, platform);
-  const viewSeries = currentDays.map((day) => sum(socialPosts.filter((post) => post.postedOn === day), (post) => post.views));
+  const viewSeries = currentDays.map((day) => sumStored(socialPosts.filter((post) => post.postedOn === day).map((post) => post.views)) ?? 0);
   const engagementSeries = currentDays.map((day) => sum(socialPosts.filter((post) => post.postedOn === day), postEngagement));
   const viewMax = chartMax(viewSeries);
   const engagementMax = chartMax(engagementSeries);
   const viewLine = linePath(viewSeries, viewMax, 10, 250);
-  const likes = sum(socialPosts, (post) => post.likes);
-  const comments = sum(socialPosts, (post) => post.comments);
-  const shares = sum(socialPosts, (post) => post.shares);
-  const saves = sum(socialPosts, (post) => post.saves);
-  const engagementTotal = likes + comments + shares + saves;
+  const shownEngagements = sum(socialPosts, postEngagement);
   const breakdown = [
-    ["Likes", likes],
-    ["Comments", comments],
-    ["Shares", shares],
-    ["Saves", saves],
+    ["Likes", sumStored(socialPosts.map((post) => post.likes)), true],
+    ["Comments", sumStored(socialPosts.map((post) => post.comments)), true],
+    ["Shares", sumStored(socialPosts.map((post) => post.shares)), true],
+    ["Saves", sumStored(socialPosts.map((post) => post.saves)), true],
   ] as const;
   const clickSeries = currentDays.map((day) => traffic.find((item) => item.day === day)?.clicks ?? 0);
   const pageSeries = currentDays.map((day) => traffic.find((item) => item.day === day)?.pageViews ?? 0);
@@ -118,14 +121,22 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
   const history = saleHistory(salePeriods, saleDays, currentDays, showCommission);
   const activePeriods = history.length;
   const previousActivePeriods = saleHistory(salePeriods, saleDays, previousDays, showCommission).length;
+  const checkoutsIn = (days: string[]) => {
+    if (!checkoutStarts) return 0;
+    const wanted = new Set(days);
+    return checkoutStarts.filter((startedAt) => wanted.has(startedAt.slice(0, 10))).length;
+  };
+  const checkoutNow = checkoutsIn(currentDays);
+  const checkoutBefore = checkoutsIn(previousDays);
   const periodLabels = rangePeriods.map((period) => salePeriodLabel(period));
   const periodStart = periodLabels[0] ?? "";
   const periodMiddle = periodLabels.length > 2 ? periodLabels[Math.floor(periodLabels.length / 2)] ?? "" : "";
   const periodEnd = periodLabels.length > 1 ? periodLabels.at(-1) ?? "" : "";
-  const start = currentDays[0] ?? today;
-  const middle = currentDays[Math.floor(currentDays.length / 2)] ?? today;
-  const end = currentDays.at(-1) ?? today;
-  const versus = `vs. previous ${days} days`;
+  const ticks = axisTicks(currentDays);
+  const start = ticks.start || today;
+  const middle = ticks.middle;
+  const end = ticks.end;
+  const versus = appliedVersus(range);
 
   return (
     <div className="flex flex-col gap-5">
@@ -136,40 +147,19 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
             How your posts, tracking link, and sales are doing. Earnings are in <Link href="/affiliates/payouts" className="underline underline-offset-4">Payouts</Link>.
           </p>
         </div>
-        <div className="flex flex-col items-start gap-1.5 sm:items-end">
-          <div role="group" aria-label="Date range" className="flex flex-wrap gap-2">
-            {(["7", "30", "90"] as const).map((item) => (
-              <Chip key={item} pressed={range === item} onClick={() => { setRange(item); setOpenId(null); }}>
-                {`${item} days`}
-              </Chip>
-            ))}
-            <Chip pressed={range === "custom"} onClick={() => { setRange("custom"); setOpenId(null); }}>Ending today</Chip>
-          </div>
-          <span className="text-[13px] text-[#6B5A57]">{rangeLabel(start, end)}</span>
-        </div>
+        <DateRangeBar
+          range={range}
+          label={rangeLabel(bounds.start, bounds.end)}
+          options={["this", "last", "90"]}
+          onChange={(next) => {
+            setRange(next);
+            setOpenId(null);
+          }}
+        />
       </div>
 
-      {range === "custom" ? (
-        <div className="flex flex-wrap items-end gap-3 rounded-[18px] bg-white px-4 py-3.5">
-          <label className="flex flex-col gap-1.5 text-sm font-semibold" htmlFor="stats-from">
-            From
-            <select
-              id="stats-from"
-              value={fromDays}
-              onChange={(event) => setFromDays(Number(event.target.value))}
-              className="h-11 rounded-xl border border-[#CDBDBA] bg-white px-3 text-[15px] font-normal"
-            >
-              {customLengths().map((length) => (
-                <option key={length} value={length}>{fullDay(daySpan(today, length)[0] ?? today)}</option>
-              ))}
-            </select>
-          </label>
-          <span className="pb-3 text-[15px] text-[#4A3A37]">to {fullDay(today)}</span>
-        </div>
-      ) : null}
-
       <section aria-label="Performance overview" className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-5">
-        <Card label="Views" value={compactCount(views)} detail={versus} current={views} previous={previousViews} />
+        <Card label="Views" value={metricFigure(views)} detail={versus} current={viewCount} previous={previousViewCount} />
         <Card label="Engagements" value={compactCount(engagements)} detail="Likes, comments, shares, saves" current={engagements} previous={previousEngagements} />
         <Card label="Engagement rate" value={`${rate.toFixed(1)}%`} detail="Engagements ÷ views" current={rate} previous={previousRate} points />
         <Card label="Verified link clicks" value={compactCount(site.clicks)} detail="Your tracking link" current={site.clicks} previous={previousSite.clicks} />
@@ -199,8 +189,8 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
             </div>
           </div>
           <div className="flex flex-wrap gap-5 text-sm text-[#4A3A37]">
-            <Legend mark="line" color="#33130F" label="Views" value={compactCount(sum(viewSeries, (value) => value))} />
-            <Legend mark="dashed" color="#D9534A" label="Engagements" value={compactCount(engagementTotal)} />
+            <Legend mark="line" color="#33130F" label="Views" value={metricFigure(sumStored(socialPosts.map((post) => post.views)))} />
+            <Legend mark="dashed" color="#D9534A" label="Engagements" value={compactCount(shownEngagements)} />
           </div>
           <Chart
             label={`Daily views and engagements, ${platform === "all" ? "Instagram, Facebook, TikTok, and YouTube" : platformLabel(platform)}`}
@@ -210,8 +200,8 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
             rightClass="text-[#D9534A]"
             height={260}
             start={shortDay(start)}
-            middle={shortDay(middle)}
-            end={shortDay(end)}
+            middle={middle ? shortDay(middle) : ""}
+            end={end ? shortDay(end) : ""}
           >
             <line x1="0" y1="10" x2="1000" y2="10" stroke="#F0E8E6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
             <line x1="0" y1="130" x2="1000" y2="130" stroke="#F0E8E6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
@@ -221,17 +211,17 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
             <path d={linePath(engagementSeries, engagementMax, 10, 250)} fill="none" stroke="#D9534A" strokeWidth="2.5" strokeLinejoin="round" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
           </Chart>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {breakdown.map(([label, value]) => {
-              const share = engagementTotal > 0 ? Math.round((value / engagementTotal) * 100) : 0;
+            {breakdown.map(([label, value, inEngagement]) => {
+              const share = inEngagement && value != null && shownEngagements > 0 ? Math.round((value / shownEngagements) * 100) : null;
               return (
                 <div key={label} className="flex flex-col gap-2 rounded-2xl bg-[#F7F3F2] px-4 py-3.5">
                   <div className="flex items-baseline justify-between">
                     <span className="text-sm text-[#4A3A37]">{label}</span>
-                    <span className="text-[13px] text-[#6B5A57]">{share}%</span>
+                    <span className="text-[13px] text-[#6B5A57]">{share == null ? "" : `${share}%`}</span>
                   </div>
-                  <span className="text-2xl font-medium">{compactCount(value)}</span>
+                  <span className="text-2xl font-medium">{metricFigure(value)}</span>
                   <div className="h-1.5 rounded-full bg-[#E8DEDC]">
-                    <div className="h-1.5 rounded-full bg-ink" style={{ width: `${share}%` }} />
+                    <div className="h-1.5 rounded-full bg-ink" style={{ width: `${share ?? 0}%` }} />
                   </div>
                 </div>
               );
@@ -259,8 +249,8 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
             rightClass="text-[#1D6340]"
             height={220}
             start={shortDay(start)}
-            middle={shortDay(middle)}
-            end={shortDay(end)}
+            middle={middle ? shortDay(middle) : ""}
+            end={end ? shortDay(end) : ""}
           >
             <line x1="0" y1="210" x2="1000" y2="210" stroke="#DCCFCC" strokeWidth="1" vectorEffect="non-scaling-stroke" />
             <path d={barPath(clickSeries, clickMax)} fill="#D9C6C2" />
@@ -287,7 +277,8 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
           {shownPosts.map((post) => {
             const open = openId === post.id;
             const engagementsForPost = postEngagement(post);
-            const engagementRate = post.views > 0 ? `${((engagementsForPost / post.views) * 100).toFixed(1)}%` : "—";
+            const viewCount = storedMetric(post.views) ?? 0;
+            const engagementRate = viewCount > 0 ? `${((engagementsForPost / viewCount) * 100).toFixed(1)}%` : "—";
             return (
               <div key={post.id} className="border-b border-[#F0E8E6]">
                 <div className="grid items-center gap-3 px-2 py-3 lg:grid-cols-[2.6fr_1fr_1.4fr_0.8fr_0.9fr_0.9fr]">
@@ -302,7 +293,7 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
                   </span>
                   <span className="text-sm">{platformLabel(post.platform)}</span>
                   <span><span className={`inline-flex rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${post.campaign ? "bg-[#F3E6E3] text-[#5A2A24]" : "bg-[#EFEAE9] text-[#4A3A37]"}`}>{post.campaign || post.agreementLabel || "Agreement post"}</span></span>
-                  <span className="text-[15px] font-semibold lg:text-right">{compactCount(post.views)}</span>
+                  <span className="text-[15px] font-semibold lg:text-right">{metricFigure(post.views)}</span>
                   <span className="text-[15px] lg:text-right">{compactCount(engagementsForPost)}</span>
                   <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? null : post.id)} className="h-9 justify-self-start rounded-full border border-[#CDBDBA] bg-white px-3.5 text-sm font-medium text-ink lg:justify-self-end">
                     {open ? "Hide details" : "View details"}
@@ -311,11 +302,12 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
                 <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
                   <div className="overflow-hidden">
                     <div className="px-2 pb-3.5">
-                      <div className="grid gap-3 rounded-[18px] bg-[#F7F3F2] px-4 py-4 sm:grid-cols-3 lg:grid-cols-5">
-                        <Detail label="Likes" value={compactCount(post.likes)} />
-                        <Detail label="Comments" value={compactCount(post.comments)} />
-                        <Detail label="Shares" value={compactCount(post.shares)} />
-                        <Detail label="Saves" value={compactCount(post.saves)} />
+                      <div className="grid gap-3 rounded-[18px] bg-[#F7F3F2] px-4 py-4 sm:grid-cols-3 lg:grid-cols-6">
+                        <Detail label="Views" value={metricFigure(post.views)} />
+                        <Detail label="Likes" value={metricFigure(post.likes)} />
+                        <Detail label="Comments" value={metricFigure(post.comments)} />
+                        <Detail label="Shares" value={metricFigure(post.shares)} />
+                        <Detail label="Saves" value={metricFigure(post.saves)} />
                         <Detail label="Engagement rate" value={engagementRate} />
                       </div>
                     </div>
@@ -339,9 +331,10 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
           {showCommission ? (
             <>
               <p className="text-[13px] text-[#6B5A57]">These lab orders earn commission.</p>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 <LabStat label="Lab orders" value={compactCount(labNow.orders)} detail={versus} current={labNow.orders} previous={labBefore.orders} />
                 <LabStat label="Lab commission" value={formatCents(labNow.commissionCents)} detail="Lab commission for this range" current={labNow.commissionCents} previous={labBefore.commissionCents} />
+                <CheckoutStat count={checkoutStarts == null ? null : checkoutNow} previous={checkoutBefore} versus={versus} />
               </div>
               <div className="flex flex-col gap-3">
                 <h4 className="text-[15px] font-semibold">Orders by pay period</h4>
@@ -372,9 +365,10 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
           ) : (
             <>
               <p className="text-[13px] text-[#6B5A57]">HIPAA-friendly stats for these orders: a count grouped by pay period, and an opaque referral ID. Patient names, contact details, products, and purchase dates are not shown.</p>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 <LabStat label="Paid orders" value={compactCount(labNow.orders)} detail={versus} current={labNow.orders} previous={labBefore.orders} />
                 <LabStat label="Pay periods" value={compactCount(activePeriods)} detail="With an order" current={activePeriods} previous={previousActivePeriods} />
+                <CheckoutStat count={checkoutStarts == null ? null : checkoutNow} previous={checkoutBefore} versus={versus} />
               </div>
               <div className="flex flex-col gap-3">
                 <h4 className="text-[15px] font-semibold">Orders by pay period</h4>
@@ -456,12 +450,6 @@ function platformLabel(platform: StatsBoardPost["platform"] | BoardPlatform) {
   return "Other";
 }
 
-function shiftBefore(day: string) {
-  const date = new Date(`${day}T00:00:00.000Z`);
-  date.setUTCDate(date.getUTCDate() - 1);
-  return date.toISOString().slice(0, 10);
-}
-
 function axisDollars(dollars: number) {
   const amount = Math.max(0, dollars);
   if (amount >= 1000) return `$${(amount / 1000).toFixed(amount >= 10000 ? 0 : 1)}k`;
@@ -483,6 +471,19 @@ function Card({ label, value, detail, current, previous, points = false }: { lab
       <span className="text-[13px] text-[#6B5A57]">{detail}</span>
     </div>
   );
+}
+
+function CheckoutStat({ count, previous, versus }: { count: number | null; previous: number; versus: string }) {
+  if (count == null) {
+    return (
+      <div className="flex flex-col gap-1.5 rounded-2xl bg-[#F7F3F2] px-4 py-3.5">
+        <span className="text-sm text-[#4A3A37]">Checkouts not finished</span>
+        <span className="text-2xl font-medium tracking-tight">—</span>
+        <span className="text-[13px] text-[#6B5A57]">Unavailable right now</span>
+      </div>
+    );
+  }
+  return <LabStat label="Checkouts not finished" value={compactCount(count)} detail={versus} current={count} previous={previous} />;
 }
 
 function LabStat({ label, value, detail, current, previous }: { label: string; value: string; detail: string; current: number; previous: number }) {

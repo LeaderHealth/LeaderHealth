@@ -13,6 +13,7 @@ import { fetchFacebookPosts, fetchFacebookVideos, fetchInstagramMedia, fetchTikT
 import { currentTikTokConnection, currentYouTubeConnection } from "./social-sync";
 import { SocialError, loadConnectionSecrets, loadSocialAccounts, markSocialReconnect, type TikTokConnectionSecret, type YouTubeConnectionSecret } from "./social-store";
 import { formatWhen, publishDateValue } from "./format";
+import { campaignContentKinds, campaignPostIssue } from "./affiliate-campaigns";
 import { affiliateCanAttachCampaign } from "./campaign-record";
 import { loadMarketingCampaignRecords } from "./roi-store";
 import { DEFAULT_TRACKING_DAYS, MANUAL_REPORT_MS, REPORT_WINDOW_MS, manualReportDue, networkConnectedForPost, trackingDaysOf, type MetricsOrigin } from "./manual-checkpoint";
@@ -198,7 +199,7 @@ export function instagramCheckCopy(status: PublicationStatus | null, verificatio
   if (status === "tracking_active") {
     return {
       headline: "Your post is live",
-      detail: `${platform} engagement for this post shows in Stats. It does not change commission or payouts.`,
+      detail: "Views, likes, comments, and the shares or saves that network stores show in Stats and are used for social pay.",
     };
   }
   if (verificationNote === verificationFailureNote("missing_tag")) {
@@ -228,7 +229,7 @@ export function instagramCheckCopy(status: PublicationStatus | null, verificatio
   if (verificationNote === verificationFailureNote("not_connected")) {
     return {
       headline: `${platform} is not connected`,
-      detail: "Connect it from Stats, then check again. Or ask an admin to check the link.",
+      detail: "Connect it in Settings, then check again. Or ask an admin to check the link.",
     };
   }
   return {
@@ -373,16 +374,41 @@ export function metricText(value: number | null) {
   return new Intl.NumberFormat("en-US").format(value);
 }
 
+const SHOWN_METRIC_KEYS = ["likes", "comments", "shares", "saves", "views"] as const;
+
+const METRIC_LABELS: Record<(typeof SHOWN_METRIC_KEYS)[number], string> = {
+  likes: "Likes",
+  comments: "Comments",
+  shares: "Shares",
+  saves: "Saves",
+  views: "Views",
+};
+
+const NEVER_STORED: Record<string, readonly (typeof SHOWN_METRIC_KEYS)[number][]> = {
+  facebook: ["saves"],
+  youtube: ["shares", "saves"],
+  tiktok: ["saves"],
+};
+
+function metricNetwork(format: PostFormat | null) {
+  if (format === "tiktok") return "tiktok";
+  if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video") return "facebook";
+  if (format === "youtube_short" || format === "youtube_video") return "youtube";
+  return "instagram";
+}
+
 export function metricLines(metrics: PostMetrics, empty = "Not available from Instagram") {
-  const labels: Record<(typeof METRIC_KEYS)[number], string> = {
-    likes: "Likes",
-    comments: "Comments",
-    shares: "Shares",
-    saves: "Saves",
-    reach: "Reach",
-    views: "Views",
-  };
-  return METRIC_KEYS.map((key) => ({ label: labels[key], value: metrics[key] == null ? empty : metricText(metrics[key]) }));
+  return SHOWN_METRIC_KEYS.map((key) => ({ label: METRIC_LABELS[key], value: metrics[key] == null ? empty : metricText(metrics[key]) }));
+}
+
+export function metricLinesForFormat(metrics: PostMetrics, format: PostFormat | null) {
+  const network = metricNetwork(format);
+  const unavailable = network === "instagram" ? "Not available from Instagram" : "Not available yet";
+  const never = new Set(NEVER_STORED[network] ?? []);
+  return SHOWN_METRIC_KEYS.map((key) => ({
+    label: METRIC_LABELS[key],
+    value: metrics[key] == null ? (never.has(key) ? "Not collected" : unavailable) : metricText(metrics[key]),
+  }));
 }
 
 export function metricsOriginLabel(source: MetricsOrigin | null, recordedAt: string | null) {
@@ -598,6 +624,15 @@ function submissionFrom(id: string, data: DocumentData | undefined): ContentSubm
     deliverableForfeitedAt: asDate(data.deliverableForfeitedAt)?.toISOString() ?? null,
     deliverableForfeitNote: typeof data.deliverableForfeitNote === "string" ? data.deliverableForfeitNote : "",
   };
+}
+
+export async function renameSubmissionCampaign(from: string, to: string) {
+  const previous = from.trim();
+  const next = to.trim();
+  if (!previous || !next || previous === next || !affiliateFirebaseConfigured()) return;
+  const db = affiliateFirestore();
+  const snap = await db.collection("contentSubmissions").where("campaign", "==", previous).get();
+  await Promise.all(snap.docs.map((doc) => doc.ref.update({ campaign: next })));
 }
 
 export async function loadContentSubmissions(code?: string) {
@@ -990,7 +1025,7 @@ export async function saveContentDrafts(input: { code: string; posts: BatchPostI
   return ids;
 }
 
-export async function submitContentBatch(input: { code: string; posts: BatchPostInput[]; termsAccepted: boolean; agreementId: string; postingMonth?: string }) {
+export async function submitContentBatch(input: { code: string; posts: BatchPostInput[]; termsAccepted: boolean; agreementId: string; postingMonth?: string; campaignPost?: boolean }) {
   const code = normalizeAffiliateCode(input.code);
   if (!code || input.posts.length < 1 || input.posts.length > POST_BATCH_LIMIT) throw new PostReviewError("invalid");
   const db = requireDb();
@@ -1028,7 +1063,41 @@ export async function submitContentBatch(input: { code: string; posts: BatchPost
   const postedUnder = await requirePostingAgreement(code, input.agreementId);
   const offerBatch = offerIds.size === 1;
   let postingPeriod = "";
-  if (!offerBatch) {
+  let campaignMode = false;
+  if (input.campaignPost && !offerBatch) {
+    const name = ready[0]?.item.campaign?.trim() ?? "";
+    if (!name || ready.some((entry) => (entry.item.campaign ?? "").trim().toLowerCase() !== name.toLowerCase())) throw new PostReviewError("campaign");
+    const records = await loadMarketingCampaignRecords();
+    const savedPosts = await loadContentSubmissions(code);
+    const record = records.find((item) => item.name.toLowerCase() === name.toLowerCase()) ?? null;
+    const hasPost = savedPosts.some((post) => post.contentStatus !== "withdrawn" && post.campaign.trim().toLowerCase() === name.toLowerCase());
+    if (!record || !affiliateCanAttachCampaign(record, code, hasPost)) throw new PostReviewError("campaign");
+    const exclude = new Set(ready.flatMap((entry) => (entry.existing ? [entry.existing.id] : [])));
+    const taken = savedPosts
+      .filter((post) => post.campaign.trim().toLowerCase() === name.toLowerCase() && post.contentStatus !== "withdrawn" && post.contentStatus !== "rejected" && !post.agreementId && post.agreementSlot != null && !exclude.has(post.id))
+      .map((post) => post.agreementSlot as number);
+    const chosen = ready.map((entry) => entry.item.agreementSlot);
+    if (new Set(chosen).size !== chosen.length) throw new PostReviewError("requirement");
+    const kinds = campaignContentKinds(record);
+    for (const entry of ready) {
+      const date = proposedPublishDate(entry.item.proposedPublishOn);
+      const issue = campaignPostIssue({
+        startsOn: record.startsOn,
+        endsOn: record.endsOn,
+        postsRequired: record.postsRequired,
+        proposedOn: date,
+        platform: entry.item.agreementPlatform,
+        type: entry.item.agreementPostType,
+        format: entry.item.format,
+        slot: entry.item.agreementSlot,
+        takenSlots: taken,
+        kinds,
+      });
+      if (issue) throw new PostReviewError(issue);
+    }
+    campaignMode = true;
+  }
+  if (!offerBatch && !campaignMode) {
     const period = (input.postingMonth ?? "").trim();
     const slot = postedUnder.months.find((month) => month.period === period);
     if (!slot) throw new PostReviewError("month");
@@ -1091,7 +1160,7 @@ export async function submitContentBatch(input: { code: string; posts: BatchPost
     const files = uploaded ?? knownFiles(entry.existing);
     if (!files.length) throw new PostReviewError("file");
     const boundOffer = entry.existing?.offerId || entry.item.offerId.trim();
-    if (!boundOffer && postingPeriod) {
+    if (!boundOffer && (postingPeriod || campaignMode)) {
       if (entry.item.agreementPostType === "Carousel" && files.length < 2) throw new PostReviewError("file");
       if (entry.item.agreementPostType === "Image post" && (files.length !== 1 || !files[0]?.contentType.startsWith("image/"))) throw new PostReviewError("file");
     }
@@ -1131,9 +1200,18 @@ export async function submitContentBatch(input: { code: string; posts: BatchPost
       ...savedCampaign,
       ...proposedDateFields(entry.item.proposedPublishOn),
       ...revisionFields(entry.existing),
-      agreementId: postedUnder.id,
-      agreementLabel: postedUnder.label,
-      ...(postingPeriod ? { postingMonth: postingPeriod, agreementSlot: entry.item.agreementSlot, agreementPlatform: entry.item.agreementPlatform, agreementPostType: entry.item.agreementPostType } : {}),
+      ...(campaignMode
+        ? {
+            agreementSlot: entry.item.agreementSlot,
+            agreementPlatform: entry.item.agreementPlatform,
+            agreementPostType: entry.item.agreementPostType,
+            ...(entry.existing ? { postingMonth: FieldValue.delete(), agreementId: FieldValue.delete(), agreementLabel: FieldValue.delete() } : {}),
+          }
+        : {
+            agreementId: postedUnder.id,
+            agreementLabel: postedUnder.label,
+            ...(postingPeriod ? { postingMonth: postingPeriod, agreementSlot: entry.item.agreementSlot, agreementPlatform: entry.item.agreementPlatform, agreementPostType: entry.item.agreementPostType } : {}),
+          }),
     };
     if (offer) {
       await db.runTransaction(async (tx) => {
@@ -1443,6 +1521,10 @@ function importedMetrics(metrics: PostMetrics) {
   };
 }
 
+export function connectionMissedCheck() {
+  return { metricsCheckedAt: new Date() };
+}
+
 async function finishTikTokVerification(id: string, code: string, url: string) {
   const ref = requireDb().collection("contentSubmissions").doc(id);
   try {
@@ -1604,7 +1686,10 @@ async function writeFacebookPostMetrics(post: ContentSubmission) {
   if (!post.postUrl) return false;
   const secrets = await loadConnectionSecrets(post.code);
   const pages = secrets.flatMap((secret) => (secret.network === "facebook" ? secret.pages : []));
-  if (pages.length === 0) return false;
+  if (pages.length === 0) {
+    await requireDb().collection("contentSubmissions").doc(post.id).update(connectionMissedCheck());
+    return false;
+  }
   const posts = (await Promise.all(pages.map((page) => facebookPagePosts(page)))).flat();
   const match = selectFacebookUpdate({ postUrl: post.postUrl, posts });
   if (!match) {
@@ -1629,7 +1714,10 @@ async function writeYouTubePostMetrics(post: ContentSubmission) {
   if (!videoId) return false;
   const secrets = await loadConnectionSecrets(post.code);
   const connection = secrets.find((item): item is YouTubeConnectionSecret => item.network === "youtube");
-  if (!connection) return false;
+  if (!connection) {
+    await requireDb().collection("contentSubmissions").doc(post.id).update(connectionMissedCheck());
+    return false;
+  }
   const current = await currentYouTubeConnection(connection);
   const video = await readYouTubeVideo(current.accessToken, videoId);
   if (!video || video.channelId !== current.accountId) {
@@ -1653,7 +1741,10 @@ async function writeTikTokPostMetrics(post: ContentSubmission) {
   if (!post.tiktokVideoId && !post.postUrl) return false;
   const secrets = await loadConnectionSecrets(post.code);
   const connection = secrets.find((item): item is TikTokConnectionSecret => item.network === "tiktok");
-  if (!connection) return false;
+  if (!connection) {
+    await requireDb().collection("contentSubmissions").doc(post.id).update(connectionMissedCheck());
+    return false;
+  }
   const current = await currentTikTokConnection(connection);
   const savedVideos = await loadTikTokVideos(current, post.tiktokVideoId);
   const saved = selectTikTokUpdate({ videoId: post.tiktokVideoId, postUrl: post.postUrl, videos: savedVideos });
@@ -1695,7 +1786,10 @@ async function loadTikTokVideos(connection: TikTokConnectionSecret, videoId: str
 
 async function writeInstagramPostMetrics(post: ContentSubmission) {
   const pages = await instagramPages(post.code);
-  if (pages.length === 0) return false;
+  if (pages.length === 0) {
+    await requireDb().collection("contentSubmissions").doc(post.id).update(connectionMissedCheck());
+    return false;
+  }
   if (post.instagramMediaId) {
     for (const page of pages) {
       const media = await readInstagramMedia(page, post.instagramMediaId);
@@ -1755,7 +1849,8 @@ export async function saveManualMetrics(input: { id: string; code: string; views
   const code = normalizeAffiliateCode(input.code);
   if (!code) throw new PostReviewError("invalid");
   const post = await requireOwned(input.id, code);
-  if (post.publicationStatus !== "tracking_active" || post.metricsSource != null) throw new PostReviewError("status");
+  if (post.publicationStatus !== "tracking_active") throw new PostReviewError("status");
+  if (post.metricsSource != null && post.metricsSource !== "automatic") throw new PostReviewError("status");
   if (!(await manualCheckpointOpen(post))) throw new PostReviewError("status");
   const views = manualCount(input.views);
   const likes = manualCount(input.likes);

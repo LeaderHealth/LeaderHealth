@@ -146,8 +146,8 @@ function dayLabel(value: string | null) {
   );
 }
 
-function signedAndCurrent(agreement: AgreementForPost, today: string) {
-  return agreement.current && agreement.status === "signed" && !(agreement.expiresOn != null && agreement.expiresOn < today);
+function signedLive(agreement: AgreementForPost, today: string) {
+  return agreement.status === "signed" && !(agreement.expiresOn != null && agreement.expiresOn < today);
 }
 
 function monthName(period: string) {
@@ -290,7 +290,7 @@ export function agreementMonthBoard(input: { agreementId: string; postTotal: num
         label: "Not started",
         bg: "#EFEAE9",
         fg: "#4A3A37",
-        actionLabel: "Fill in",
+        actionLabel: "Create post",
         href: "/affiliates/posts?compose=1",
         adminNote: "",
         pip: "#E8DEDC",
@@ -370,7 +370,11 @@ function monthSlots(agreement: AgreementForPost, posts: readonly MonthFillPost[]
 }
 
 export function postingAgreement(agreements: readonly AgreementForPost[], today: string, posts: readonly MonthFillPost[] = []): PostingAgreement | null {
-  const current = agreements.find((agreement) => signedAndCurrent(agreement, today));
+  const live = agreements.filter((agreement) => signedLive(agreement, today));
+  const current =
+    live.find((agreement) => agreement.current) ??
+    live.slice().sort((left, right) => (left.effectiveOn ?? "").localeCompare(right.effectiveOn ?? ""))[0] ??
+    null;
   if (!current) return null;
   const name = current.deliverables.find((item) => item.description.trim())?.description.trim() || "Your sponsorship agreement";
   const start = dayLabel(current.effectiveOn) || "No start date";
@@ -388,5 +392,5 @@ export function postingAgreement(agreements: readonly AgreementForPost[], today:
 
 export function agreementMatchesPost(agreement: AgreementForPost | null, code: string, id: string, today: string) {
   if (!agreement || agreement.id !== id || agreement.code !== code) return false;
-  return signedAndCurrent(agreement, today);
+  return signedLive(agreement, today);
 }

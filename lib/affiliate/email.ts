@@ -557,6 +557,44 @@ export async function sendAffiliatePasswordResetEmail(email: string, url: string
   );
 }
 
+export async function sendAgreementRevisedEmail(email: string) {
+  const url = affiliateDashboardUrl();
+  await deliverAffiliateEmail(
+    email,
+    "Review your updated Leader Health agreement",
+    ["Leader Health updated your agreement.", "Please review the new version before you accept it.", "", url].join("\n"),
+    "Agreement revision email failed",
+    brandedEmailHtml({
+      preview: "Leader Health updated your agreement. Please review the new version.",
+      heading: "Review the new version",
+      body: "Leader Health updated your agreement. Please review the new version before you accept it.",
+      note: "The copy in your portal is the one to review.",
+      button: "Review the agreement",
+      url,
+    }),
+    [logoAttachment()],
+  );
+}
+
+export async function sendCampaignRevisedEmail(email: string, campaign: string) {
+  const url = `${affiliateSiteOrigin()}/affiliates/campaigns`;
+  await deliverAffiliateEmail(
+    email,
+    `Review the updated ${campaign} campaign`,
+    [`Leader Health updated ${campaign}.`, "Please review the new version. Your earlier answer was cleared.", "", url].join("\n"),
+    "Campaign revision email failed",
+    brandedEmailHtml({
+      preview: `Leader Health updated ${campaign}. Please review the new version.`,
+      heading: "Review the updated campaign",
+      body: `Leader Health updated ${campaign}. Please review the new version. Your earlier answer was cleared.`,
+      note: "Open My campaigns to accept or decline the new version.",
+      button: "Review the campaign",
+      url,
+    }),
+    [logoAttachment()],
+  );
+}
+
 export async function sendAffiliateInvitationEmail(email: string, url: string) {
   await deliverAffiliateEmail(
     email,

@@ -35,7 +35,7 @@ export function TrackingLinks({ links }: { links: TrackingLinkRow[] }) {
 
   return (
     <section id="tracking-links" aria-labelledby="tracking-links-title" className="rounded-[28px] bg-white p-4 sm:p-8">
-      <h2 id="tracking-links-title" className="text-2xl">
+      <h2 id="tracking-links-title" className="text-2xl font-medium">
         Tracking links
       </h2>
       <p className="mt-2 max-w-2xl text-sm text-brown">

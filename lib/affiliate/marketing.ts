@@ -1,6 +1,6 @@
 import { normalizeAffiliateCode } from "./code";
 
-export const SOCIAL_NETWORKS = ["facebook", "instagram", "tiktok"] as const;
+export const SOCIAL_NETWORKS = ["facebook", "instagram", "tiktok", "youtube"] as const;
 export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number];
 
 export type MarketingReportFields = {

@@ -19,6 +19,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const overview = "/affiliates/overview";
+const marketingTools = "/affiliates/marketing";
 const createPost = "/affiliates/posts/new";
 const submissions = "/affiliates/posts";
 const myCampaigns = "/affiliates/campaigns";
@@ -96,7 +97,8 @@ export default async function AffiliateDashboardLayout({ children }: { children:
     ? { href: submissions, label: "My posts", badge: submissionBadge }
     : { href: submissions, label: "My posts", ...closed };
   const nav: AreaNavItem[] = [
-    { href: overview, label: "Overview", active: [overview, "/affiliates/tracking-link"] },
+    { href: overview, label: "Overview", active: [overview] },
+    { href: marketingTools, label: "My marketing tools", active: [marketingTools, "/affiliates/tracking-link"] },
     { href: submissions, label: "Content", active: [submissions, createPost, myCampaigns, agreements], badge: submissionBadge },
     { href: stats, label: "Stats", active: [stats] },
     { href: payments, label: "Payouts", active: [payments, orders] },

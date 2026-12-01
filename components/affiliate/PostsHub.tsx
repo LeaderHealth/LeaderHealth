@@ -9,7 +9,6 @@ import { cancelMetricChangeAction, confirmManualMetricsAction, requestMetricChan
 import { MediaExpand, MediaPreview } from "@/components/affiliate/MediaExpand";
 import { SocialConnectLink } from "@/components/affiliate/SocialConnectPrompt";
 import { SlidingTabs } from "@/components/affiliate/SlidingTabs";
-import { viewPayFormula } from "@/lib/affiliate/format";
 import { POST_FILE_ACCEPT, VIDEO_FILE_ACCEPT, postUploadIssue } from "@/lib/affiliate/post-files";
 import { awaitsManualLinkCheck, formatTitle, formatUploadIssue, liveLinkFor, type PostFormat } from "@/lib/affiliate/post-format";
 import { AgreementMonthPosts } from "@/components/affiliate/MyAgreement";
@@ -227,16 +226,53 @@ function accountConnected(format: PostFormat | null, networks: readonly string[]
   return network !== "" && networks.includes(network);
 }
 
-function brandTagLine(connected: boolean, carousel: boolean) {
+function brandTagLine(connected: boolean, carousel: boolean, campaign = false) {
   if (connected) {
     return carousel
       ? "Tag @myleaderhealth in a slide caption so the post can track."
       : "Tag @myleaderhealth in the caption so the post can track.";
   }
-  return carousel
-    ? "Tag @myleaderhealth in a slide caption. Your agreement requires this tag."
-    : "Tag @myleaderhealth in the caption. Your agreement requires this tag.";
+  const reason = campaign ? "This campaign requires this tag." : "Your agreement requires this tag.";
+  return carousel ? `Tag @myleaderhealth in a slide caption. ${reason}` : `Tag @myleaderhealth in the caption. ${reason}`;
 }
+
+function sameCampaignName(left: string, right: string) {
+  return left.trim().toLowerCase() === right.trim().toLowerCase();
+}
+
+function openCampaignNumbers(required: number, posts: HubPost[], campaign: string) {
+  const limit = required > 0 ? required : 1;
+  const taken = new Set(
+    posts
+      .filter((post) => sameCampaignName(post.campaign, campaign) && post.status !== "withdrawn" && post.status !== "rejected" && !post.agreementId && post.agreementSlot)
+      .map((post) => post.agreementSlot),
+  );
+  return Array.from({ length: limit }, (_, index) => index + 1).filter((number) => !taken.has(number));
+}
+
+function campaignDay(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
+  const [year, month, day] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, day)));
+}
+
+function campaignWhen(starts: string, ends: string) {
+  const start = campaignDay(starts);
+  const end = campaignDay(ends);
+  if (start && end) return `${start} – ${end}`;
+  return end ? `Due ${end}` : start ? `Starts ${start}` : "";
+}
+
+type CampaignComposeBrief = {
+  name: string;
+  guidelines: string;
+  disclosure: string;
+  startsOn: string;
+  endsOn: string;
+  postsRequired: number;
+  content: string;
+  kinds: { platform: string; type: string; format: PostFormat }[];
+};
 
 function insertLine(caption: string, line: string, gap: "\n" | "\n\n") {
   if (caption.toLowerCase().includes(line.toLowerCase())) return caption;
@@ -311,8 +347,8 @@ function statusMark(post: HubPost) {
   if (stage === "live") return { label: "Verified", bg: "#DDF0E4", fg: "#1D6340" };
   if (post.publication === "verification_failed") return { label: "Needs a fix", bg: "#FBE3DF", fg: "#9B2C1F" };
   if (post.status === "revision_requested") return { label: "Changes requested", bg: "#FBE3DF", fg: "#9B2C1F" };
-  if (post.status === "approved") return { label: "Ready to publish", bg: "#33130F", fg: "#FFFFFF" };
   if (post.publication === "verification_pending") return { label: "Checking the link", bg: "#FBEFD6", fg: "#7A4E00" };
+  if (post.status === "approved" && (post.publication === "awaiting_publication" || post.publication == null)) return { label: "Ready to publish", bg: "#33130F", fg: "#FFFFFF" };
   if (post.status === "submitted") return { label: "In review", bg: "#FBEFD6", fg: "#7A4E00" };
   if (post.status === "draft") return { label: "Draft", bg: "#EFEAE9", fg: "#4A3A37" };
   if (post.status === "withdrawn") return { label: "Withdrawn", bg: "#EFEAE9", fg: "#4A3A37" };
@@ -466,7 +502,8 @@ function kindTitle(platform: string, type: string) {
 
 function kindDetail(platform: string, type: string) {
   if (type === "Carousel") return "Several photos or videos posted together. The first one is the cover.";
-  if (type === "Image post") return "One photo you’ll post on Instagram.";
+  if (type === "Image post") return `One photo you’ll post on ${platform}.`;
+  if (type === "Story") return `A story you’ll post on ${platform}.`;
   if (platform === "Facebook" && type === "Post") return "One photo or video you’ll post on Facebook.";
   return `One video you’ll post on ${platform}.`;
 }
@@ -493,11 +530,6 @@ function agreementKinds(posting: PostingAgreement | null, sent: HubPost[], perio
     if (left < 1) return [];
     return [{ platform: item.platform, type: item.type, count: item.count, left, title: kindTitle(item.platform, item.type), detail: kindDetail(item.platform, item.type) }];
   });
-}
-
-function standingPayLine(rate: number | null, max: number | null, days: number, engagement: number) {
-  if (rate == null) return "A full admin sets your rate per 1,000 views before you can send a post.";
-  return `Pay is ${viewPayFormula(rate, max, days, engagement)}. It locks when you send the post.`;
 }
 
 const FORMAT_CHOICES: { id: PostFormat; title: string; detail: string }[] = [
@@ -651,11 +683,18 @@ function RequestLog({ requests }: { requests: { note: string; when: string }[] }
   );
 }
 
-function BackButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="inline-flex h-8 items-center gap-1.5 self-start text-[13px] text-ink">
+function BackButton({ onClick, href, label = "All posts" }: { onClick?: () => void; href?: string; label?: string }) {
+  const className = "inline-flex h-8 items-center gap-1.5 self-start text-[13px] text-ink";
+  const content = (
+    <>
       <Chevron direction="left" />
-      All posts
+      {label}
+    </>
+  );
+  if (href) return <Link href={href} className={className}>{content}</Link>;
+  return (
+    <button type="button" onClick={onClick} className={className}>
+      {content}
     </button>
   );
 }
@@ -681,10 +720,10 @@ function Thumb({ post }: { post: HubPost }) {
   const slide = post.slides[0];
   const src = slide?.href || (post.hasFile ? post.fileHref : "");
   const media = slide?.media ?? post.media;
-  if (!src) return <span className="grid size-11 shrink-0 place-items-center rounded-[10px] bg-[#E8DEDC] text-[10px] text-brown">File</span>;
+  if (!src) return <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#F7F3F2] text-[10px] text-brown">File</span>;
   return (
     <MediaExpand src={src} media={media} label={post.title || "Post"}>
-      <MediaPreview src={src} media={media} className="size-11 shrink-0 rounded-[10px] object-cover" />
+      <MediaPreview src={src} media={media} className="size-11 shrink-0 rounded-xl object-cover" />
     </MediaExpand>
   );
 }
@@ -715,13 +754,13 @@ export function PostsHub({
   notice,
   noticeTone,
   agreedFeeCents,
-  standingMaxPayCents,
-  standingTrackingDays,
-  standingEngagementRateCents,
   campaigns,
   focusPostId,
   startCompose = false,
   startCampaign = "",
+  startSlot = 0,
+  campaignBriefs = [],
+  returnTo = "",
   posting = null,
   agreementsUnavailable = false,
   agreementPosts = null,
@@ -735,13 +774,13 @@ export function PostsHub({
   notice: string;
   noticeTone: "ok" | "warn";
   agreedFeeCents: number | null;
-  standingMaxPayCents: number | null;
-  standingTrackingDays: number;
-  standingEngagementRateCents: number;
   campaigns: string[];
   focusPostId: string;
   startCompose?: boolean;
   startCampaign?: string;
+  startSlot?: number;
+  campaignBriefs?: CampaignComposeBrief[];
+  returnTo?: string;
   posting?: PostingAgreement | null;
   agreementsUnavailable?: boolean;
   agreementPosts?: { id: string; monthName: string; period: string; noMonth: boolean; slots: AgreementBoardSlot[] } | null;
@@ -754,9 +793,13 @@ export function PostsHub({
   const [selectedId, setSelectedId] = useState<string | null>(focusPostId || null);
   const [cards, setCards] = useState<Card[]>([blankCard()]);
   const [composeCampaign, setComposeCampaign] = useState(campaigns.includes(startCampaign) ? startCampaign : "");
+  const [composePlace, setComposePlace] = useState<"" | "agreement" | "campaign">(campaigns.includes(startCampaign) ? "campaign" : startSlot > 0 || campaignBriefs.length === 0 ? "agreement" : "");
   const [composeMonth, setComposeMonth] = useState(() => openPostingMonth(posting?.months ?? [], new Date().toISOString().slice(0, 10)));
   const [requirement, setRequirement] = useState<number | null>(null);
   const [postKind, setPostKind] = useState<{ platform: string; type: string } | null>(null);
+  const [entered, setEntered] = useState(startSlot > 0);
+  const [direct, setDirect] = useState(startSlot > 0);
+  const [campaignPicked, setCampaignPicked] = useState(campaigns.includes(startCampaign) || campaignBriefs.length <= 1);
   const groups = submissionGroups(posts);
   const selected = (() => {
     const group = groups.find((item) => item.some((post) => post.id === selectedId));
@@ -773,9 +816,13 @@ export function PostsHub({
     return Array.from({ length: Math.max(0, month.limit - month.used) }, (_, index) => month.used + 1 + index);
   }
 
-  if (screen === "compose" && requirement == null) {
-    const open = openNumbers(composeMonth);
-    if (open[0]) setRequirement(open[0]);
+  const briefFor = (name: string) => campaignBriefs.find((item) => sameCampaignName(item.name, name)) ?? null;
+
+  if (screen === "compose" && entered && composePlace && requirement == null) {
+    const brief = composePlace === "campaign" ? briefFor(composeCampaign) : null;
+    const open = brief ? openCampaignNumbers(brief.postsRequired, posts, composeCampaign) : openNumbers(composeMonth);
+    const pick = brief && open.includes(startSlot) ? startSlot : open[0];
+    if (pick) setRequirement(pick);
   }
 
   function openCompose(seed?: HubPost, campaign = seed?.campaign ?? "", slotNumber?: number) {
@@ -789,7 +836,14 @@ export function PostsHub({
     setRequirement(slotNumber && open.includes(slotNumber) ? slotNumber : kept && (open.includes(kept) || seed?.status === "revision_requested" || seed?.status === "draft") ? kept : open[0] ?? null);
     const keptKind = seed?.agreementPlatform && seed.agreementPostType ? { platform: seed.agreementPlatform, type: seed.agreementPostType } : null;
     setPostKind(keptKind);
-    setComposeCampaign(campaigns.includes(campaign) ? campaign : "");
+    const named = campaigns.includes(campaign) ? campaign : "";
+    const locked = Boolean(slotNumber) || Boolean(seed);
+    setComposeCampaign(named);
+    setComposePlace(named ? "campaign" : slotNumber || seed || campaignBriefs.length === 0 ? "agreement" : "");
+    setEntered(locked);
+    setDirect(locked);
+    setCampaignPicked(Boolean(named) || campaignBriefs.length <= 1);
+    if (!locked) setRequirement(null);
     setCards((current) => {
       for (const card of current) releaseSlides(card.slides);
       return [
@@ -821,6 +875,70 @@ export function PostsHub({
     setScreen("compose");
   }
 
+  function resetComposeCards() {
+    setPostKind(null);
+    setCards((current) => {
+      for (const card of current) releaseSlides(card.slides);
+      return [blankCard()];
+    });
+  }
+
+  function choosePlace(next: "agreement" | "campaign") {
+    if (next === composePlace && !entered) return;
+    resetComposeCards();
+    setEntered(false);
+    setDirect(false);
+    setRequirement(null);
+    if (next === "agreement") {
+      setComposeCampaign("");
+      setComposePlace("agreement");
+      return;
+    }
+    const only = campaignBriefs.length === 1 ? campaignBriefs[0]?.name ?? "" : "";
+    setComposeCampaign(only);
+    setCampaignPicked(Boolean(only));
+    setComposePlace("campaign");
+  }
+
+  function chooseCampaign(name: string) {
+    if (sameCampaignName(name, composeCampaign) && composePlace === "campaign" && campaignPicked && !entered) return;
+    resetComposeCards();
+    setComposeCampaign(name);
+    setComposePlace("campaign");
+    setCampaignPicked(true);
+    setEntered(false);
+    setRequirement(null);
+  }
+
+  function enterPost(period: string, number: number) {
+    if (period) setComposeMonth(period);
+    setRequirement(number);
+    setEntered(true);
+  }
+
+  function leavePost() {
+    resetComposeCards();
+    setEntered(false);
+    setRequirement(null);
+  }
+
+  function showCampaigns() {
+    resetComposeCards();
+    setEntered(false);
+    setRequirement(null);
+    setCampaignPicked(false);
+    setComposeCampaign("");
+  }
+
+  function clearPlace() {
+    resetComposeCards();
+    setEntered(false);
+    setRequirement(null);
+    setComposePlace("");
+    setComposeCampaign("");
+    setCampaignPicked(campaignBriefs.length <= 1);
+  }
+
   function openDetail(id: string) {
     setSelectedId(id);
     setScreen("detail");
@@ -842,7 +960,7 @@ export function PostsHub({
               <h2 className="text-[28px] font-medium tracking-tight">Posts</h2>
               <p className="text-sm leading-normal text-brown">
                 {posting && mixSentence(posting.mix) ? `Each month: ${mixSentence(posting.mix)}. ` : ""}
-                Publish a post after it’s approved, then add the link. {standingPayLine(agreedFeeCents, standingMaxPayCents, standingTrackingDays, standingEngagementRateCents)}
+                Publish a post after it’s approved, then add the link.
               </p>
             </div>
             <div className="flex flex-wrap items-end justify-end gap-3">
@@ -874,17 +992,21 @@ export function PostsHub({
               <h3 className="text-base font-semibold">Needs your action</h3>
               {actionPosts.map((post) => {
                 const action = actionCopy(post);
+                const mark = statusMark(post);
                 const slides = post.slides.length;
                 return (
-                  <div key={post.id} className="flex flex-wrap items-center gap-3.5 rounded-2xl bg-background px-4 py-3.5">
-                    <Thumb post={post} />
-                    <div className="min-w-0 flex-1 basis-60">
-                      <p className="truncate text-sm">{post.title}</p>
-                      <p className="mt-1 text-xs font-medium" style={{ color: action.color }}>{submissionLabel(post, slides) ? `${submissionLabel(post, slides)} · ${action.hint}` : action.hint}</p>
+                  <div key={post.id} className="border-t border-[#F0E8E6]">
+                    <div className="group flex flex-wrap items-center gap-3.5 rounded-2xl px-3 py-3.5 transition-colors duration-200 hover:bg-[#EFEAE9] motion-reduce:transition-none">
+                      <Thumb post={post} />
+                      <div className="flex min-w-[200px] flex-1 flex-col gap-0.5">
+                        <p className="truncate text-base font-semibold">{post.title}</p>
+                        <p className="text-sm text-[#4A3A37]">{submissionLabel(post, slides) ? `${submissionLabel(post, slides)} · ${action.hint}` : action.hint}</p>
+                      </div>
+                      <span className="rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap" style={{ background: mark.bg, color: mark.fg }}>{mark.label}</span>
+                      <button type="button" onClick={() => openDetail(post.id)} className="inline-flex h-[42px] items-center rounded-full bg-ink px-[18px] text-sm font-medium text-white transition-colors duration-200 hover:bg-brown motion-reduce:transition-none">
+                        {action.cta}
+                      </button>
                     </div>
-                    <button type="button" onClick={() => openDetail(post.id)} className="inline-flex h-10 items-center rounded-full bg-ink px-[18px] text-sm font-medium text-white transition-colors duration-200 hover:bg-brown motion-reduce:transition-none">
-                      {action.cta}
-                    </button>
                   </div>
                 );
               })}
@@ -916,17 +1038,35 @@ export function PostsHub({
                   const meta = [place, label, post.postingMonth ? monthWord(post.postingMonth) : "", post.campaign, sent].filter(Boolean).join(" · ");
                   return (
                     <motion.div key={post.batchId || post.id} layout initial={motionEase.reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={motionEase.fade}>
-                      <div className="flex min-h-11 w-full items-center gap-3.5 border-t border-[#F0E8E6] px-1 py-3 text-left text-ink">
-                        <Thumb post={post} />
-                        <button type="button" onClick={() => (post.status === "draft" ? openCompose(post) : openDetail(post.id))} className="flex min-w-0 flex-1 items-center gap-3.5 text-left transition-colors duration-200 hover:opacity-80 motion-reduce:transition-none">
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm">{post.title}</span>
-                            <span className="mt-0.5 block text-xs text-brown">{meta}</span>
-                            {post.payLabel ? <span className="mt-0.5 block text-xs text-brown">{post.payLabel}{post.payAmount ? ` · ${post.payAmount}` : ""}</span> : null}
-                          </span>
-                          <span className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap" style={{ background: mark.bg, color: mark.fg }}>{mark.label}</span>
-                          <Chevron direction="right" />
-                        </button>
+                      <div className="border-t border-[#F0E8E6]">
+                        <div className="group rounded-2xl transition-colors duration-200 hover:bg-[#EFEAE9] motion-reduce:transition-none">
+                        <div className="flex min-h-11 w-full items-center gap-3.5 px-3 py-3.5 text-left text-ink">
+                          <Thumb post={post} />
+                          <div
+                            className="flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                            role="link"
+                            tabIndex={0}
+                            onClick={() => (post.status === "draft" ? openCompose(post) : openDetail(post.id))}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter" || event.key === " ") {
+                                event.preventDefault();
+                                if (post.status === "draft") openCompose(post);
+                                else openDetail(post.id);
+                              }
+                            }}
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-base font-semibold underline-offset-2 group-hover:underline">{post.title}</span>
+                              <span className="mt-0.5 block text-sm text-[#4A3A37]">{meta}</span>
+                              {post.payLabel ? <span className="mt-0.5 block text-sm text-[#4A3A37]">{post.payLabel}{post.payAmount ? ` · ${post.payAmount}` : ""}</span> : null}
+                            </span>
+                            <span className="shrink-0 rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap" style={{ background: mark.bg, color: mark.fg }}>{mark.label}</span>
+                            <span className="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none">
+                              <Chevron direction="right" />
+                            </span>
+                          </div>
+                        </div>
+                        </div>
                       </div>
                     </motion.div>
                   );
@@ -951,22 +1091,31 @@ export function PostsHub({
             disclosureLine={disclosureLine}
             affiliateCode={affiliateCode}
             agreedFeeCents={agreedFeeCents}
-            standingMaxPayCents={standingMaxPayCents}
-            standingTrackingDays={standingTrackingDays}
-            standingEngagementRateCents={standingEngagementRateCents}
             campaign={composeCampaign}
             initialMonth={composeMonth}
             posting={posting}
             agreementsUnavailable={agreementsUnavailable}
             requirement={requirement}
-            onRequirement={setRequirement}
             openNumbers={openNumbers}
             monthName={agreementPosts?.period === composeMonth ? agreementPosts.monthName : ""}
             postKind={postKind}
             onPostKind={setPostKind}
             posts={posts}
             connectedNetworks={connectedNetworks}
-            onBack={() => (startCompose ? router.push("/affiliates/posts") : setScreen("hub"))}
+            returnTo={returnTo}
+            place={composePlace}
+            campaignBriefs={campaignBriefs}
+            onPlace={choosePlace}
+            onCampaign={chooseCampaign}
+            campaignBrief={composePlace === "campaign" ? briefFor(composeCampaign) : null}
+            entered={entered}
+            direct={direct}
+            campaignPicked={campaignPicked}
+            onEnter={enterPost}
+            onLeave={leavePost}
+            onShowCampaigns={showCampaigns}
+            onClearPlace={clearPlace}
+            onBack={() => (returnTo === "campaigns" ? router.push("/affiliates/campaigns") : startCompose ? router.push("/affiliates/posts") : setScreen("hub"))}
           />
         </motion.div>
       ) : selected ? (
@@ -979,6 +1128,7 @@ export function PostsHub({
             disclosureLine={disclosureLine}
             affiliateCode={affiliateCode}
             onBack={() => setScreen("hub")}
+            returnTo={returnTo}
             onReuse={() => openCompose(selected)}
             campaigns={campaigns}
             posting={posting}
@@ -1000,15 +1150,24 @@ function Composer({
   disclosureLine,
   affiliateCode,
   agreedFeeCents,
-  standingMaxPayCents,
-  standingTrackingDays,
-  standingEngagementRateCents,
   campaign,
+  returnTo = "",
+  place = "",
+  campaignBriefs = [],
+  onPlace,
+  onCampaign,
+  campaignBrief = null,
+  entered = false,
+  direct = false,
+  campaignPicked = false,
+  onEnter,
+  onLeave,
+  onShowCampaigns,
+  onClearPlace,
   initialMonth,
   posting,
   agreementsUnavailable,
   requirement,
-  onRequirement,
   openNumbers,
   monthName,
   postKind,
@@ -1023,15 +1182,24 @@ function Composer({
   disclosureLine: string;
   affiliateCode: string;
   agreedFeeCents: number | null;
-  standingMaxPayCents: number | null;
-  standingTrackingDays: number;
-  standingEngagementRateCents: number;
   campaign: string;
+  returnTo?: string;
+  place?: "" | "agreement" | "campaign";
+  campaignBriefs?: CampaignComposeBrief[];
+  onPlace?: (place: "agreement" | "campaign") => void;
+  onCampaign?: (name: string) => void;
+  campaignBrief?: CampaignComposeBrief | null;
+  entered?: boolean;
+  direct?: boolean;
+  campaignPicked?: boolean;
+  onEnter?: (period: string, number: number) => void;
+  onLeave?: () => void;
+  onShowCampaigns?: () => void;
+  onClearPlace?: () => void;
   initialMonth: string;
   posting: PostingAgreement | null;
   agreementsUnavailable: boolean;
   requirement: number | null;
-  onRequirement: (value: number | null) => void;
   openNumbers: (period: string) => number[];
   monthName: string;
   postKind: { platform: string; type: string } | null;
@@ -1046,12 +1214,24 @@ function Composer({
     return months.some((month) => month.period === initialMonth) ? initialMonth : openPostingMonth(months, new Date().toISOString().slice(0, 10));
   });
   const [proposedOn, setProposedOn] = useState("");
+  const placeKey = `${place}:${campaign}:${initialMonth}:${requirement ?? ""}`;
+  const [dateKey, setDateKey] = useState(placeKey);
+  if (dateKey !== placeKey) {
+    setDateKey(placeKey);
+    setProposedOn("");
+    if (initialMonth) setPostingMonth(initialMonth);
+  }
   const [limitNote, setLimitNote] = useState("");
+  const campaignMode = place === "campaign" && Boolean(campaignBrief);
   const monthSlot = posting?.months.find((month) => month.period === postingMonth) ?? null;
   const monthRoom = monthSlot == null || monthSlot.limit == null ? POST_BATCH_LIMIT : Math.max(0, monthSlot.limit - monthSlot.used);
-  const monthBlocked = monthSlot != null && monthSlot.limit != null && cards.length > monthRoom;
-  const noFullMonth = posting != null && posting.months.length === 0;
-  const dateBounds = monthSlot ? postingMonthDateBounds(monthSlot.period, posting?.startsOn ?? null, posting?.endsOn ?? null) : null;
+  const monthBlocked = campaignMode ? false : monthSlot != null && monthSlot.limit != null && cards.length > monthRoom;
+  const noFullMonth = campaignMode ? false : posting != null && posting.months.length === 0;
+  const dateBounds = campaignBrief
+    ? { min: campaignBrief.startsOn, max: campaignBrief.endsOn }
+    : monthSlot
+      ? postingMonthDateBounds(monthSlot.period, posting?.startsOn ?? null, posting?.endsOn ?? null)
+      : null;
   const readyCount = cards.filter((card) => cardReady(card, postKind?.type ?? null)).length;
   const blocked = cards
     .map((card, index) => ({ card, index, problem: cardProblem(card, postKind?.type ?? null) }))
@@ -1060,8 +1240,8 @@ function Composer({
     ? "These dates don't include a full month, so posts can't be sent under this agreement."
     : monthBlocked
     ? monthRoom === 0
-      ? `${monthSlot.label} already has its ${monthSlot.limit} posts. Choose another month.`
-      : `This send is ${cards.length} ${cards.length === 1 ? "post" : "posts"}. ${monthSlot.label} can take ${monthRoom} more.`
+      ? `${monthSlot?.label ?? "This month"} already has its ${monthSlot?.limit ?? 0} posts. Choose another month.`
+      : `This send is ${cards.length} ${cards.length === 1 ? "post" : "posts"}. ${monthSlot?.label ?? "This month"} can take ${monthRoom} more.`
     : blocked
       ? blocked.problem.startsWith("needs ")
         ? `Post ${blocked.index + 1} ${blocked.problem}.`
@@ -1073,13 +1253,17 @@ function Composer({
           : agreedFeeCents == null
           ? "A full admin needs to set your rate per 1,000 views before you can send a post."
           : !requirement
-            ? "Choose the agreement post you are filling in."
-          : (posting?.mix.length ?? 0) > 0 && !postKind
-            ? "Choose the type of post this agreement asks for."
+            ? campaignMode
+              ? "Choose the campaign post you are filling in."
+              : "Choose the agreement post you are filling in."
+          : (campaignMode ? (campaignBrief?.kinds.length ?? 0) > 0 : (posting?.mix.length ?? 0) > 0) && !postKind
+            ? campaignMode
+              ? "Choose the type of post this campaign asks for."
+              : "Choose the type of post this agreement asks for."
           : !proposedOn
             ? "Choose a proposed publishing date."
-            : standingPayLine(agreedFeeCents, standingMaxPayCents, standingTrackingDays, standingEngagementRateCents);
-  const needsKind = Boolean(posting?.mix.some((item) => agreementKindFormat(item.platform, item.type)));
+            : "";
+  const needsKind = campaignMode ? (campaignBrief?.kinds.length ?? 0) > 0 : Boolean(posting?.mix.some((item) => agreementKindFormat(item.platform, item.type)));
   const canSend = cards.length > 0 && !blocked && !monthBlocked && !noFullMonth && !pending && posting != null && agreedFeeCents != null && requirement != null && proposedOn !== "" && (!needsKind || postKind != null);
 
   function update(key: string, patch: Partial<Card>) {
@@ -1094,11 +1278,11 @@ function Composer({
     setLimitNote("");
   }
 
-  function chooseKind(key: string, platform: string, type: string) {
-    const format = agreementKindFormat(platform, type);
-    if (!format) return;
+  function chooseKind(key: string, platform: string, type: string, format?: PostFormat | null) {
+    const resolved = format ?? agreementKindFormat(platform, type);
+    if (!resolved) return;
     onPostKind({ platform, type });
-    chooseFormat(key, format);
+    chooseFormat(key, resolved);
   }
 
   function chooseFormat(key: string, format: PostFormat) {
@@ -1121,7 +1305,7 @@ function Composer({
     if (card.format !== "instagram_post" || postKind?.type === "Image post") {
       const file = incoming[0];
       const slide = makeSlide(file);
-      slide.fileIssue = postKind?.type === "Image post" && slideIsVideo(slide) ? "An image post needs a PNG, JPEG, or WebP photo under 8 MB." : formatUploadIssue(card.format, file);
+      slide.fileIssue = postKind?.type === "Image post" && slideIsVideo(slide) ? "An image post needs a PNG, JPEG, or WebP photo under 200 MB." : formatUploadIssue(card.format, file);
       releaseSlides(card.slides);
       setCards(cards.map((item) => (item.key === key ? { ...item, slides: [slide] } : item)));
       setLimitNote(incoming.length > 1 ? `${postKind?.type === "Image post" ? "An image post is one photo" : formatTitle(card.format) + " is one video"}. The first file was kept.` : "");
@@ -1189,7 +1373,8 @@ function Composer({
     const data = new FormData();
     data.set("count", String(cards.length));
     if (posting) data.set("agreement", posting.id);
-    if (postingMonth) data.set("postingMonth", postingMonth);
+    if (!campaignMode && postingMonth) data.set("postingMonth", postingMonth);
+    if (campaignMode) data.set("campaignPost", "yes");
     if (requirement) data.set("requirement", String(requirement));
     if (postKind) {
       data.set("agreementPlatform", postKind.platform);
@@ -1197,6 +1382,7 @@ function Composer({
     }
     if (agreedFeeCents != null) data.set("terms", "yes");
     data.set("proposedPublishOn", proposedOn);
+    if (returnTo) data.set("returnTo", returnTo);
     cards.forEach((card, index) => {
       const slideCaptions = isCarousel(card) ? card.slides.map((slide) => slide.caption) : [card.caption];
       data.set(`caption${index}`, joinedCaption(card));
@@ -1220,10 +1406,37 @@ function Composer({
   }
   const showAnother = false;
 
+  const campaignBack = returnTo === "campaigns";
+  const step = !posting
+    ? "write"
+    : place === ""
+      ? "place"
+      : place === "campaign" && campaignBriefs.length > 1 && !campaignPicked
+        ? "campaigns"
+        : !entered
+          ? "posts"
+          : "write";
+
+  function stepBack() {
+    if (step === "write" && !direct && place !== "") {
+      onLeave?.();
+      return;
+    }
+    if (step === "posts" && place === "campaign" && campaignBriefs.length > 1) {
+      onShowCampaigns?.();
+      return;
+    }
+    if (step === "posts" || step === "campaigns") {
+      onClearPlace?.();
+      return;
+    }
+    onBack();
+  }
+
   if (!posting) {
     return (
       <div className="flex flex-col gap-[22px]">
-        <BackButton onClick={onBack} />
+        <BackButton onClick={onBack} href={campaignBack ? "/affiliates/campaigns" : undefined} label={campaignBack ? "My campaigns" : undefined} />
         <div className="flex flex-col gap-1.5">
           <h2 className="text-[28px] font-medium tracking-tight">New posts</h2>
           <p className="text-sm leading-normal text-brown">Sign an agreement before you can send a post.</p>
@@ -1233,61 +1446,88 @@ function Composer({
     );
   }
 
+  if (step !== "write") {
+    const agreementRows = (posting.months ?? []).flatMap((month) => openNumbers(month.period).map((number) => ({ month, number })));
+    const campaignNumbers = campaignBrief ? openCampaignNumbers(campaignBrief.postsRequired, posts, campaign) : [];
+    return (
+      <div className="flex flex-col gap-[22px]">
+        <BackButton onClick={stepBack} href={step === "place" && campaignBack ? "/affiliates/campaigns" : undefined} label={step === "place" && campaignBack ? "My campaigns" : "Back"} />
+        {step === "place" ? (
+          <>
+            <div className="flex flex-col gap-1.5">
+              <h2 className="text-[28px] font-medium tracking-tight">New post</h2>
+              <p className="text-sm leading-normal text-brown">Choose whether this counts toward your agreement or a campaign. That choice opens the posts you can fill in.</p>
+            </div>
+            {campaignBriefs.length > 0 && onPlace ? (
+              <PlaceChoice place={place} posting={posting} briefs={campaignBriefs} onChoose={onPlace} />
+            ) : (
+              <button type="button" onClick={() => onPlace?.("agreement")} className={placeClass(false)}>
+                <span className="text-[15px] font-semibold">Agreement</span>
+                <span className="text-sm leading-normal text-brown">{posting.label || "Your monthly posts"}</span>
+              </button>
+            )}
+          </>
+        ) : null}
+        {step === "campaigns" ? (
+          <>
+            <div className="flex flex-col gap-1.5">
+              <h2 className="text-[28px] font-medium tracking-tight">Choose a campaign</h2>
+              <p className="text-sm leading-normal text-brown">Each campaign opens its own posts.</p>
+            </div>
+            <div className="grid gap-3">
+              {campaignBriefs.map((brief) => (
+                <button key={brief.name} type="button" onClick={() => onCampaign?.(brief.name)} className={placeClass(false)}>
+                  <span className="text-[15px] font-semibold">{brief.name}</span>
+                  <span className="text-sm leading-normal text-brown">{[brief.content, campaignWhen(brief.startsOn, brief.endsOn)].filter(Boolean).join(" · ")}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        ) : null}
+        {step === "posts" ? (
+          <>
+            <div className="flex flex-col gap-1.5">
+              <h2 className="text-[28px] font-medium tracking-tight">{campaignBrief ? campaignBrief.name : "Agreement posts"}</h2>
+              <p className="text-sm leading-normal text-brown">Choose a post. It opens its own form.</p>
+            </div>
+            <div className="grid gap-3">
+              {campaignBrief ? (
+                campaignNumbers.length ? campaignNumbers.map((number) => (
+                  <button key={number} type="button" onClick={() => onEnter?.("", number)} className={placeClass(false)}>
+                    <span className="text-[15px] font-semibold">Post {number}</span>
+                    <span className="text-sm leading-normal text-brown">{[campaignBrief.content, campaignWhen(campaignBrief.startsOn, campaignBrief.endsOn)].filter(Boolean).join(" · ") || campaignBrief.name}</span>
+                  </button>
+                )) : <p className="text-sm text-brown">No open posts in this campaign.</p>
+              ) : agreementRows.length ? agreementRows.map(({ month, number }) => (
+                <button key={`${month.period}-${number}`} type="button" onClick={() => { setPostingMonth(month.period); onEnter?.(month.period, number); }} className={placeClass(false)}>
+                  <span className="text-[15px] font-semibold">Post {number}</span>
+                  <span className="text-sm leading-normal text-brown">{postingMonthOption(month)}</span>
+                </button>
+              )) : <p className="text-sm text-brown">No open posts in this agreement.</p>}
+            </div>
+          </>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-[22px]">
-      <BackButton onClick={onBack} />
+      <BackButton onClick={stepBack} href={direct && campaignBack ? "/affiliates/campaigns" : undefined} label={direct && campaignBack ? "My campaigns" : direct ? "All posts" : "Back"} />
       <div className="flex flex-col gap-1.5">
         <h2 className="text-[28px] font-medium tracking-tight">{requirement ? `Post ${requirement}` : "Choose a post"}</h2>
-        <p className="text-sm leading-normal text-brown">{`Fill in this ${monthName || "agreement"} post and send it for approval.`}</p>
+        <p className="text-sm leading-normal text-brown">{campaignBrief ? `Fill in this ${campaignBrief.name} post and send it for approval.` : `Fill in this ${monthName || monthSlot?.label || "agreement"} post and send it for approval.`}</p>
       </div>
-      <AgreementLine posting={posting} unavailable={agreementsUnavailable} />
-      {!posting?.months.length ? null : (
-        <label className="flex max-w-md flex-col gap-2 text-sm font-medium" htmlFor="posting-month">
-          Month this post counts toward
-          <select
-            id="posting-month"
-            value={postingMonth}
-            onChange={(event) => {
-              const next = event.target.value;
-              setPostingMonth(next);
-              setProposedOn((current) => (current && current.slice(0, 7) !== next ? "" : current));
-              const open = openNumbers(next);
-              onRequirement(open.includes(requirement ?? -1) ? requirement : open[0] ?? null);
-              if (postKind && !agreementKinds(posting, posts, next).some((item) => item.platform === postKind.platform && item.type === postKind.type) && cards[0]) clearFormat(cards[0].key);
-            }}
-            className={fieldClass}
-          >
-            {posting.months.map((month) => <option key={month.period} value={month.period}>{postingMonthOption(month)}</option>)}
-          </select>
-        </label>
-      )}
-      {!posting?.months.length ? null : (
-        <label className="flex max-w-md flex-col gap-2 text-sm font-medium" htmlFor="post-requirement">
-          Which post are you filling in?
-          <select
-            id="post-requirement"
-            value={requirement ?? ""}
-            onChange={(event) => onRequirement(Number(event.target.value) || null)}
-            className={fieldClass}
-          >
-            {(() => {
-              const open = openNumbers(postingMonth);
-              const choices = requirement && !open.includes(requirement) ? [...open, requirement].sort((left, right) => left - right) : open;
-              return choices.length === 0 ? <option value="">No open posts this month</option> : choices.map((number) => <option key={number} value={number}>Post {number}</option>);
-            })()}
-          </select>
-          <span className="text-sm font-normal leading-normal text-brown">This is the agreement post the file and caption will count toward.</span>
-        </label>
-      )}
-      {posting?.months.length ? (
+      {campaignBrief ? <CampaignLine brief={campaignBrief} /> : <AgreementLine posting={posting} unavailable={agreementsUnavailable} />}
+      {campaignMode || posting.months.length ? (
         <label className="flex max-w-xs flex-col gap-2 text-sm font-medium" htmlFor="proposed-publish-on">
           Proposed publishing date
-          <input id="proposed-publish-on" type="date" required min={dateBounds?.min} max={dateBounds?.max} value={proposedOn} onChange={(event) => setProposedOn(event.target.value)} className={fieldClass} />
-          <span className="text-sm font-normal leading-normal text-brown">Required. The date has to fall in the month above.</span>
+          <input id="proposed-publish-on" type="date" required min={dateBounds?.min || undefined} max={dateBounds?.max || undefined} value={proposedOn} onChange={(event) => setProposedOn(event.target.value)} className={fieldClass} />
+          <span className="text-sm font-normal leading-normal text-brown">{campaignBrief ? `Required. The date has to fall in this campaign${campaignWhen(campaignBrief.startsOn, campaignBrief.endsOn) ? `, ${campaignWhen(campaignBrief.startsOn, campaignBrief.endsOn)}` : ""}.` : `Required. The date has to fall in ${monthName || monthSlot?.label || "this month"}.`}</span>
         </label>
       ) : null}
       {cards.length === 1 && !cards[0]?.format ? (
-        needsKind ? <KindChoices kinds={agreementKinds(posting, posts, postingMonth)} onChoose={(kind) => chooseKind(cards[0].key, kind.platform, kind.type)} /> : <FormatPicker onChoose={(format) => chooseFormat(cards[0].key, format)} />
+        needsKind ? <KindChoices kinds={campaignBrief ? campaignBrief.kinds.map((kind) => ({ ...kind, count: campaignBrief.postsRequired, left: openCampaignNumbers(campaignBrief.postsRequired, posts, campaign).length, title: kindTitle(kind.platform, kind.type), detail: kindDetail(kind.platform, kind.type) })) : agreementKinds(posting, posts, postingMonth)} source={campaignBrief ? "campaign" : "agreement"} onChoose={(kind) => chooseKind(cards[0].key, kind.platform, kind.type, kind.format)} /> : <FormatPicker onChoose={(format) => chooseFormat(cards[0].key, format)} />
       ) : (
       <>
       <Progress current={0} />
@@ -1312,13 +1552,13 @@ function Composer({
         const addHint = postKind?.type === "Carousel"
           ? "At least two. The first one is the cover."
           : postKind?.type === "Image post"
-            ? "One PNG, JPEG, or WebP under 8 MB."
+            ? "One PNG, JPEG, or WebP under 200 MB."
           : videoPost
           ? "One MP4, MOV, or WebM, up to 200 MB."
           : "Select one photo or video, or several for a carousel. The first one is the cover.";
         const limitCopy = videoPost && card.format
           ? `${formatTitle(card.format)} is one MP4, MOV, or WebM, and it can be up to 200 MB.`
-          : "Photos need to be PNG, JPEG, or WebP under 8 MB. A video can be an MP4, MOV, or WebM up to 200 MB.";
+          : "Photos need to be PNG, JPEG, or WebP under 200 MB. A video can be an MP4, MOV, or WebM up to 200 MB.";
         return (
           <article key={card.key} className="flex flex-col gap-4 rounded-[18px] bg-background p-5">
             <div className="flex items-center gap-2.5">
@@ -1444,7 +1684,7 @@ function Composer({
               <p className="text-[13px] leading-relaxed text-brown">{limitCopy}</p>
               {!carousel && card.slides[0]?.fileIssue ? <p className="text-[13px] text-[#9B2C1F]">{card.slides[0].fileIssue}</p> : null}
               {carousel ? (
-                <p className="text-[13px] leading-relaxed text-brown">{accountConnected(card.format, connectedNetworks) ? "Each slide has its own caption, and every slide caption is reviewed. Tag @myleaderhealth so the post can track. The sponsorship line and tracking link are optional. Slide 1 is best, since the cover is seen first." : "Each slide has its own caption, and every slide caption is reviewed. Tag @myleaderhealth. Your agreement requires this tag. The sponsorship line and tracking link are optional. Slide 1 is best, since the cover is seen first."}</p>
+                <p className="text-[13px] leading-relaxed text-brown">{accountConnected(card.format, connectedNetworks) ? "Each slide has its own caption, and every slide caption is reviewed. Tag @myleaderhealth so the post can track. The sponsorship line and tracking link are optional. Slide 1 is best, since the cover is seen first." : `Each slide has its own caption, and every slide caption is reviewed. Tag @myleaderhealth. ${campaignMode ? "This campaign requires this tag." : "Your agreement requires this tag."} The sponsorship line and tracking link are optional. Slide 1 is best, since the cover is seen first.`}</p>
               ) : null}
             </div>
             {carousel ? null : (
@@ -1456,15 +1696,16 @@ function Composer({
             <CaptionChecker
               carousel={carousel}
               connected={accountConnected(card.format, connectedNetworks)}
+              campaign={campaignMode}
               captions={carousel ? card.slides.map((slide) => slide.caption) : [card.caption]}
-              disclosureLine={disclosureLine}
+              disclosureLine={campaignBrief?.disclosure.trim() || disclosureLine}
               trackingUrl={trackingUrl}
               code={affiliateCode}
               onInsert={(line, gap) => insertRequirement(card.key, line, gap)}
             />
             </>
             ) : (
-              needsKind ? <KindChoices kinds={agreementKinds(posting, posts, postingMonth)} onChoose={(kind) => chooseKind(card.key, kind.platform, kind.type)} /> : <FormatPicker onChoose={(format) => chooseFormat(card.key, format)} />
+              needsKind ? <KindChoices kinds={campaignBrief ? campaignBrief.kinds.map((kind) => ({ ...kind, count: campaignBrief.postsRequired, left: openCampaignNumbers(campaignBrief.postsRequired, posts, campaign).length, title: kindTitle(kind.platform, kind.type), detail: kindDetail(kind.platform, kind.type) })) : agreementKinds(posting, posts, postingMonth)} source={campaignBrief ? "campaign" : "agreement"} onChoose={(kind) => chooseKind(card.key, kind.platform, kind.type, kind.format)} /> : <FormatPicker onChoose={(format) => chooseFormat(card.key, format)} />
             )}
           </article>
         );
@@ -1479,7 +1720,7 @@ function Composer({
         <div className="min-w-0 flex-1 basis-60">
           <p className="text-sm font-semibold">{cards.length === 1 ? "1 post" : `${cards.length} posts`} · {readyCount} ready</p>
           {limitNote ? <p className="text-[13px] text-[#9B2C1F]">{limitNote}</p> : null}
-          <p className={`text-[13px] ${blocked || !requirement || !proposedOn ? "text-[#9B2C1F]" : "text-[#1D6340]"}`}>{hint}</p>
+          {hint ? <p className={`text-[13px] ${blocked || !requirement || !proposedOn ? "text-[#9B2C1F]" : "text-[#1D6340]"}`}>{hint}</p> : null}
         </div>
         <button type="button" onClick={send} disabled={!canSend} className={`inline-flex h-11 items-center rounded-full px-[22px] text-sm font-medium ${canSend ? "bg-ink text-white hover:bg-brown" : "cursor-not-allowed bg-[#E8DEDC] text-[#5E4E4B]"}`}>
           {pending ? "Sending…" : cards.length === 1 ? "Send for review" : `Send ${cards.length} for review`}
@@ -1489,6 +1730,42 @@ function Composer({
       )}
     </div>
   );
+}
+
+function PlaceChoice({
+  place,
+  posting,
+  briefs,
+  onChoose,
+}: {
+  place: "" | "agreement" | "campaign";
+  posting: PostingAgreement | null;
+  briefs: CampaignComposeBrief[];
+  onChoose: (place: "agreement" | "campaign") => void;
+}) {
+  const campaignDetail = briefs.length === 1 ? [briefs[0]?.name, briefs[0]?.content].filter(Boolean).join(" · ") : briefs.map((brief) => brief.name).join(", ");
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-1">
+        <p className="text-sm font-medium">Where does this post count?</p>
+        <p className="text-sm leading-normal text-brown">Choose your agreement or a campaign. The post number and file type follow that choice.</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <button type="button" aria-pressed={place === "agreement"} onClick={() => onChoose("agreement")} className={placeClass(place === "agreement")}>
+          <span className="text-[15px] font-semibold">Agreement</span>
+          <span className="text-sm leading-normal text-brown">{posting?.label || "Your monthly posts"}</span>
+        </button>
+        <button type="button" aria-pressed={place === "campaign"} onClick={() => onChoose("campaign")} className={placeClass(place === "campaign")}>
+          <span className="text-[15px] font-semibold">Campaign</span>
+          <span className="text-sm leading-normal text-brown">{campaignDetail}</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function placeClass(selected: boolean) {
+  return `flex min-h-28 flex-col gap-1.5 rounded-[18px] border p-4 text-left transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none ${selected ? "border-ink bg-[#EFEAE9]" : "border-[#E8DEDC] bg-white hover:border-ink hover:bg-[#EFEAE9]"}`;
 }
 
 function AgreementLine({ posting, unavailable }: { posting: PostingAgreement | null; unavailable: boolean }) {
@@ -1520,26 +1797,40 @@ function AgreementLine({ posting, unavailable }: { posting: PostingAgreement | n
   );
 }
 
+function CampaignLine({ brief }: { brief: CampaignComposeBrief }) {
+  const when = campaignWhen(brief.startsOn, brief.endsOn);
+  return (
+    <section className="rounded-[18px] bg-background px-4 py-3.5">
+      <p className="text-[13px] font-semibold text-brown">Campaign requirements</p>
+      <p className="mt-1 text-sm font-medium">{brief.name}</p>
+      <p className="mt-1 text-sm leading-normal text-brown">{[brief.content, when].filter(Boolean).join(" · ")}</p>
+      {brief.guidelines ? <p className="mt-2 text-sm leading-normal text-ink">{brief.guidelines}</p> : null}
+    </section>
+  );
+}
+
 function KindChoices({
   kinds,
+  source,
   onChoose,
 }: {
-  kinds: { platform: string; type: string; title: string; detail: string; left: number; count: number }[];
-  onChoose: (kind: { platform: string; type: string }) => void;
+  kinds: { platform: string; type: string; title: string; detail: string; left: number; count: number; format?: PostFormat }[];
+  source: "campaign" | "agreement";
+  onChoose: (kind: { platform: string; type: string; format?: PostFormat }) => void;
 }) {
-  if (!kinds.length) return <p className="rounded-[18px] bg-background px-4 py-3.5 text-sm text-ink">This month already has every post type in the agreement.</p>;
+  if (!kinds.length) return <p className="rounded-[18px] bg-background px-4 py-3.5 text-sm text-ink">{source === "campaign" ? "This campaign does not have an open post type." : "This month already has every post type in the agreement."}</p>;
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-col gap-1">
         <p className="text-sm font-medium">What are you posting?</p>
-        <p className="text-sm leading-normal text-brown">Choose a type from this agreement. The file you add has to match it.</p>
+        <p className="text-sm leading-normal text-brown">{source === "campaign" ? "Choose a type from this campaign. The file you add has to match it." : "Choose a type from this agreement. The file you add has to match it."}</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {kinds.map((kind) => (
           <button key={`${kind.platform}-${kind.type}`} type="button" onClick={() => onChoose(kind)} className="flex min-h-28 flex-col gap-1.5 rounded-[18px] border border-[#E8DEDC] bg-white p-4 text-left transition-colors duration-200 hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
             <span className="text-[15px] font-semibold">{kind.title}</span>
             <span className="text-sm leading-normal text-brown">{kind.detail}</span>
-            <span className="text-[13px] font-medium">{kind.left} of {kind.count} left this month</span>
+            <span className="text-[13px] font-medium">{kind.left} of {kind.count} left{source === "campaign" ? "" : " this month"}</span>
           </button>
         ))}
       </div>
@@ -1563,6 +1854,7 @@ function FormatPicker({ onChoose }: { onChoose: (format: PostFormat) => void }) 
 function CaptionChecker({
   carousel,
   connected,
+  campaign = false,
   captions,
   disclosureLine,
   trackingUrl,
@@ -1571,6 +1863,7 @@ function CaptionChecker({
 }: {
   carousel: boolean;
   connected: boolean;
+  campaign?: boolean;
   captions: string[];
   disclosureLine: string;
   trackingUrl: string;
@@ -1582,7 +1875,7 @@ function CaptionChecker({
   const trackingAt = captions.findIndex((text) => hasTracking(text, trackingUrl, code));
   return (
     <div className="flex flex-col gap-1 rounded-[14px] bg-white px-4 py-3">
-      <p className="text-sm font-medium">{brandTagLine(connected, carousel)}</p>
+      <p className="text-sm font-medium">{brandTagLine(connected, carousel, campaign)}</p>
       <RequirementRow
         ok={tagAt >= 0}
         label="@myleaderhealth"
@@ -1679,6 +1972,7 @@ function PostDetail({
   slots,
   connectedNetworks,
   onBack,
+  returnTo = "",
   onReuse,
   onComposeCampaign,
 }: {
@@ -1693,6 +1987,7 @@ function PostDetail({
   slots?: AgreementBoardSlot[];
   connectedNetworks: readonly string[];
   onBack: () => void;
+  returnTo?: string;
   onReuse: () => void;
   onComposeCampaign: (campaign: string) => void;
 }) {
@@ -1811,7 +2106,7 @@ function PostDetail({
 
   return (
     <div className="flex flex-col gap-[22px]">
-      <BackButton onClick={onBack} />
+      <BackButton onClick={onBack} href={returnTo === "campaigns" ? "/affiliates/campaigns" : undefined} label={returnTo === "campaigns" ? "My campaigns" : undefined} />
       <div className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="rounded-full px-2.5 py-1 text-xs font-semibold" style={{ background: mark.bg, color: mark.fg }}>{mark.label}</span>
@@ -1823,6 +2118,12 @@ function PostDetail({
           <section className="rounded-[18px] bg-background p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-brown">Agreement</p>
             <p className="mt-1 text-sm font-medium">{post.agreement}</p>
+          </section>
+        ) : null}
+        {post.campaign && !post.offerId ? (
+          <section className="rounded-[18px] bg-background p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-brown">Campaign</p>
+            <p className="mt-1 text-sm font-medium">{post.campaign}</p>
           </section>
         ) : null}
         {post.payLabel ? (

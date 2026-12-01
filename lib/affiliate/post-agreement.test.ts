@@ -29,6 +29,15 @@ test("a post uses the affiliate’s current signed agreement", () => {
   assert.equal(agreementMatchesPost(agreement({ status: "draft" }), "abc123", "agree1", today), false);
   assert.equal(agreementMatchesPost(agreement({ expiresOn: "2026-11-01" }), "abc123", "agree1", today), false);
   assert.equal(postingAgreement([agreement({ status: "awaiting_signature" })], today), null);
+  const next = postingAgreement(
+    [
+      agreement({ expiresOn: "2026-11-01" }),
+      agreement({ id: "next", current: false, effectiveOn: "2026-12-01", expiresOn: "2027-01-31", deliverables: [{ description: "Next" }] }),
+    ],
+    today,
+  );
+  assert.equal(next?.id, "next");
+  assert.equal(agreementMatchesPost(agreement({ id: "next", current: false, effectiveOn: "2026-12-01", expiresOn: "2027-01-31" }), "abc123", "next", today), true);
 });
 
 function reserved(patch: Partial<MonthFillPost> = {}): MonthFillPost {

@@ -1,4 +1,4 @@
-import { SocialError, oauthTokenExpired, type FacebookPageSecret, type TikTokConnectionSecret } from "./social-store";
+import { SocialError, oauthTokenExpired, type FacebookPageSecret, type TikTokConnectionSecret, type YouTubeConnectionSecret } from "./social-store";
 import type { SocialPost } from "./social-match";
 
 const GRAPH = "https://graph.facebook.com/v21.0";
@@ -25,6 +25,102 @@ export type YouTubeVideoSnapshot = {
   likes: number;
   comments: number;
 };
+
+export async function fetchYouTubePosts(connection: Pick<YouTubeConnectionSecret, "accountId" | "accountName" | "accessToken">) {
+  const playlistId = await youtubeUploadsPlaylist(connection.accessToken, connection.accountId);
+  if (!playlistId) return [];
+  const ids = await youtubePlaylistVideoIds(connection.accessToken, playlistId);
+  const videos: Record<string, unknown>[] = [];
+  for (let index = 0; index < ids.length; index += 50) {
+    videos.push(...(await youtubeVideos(connection.accessToken, ids.slice(index, index + 50))));
+  }
+  return youtubeSocialPosts(videos, connection);
+}
+
+export function youtubeSocialPosts(
+  videos: readonly Record<string, unknown>[],
+  connection: Pick<YouTubeConnectionSecret, "accountId" | "accountName">,
+) {
+  return videos.flatMap((video) => {
+    const id = text(video.id);
+    if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return [];
+    const snippet = video.snippet && typeof video.snippet === "object" ? (video.snippet as Record<string, unknown>) : null;
+    const statistics = video.statistics && typeof video.statistics === "object" ? (video.statistics as Record<string, unknown>) : null;
+    const caption = [text(snippet?.title), text(snippet?.description)].filter(Boolean).join("\n");
+    const post: SocialPost = {
+      id,
+      network: "youtube",
+      accountId: connection.accountId,
+      accountName: connection.accountName,
+      caption,
+      links: urlsIn(caption),
+      permalink: `https://www.youtube.com/watch?v=${id}`,
+      createdAt: text(snippet?.publishedAt),
+      impressions: count(Number(text(statistics?.viewCount))),
+      reach: 0,
+      likes: count(Number(text(statistics?.likeCount))),
+      comments: count(Number(text(statistics?.commentCount))),
+      shares: 0,
+      saves: 0,
+    };
+    return [post];
+  });
+}
+
+async function youtubeUploadsPlaylist(token: string, channelId: string) {
+  const url = new URL("https://www.googleapis.com/youtube/v3/channels");
+  url.searchParams.set("part", "contentDetails");
+  url.searchParams.set("id", channelId);
+  const body = await youtubeJson(token, url);
+  const channel = youtubeItems(body)[0];
+  const details = channel?.contentDetails && typeof channel.contentDetails === "object" ? (channel.contentDetails as Record<string, unknown>) : null;
+  const playlists = details?.relatedPlaylists && typeof details.relatedPlaylists === "object" ? (details.relatedPlaylists as Record<string, unknown>) : null;
+  return text(playlists?.uploads);
+}
+
+async function youtubePlaylistVideoIds(token: string, playlistId: string) {
+  const ids: string[] = [];
+  let pageToken = "";
+  for (let page = 0; page < 3; page += 1) {
+    const url = new URL("https://www.googleapis.com/youtube/v3/playlistItems");
+    url.searchParams.set("part", "contentDetails");
+    url.searchParams.set("playlistId", playlistId);
+    url.searchParams.set("maxResults", "50");
+    if (pageToken) url.searchParams.set("pageToken", pageToken);
+    const body = await youtubeJson(token, url);
+    for (const item of youtubeItems(body)) {
+      const details = item.contentDetails && typeof item.contentDetails === "object" ? (item.contentDetails as Record<string, unknown>) : null;
+      const id = text(details?.videoId);
+      if (id) ids.push(id);
+    }
+    pageToken = text(body.nextPageToken);
+    if (!pageToken) break;
+  }
+  return ids;
+}
+
+async function youtubeVideos(token: string, ids: readonly string[]) {
+  if (ids.length === 0) return [];
+  const url = new URL("https://www.googleapis.com/youtube/v3/videos");
+  url.searchParams.set("part", "snippet,statistics");
+  url.searchParams.set("id", ids.join(","));
+  return youtubeItems(await youtubeJson(token, url));
+}
+
+async function youtubeJson(token: string, url: URL) {
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(15000),
+  });
+  const body: unknown = await response.json().catch(() => null);
+  if (response.status === 401 || oauthTokenExpired(body)) throw new SocialError("expired");
+  if (!response.ok || !body || typeof body !== "object") throw new SocialError("unavailable");
+  return body as Record<string, unknown>;
+}
+
+function youtubeItems(body: Record<string, unknown>) {
+  return Array.isArray(body.items) ? body.items.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object") : [];
+}
 
 export async function readYouTubeVideo(token: string, videoId: string): Promise<YouTubeVideoSnapshot | null> {
   const url = new URL("https://www.googleapis.com/youtube/v3/videos");

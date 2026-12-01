@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { PostReviewQueue, type ReviewCheck, type ReviewPost, type ReviewQueue, type ReviewSlide } from "@/components/affiliate/PostReviewQueue";
 import { formatPublishDate, formatWhen, publishDateValue } from "@/lib/affiliate/format";
 import { adminRequestLog, captionHasBrandTag, DISCLOSURE_LINE, loadContentSubmissions, treatmentClaims, type ContentSubmission } from "@/lib/affiliate/post-review";
-import { postSourceLabel } from "@/lib/affiliate/offer-post";
+import { reviewPlaceLabel } from "@/lib/affiliate/offer-post";
+import { postTypeLabel } from "@/lib/affiliate/post-agreement";
 import { awaitsManualLinkCheck } from "@/lib/affiliate/post-format";
 import { textHasTrackingCode } from "@/lib/affiliate/social-match";
 import { memo } from "@/lib/affiliate/memo";
@@ -156,20 +157,15 @@ function reviewGroup(group: ContentSubmission[], affiliate: AffiliateSummary | u
   if (!queue) return null;
   const checks = checksFor(slides);
   const video = slides.length === 1 && slides[0]?.video;
-  const kind = source.format === "tiktok"
-    ? "TikTok"
-    : source.format === "instagram_reel"
-      ? "Instagram reel"
-      : source.format === "instagram_post"
-        ? slides.length > 1 ? `Instagram carousel, ${slides.length} slides` : "Instagram post"
-        : slides.length > 1 ? `Carousel, ${slides.length} slides` : video ? "Single video" : "Single photo";
-  const kindShort = source.format === "tiktok"
-    ? "TikTok"
-    : source.format === "instagram_reel"
-      ? "Instagram reel"
-      : source.format === "instagram_post"
-        ? slides.length > 1 ? `Carousel · ${slides.length}` : "Instagram post"
-        : slides.length > 1 ? `Carousel · ${slides.length}` : video ? "Single video" : "Single photo";
+  const typed = postTypeLabel({
+    agreementPlatform: primary.agreementPlatform,
+    agreementPostType: primary.agreementPostType,
+    format: primary.format,
+    fileCount: slides.length,
+  });
+  const kind = typed
+    ? slides.length > 1 && !typed.includes("·") ? `${typed} · ${slides.length}` : typed
+    : slides.length > 1 ? `Carousel · ${slides.length}` : video ? "Single video" : "Single photo";
   const excerptSource = slides.find((slide) => slide.caption.trim())?.caption ?? primary.caption;
   return {
     id: primary.id,
@@ -181,8 +177,8 @@ function reviewGroup(group: ContentSubmission[], affiliate: AffiliateSummary | u
     version: primary.version,
     batchLabel: "",
     kind,
-    kindShort,
-    source: postSourceLabel(primary.offerId),
+    kindShort: kind,
+    source: reviewPlaceLabel(primary),
     excerpt: excerptSource.replace(/\s+/g, " ").trim().slice(0, 72),
     flagCount: checks.filter((check) => check.tone === "warn").length,
     checksPass: checks.every((check) => check.tone === "pass"),
@@ -196,7 +192,7 @@ function reviewGroup(group: ContentSubmission[], affiliate: AffiliateSummary | u
     suggestedNote: suggestedNote(slides),
     campaign: primary.campaign,
     agreement: primary.agreementLabel,
-    platform: kindShort,
+    platform: kind,
     submittedOn: submittedDay(whenStamp(primary)),
     dateLabel: primary.proposedPublishOn ? "Proposed" : primary.publishBy ? "Publish by" : "",
     dateValue: primary.proposedPublishOn ? formatPublishDate(primary.proposedPublishOn) : primary.publishBy && publishDateValue(primary.publishBy) ? formatPublishDate(primary.publishBy) : "",

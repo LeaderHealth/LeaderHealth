@@ -1,4 +1,4 @@
-import { viewWindowEnded } from "./manual-checkpoint";
+import { metricsCoverWindow, viewWindowEnded } from "./manual-checkpoint";
 
 export const DELIVERABLE_HOLD_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -23,6 +23,7 @@ export type DeliverableSnapshot = {
   maxPayCents: number | null;
   trackingDays: number | null;
   views: number | null;
+  metricsRecordedAt: string | null;
   publishedAt: string | null;
   deliverableHoldStartedAt: string | null;
   deliverableRecheckedAt: string | null;
@@ -71,6 +72,7 @@ function ratePhase(post: DeliverableSnapshot, now: number): DeliverableLineStatu
   const content = contentPhase(post);
   if (content !== "live") return content;
   if (!viewWindowEnded(post.publishedAt, now, post.trackingDays) || post.views == null) return "measuring";
+  if (!metricsCoverWindow(post.publishedAt, post.metricsRecordedAt, post.trackingDays)) return "measuring";
   return "pending";
 }
 

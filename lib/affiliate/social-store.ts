@@ -184,12 +184,7 @@ function secretFrom(data: DocumentData | undefined): ConnectionSecret | null {
 }
 
 export function reportingAccounts(accounts: readonly SocialAccountView[]) {
-  const reports: Array<Omit<SocialAccountView, "network"> & { network: SocialNetwork }> = [];
-  for (const account of accounts) {
-    if (account.network === "youtube") continue;
-    reports.push({ ...account, network: account.network });
-  }
-  return reports;
+  return accounts.map((account) => ({ ...account, network: account.network }));
 }
 
 export async function loadSocialAccounts(code?: string) {

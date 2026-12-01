@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { youtubeSocialPosts } from "./social-fetch";
 import { approvableCents } from "./payouts";
 import { marketingReportFields } from "./marketing";
 import { campaignReports, rememberedFacebookPosts, samePublishedPost, selectCampaignPosts, selectFacebookUpdate, selectTikTokUpdate, type SocialPost } from "./social-match";
@@ -266,6 +267,43 @@ test("a saved Facebook post stays in the monthly totals after its permalink chan
     alreadyMatched: true,
   });
   assert.equal(kept[0]?.impressions, 55);
+});
+
+test("a YouTube video stores views, likes, and comments", () => {
+  const [video] = youtubeSocialPosts(
+    [{
+      id: "dQw4w9WgXcQ",
+      snippet: { title: "Morning", description: "See https://leaderhealth.clinic/?ref=k7mq2n4p", publishedAt: "2026-11-02T00:00:00.000Z" },
+      statistics: { viewCount: "1200", likeCount: "8", commentCount: "2" },
+    }],
+    { accountId: "channel", accountName: "Ada" },
+  );
+  assert.equal(video?.network, "youtube");
+  assert.equal(video?.impressions, 1200);
+  assert.equal(video?.likes, 8);
+  assert.equal(video?.comments, 2);
+  assert.equal(video?.reach, 0);
+  assert.equal(video?.shares, 0);
+  assert.equal(video?.saves, 0);
+  assert.equal(video?.permalink, "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  assert.deepEqual(video?.links, ["https://leaderhealth.clinic/?ref=k7mq2n4p"]);
+});
+
+test("a pasted YouTube link matches the watch URL by video id", () => {
+  const id = "dQw4w9WgXcQ";
+  const watch = `https://www.youtube.com/watch?v=${id}`;
+  const short = `https://youtube.com/shorts/${id}`;
+  const shared = `https://youtu.be/${id}?si=share`;
+  assert.equal(samePublishedPost(watch, short), true);
+  assert.equal(samePublishedPost(shared, watch), true);
+  assert.equal(samePublishedPost(watch, "https://www.youtube.com/watch?v=abcdefghijk"), false);
+  assert.equal(samePublishedPost(null, watch), false);
+  const matched = selectCampaignPosts(
+    [post({ id, network: "youtube", permalink: watch, caption: "A video" })],
+    code,
+    [short],
+  );
+  assert.equal(matched[0]?.id, id);
 });
 
 test("a pasted TikTok link matches the share URL from video.list", () => {

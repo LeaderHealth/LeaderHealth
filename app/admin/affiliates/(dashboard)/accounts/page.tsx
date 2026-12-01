@@ -9,7 +9,7 @@ import { loadDeliverablePayments, type DeliverablePayment } from "@/lib/affiliat
 import { formatCents, formatCommissionRate } from "@/lib/affiliate/format";
 import { memo } from "@/lib/affiliate/memo";
 import { loadAllWebsitePayouts, loadMarketingEvents } from "@/lib/affiliate/marketing-events";
-import { eventPeriod, rateFor, socialMonthCents, standingViewRateCents, websiteMonthAmount, type PaymentRates } from "@/lib/affiliate/payment-rates";
+import { eventPeriod, socialMonthCents, standingViewRateCents, websiteMonthAmount, type PaymentRates } from "@/lib/affiliate/payment-rates";
 import { loadPaymentRates } from "@/lib/affiliate/payment-store";
 import { currentPayoutPeriod, formatPayoutMonth, normalizePayoutPeriod, payoutLines, payoutPeriod } from "@/lib/affiliate/payouts";
 import { affiliateTrackingLink } from "@/lib/affiliate/link";
@@ -30,6 +30,7 @@ import { AccountAgreement } from "@/components/affiliate/AccountAgreement";
 import { SlidingTabs, TabPanel } from "@/components/affiliate/SlidingTabs";
 import { AccountReports } from "@/components/affiliate/AccountReports";
 import { AccountTracking } from "@/components/affiliate/AccountTracking";
+import { checkoutMonthBounds, countCheckoutsIn } from "@/components/affiliate/UnfinishedCheckoutsTile";
 import { loadAffiliateAgreements, type AffiliateAgreement } from "@/lib/affiliate/agreements";
 import { agreementMonthEarning, agreementMonthPeriods } from "@/lib/affiliate/agreement-earnings";
 import { loadAllAgreementPayouts, type AgreementPayoutRow } from "@/lib/affiliate/agreement-payouts";
@@ -196,11 +197,6 @@ function paidEarningsCents(code: string, payouts: PayoutRecord[]) {
   }, 0);
 }
 
-function payFormula(terms: [number, string][]) {
-  const parts = terms.filter(([cents]) => cents > 0).map(([cents, unit]) => `${formatCents(cents)} / ${unit}`.replace(/ /g, "\u00a0"));
-  return parts.length ? parts.join(" + ") : "Not set";
-}
-
 function money(cents: number | null) {
   return cents == null ? "—" : formatCents(cents);
 }
@@ -264,6 +260,11 @@ function slotProgressNote(labels: readonly string[]) {
 
 const complianceNotices: Record<string, string> = {
   "agreement-saved": "Draft saved.",
+  "agreement-updated": "Saved.",
+  "agreement-revised": "Saved. Ask them to review the new version.",
+  "agreement-signed-saved": "Saved. The accepted agreement keeps its other terms.",
+  "agreement-copied": "Draft copied. The earlier agreement is unchanged.",
+  "agreement-amendment": "New version started. The accepted agreement is unchanged.",
   "agreement-deleted": "Draft deleted.",
   "agreement-waiting": "Sent. It’s on their Contracts page to read and accept.",
   "agreement-signed": "Signed PDF stored. It’s active.",
@@ -362,11 +363,12 @@ export default async function AffiliateAccountsPage({
     loadError = coreResult.caught instanceof AffiliateStoreError ? coreResult.caught.message : "Could not load affiliate records.";
   }
   const unpaidOrders = new Map<string, number>();
+  const pendingCheckouts = !loadError && unpaidResult.ok ? [...unpaidResult.value.values()] : null;
   let unpaidOrdersReady = false;
   let payouts: PayoutRecord[] = [];
   let payoutsReady = false;
   if (!loadError && unpaidResult.ok) {
-    for (const code of unpaidResult.value.values()) unpaidOrders.set(code, (unpaidOrders.get(code) ?? 0) + 1);
+    for (const row of unpaidResult.value.values()) unpaidOrders.set(row.code, (unpaidOrders.get(row.code) ?? 0) + 1);
       unpaidOrdersReady = true;
     }
   if (!loadError && payoutResult.ok) {
@@ -708,7 +710,6 @@ export default async function AffiliateAccountsPage({
     const requestedMonth = normalizePayoutPeriod(query.month);
     const selectedPeriod = requestedMonth && requestedMonth <= currentPeriod ? requestedMonth : currentPeriod;
     const thisMonth = sumKnown(Object.values(monthPay(affiliate.code, selectedPeriod)));
-    const activeDeal = view?.phase === "active" ? (ownAgreements.find((item) => item.current) ?? null) : null;
     const rateThisMonth = monthlyRate(affiliate.code, selectedPeriod);
     const postsShort = rateThisMonth.requiredPosts - rateThisMonth.verifiedPosts;
     const earnedNote =
@@ -720,7 +721,6 @@ export default async function AffiliateAccountsPage({
     const promoCodes = promosFor(affiliate).map((promo) => promo.code);
     const joined = shortDate(affiliate.createdAt, true);
     const labRate = LAB_COMMISSIONS_ENABLED ? formatCommissionRate(affiliate) : "Off";
-    const viewRate = standingViewRateCents(contentRates);
     const profileHref = `/admin/affiliates/accounts?code=${encodeURIComponent(affiliate.code)}${fromRoi ? "&from=roi" : ""}`;
     const agreementsHref = `${profileHref}&view=agreements`;
     const postsHref = `${profileHref}&view=posts`;
@@ -891,20 +891,19 @@ export default async function AffiliateAccountsPage({
       .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
       .slice(0, 5);
 
-    const account: { label: string; value: string }[] = [
+    const account: { label: string; value: ReactNode }[] = [
       { label: "Affiliate ID", value: affiliate.code },
       { label: "Promo code", value: promoError ? "Unavailable" : promoCodes.length ? `${promoCodes.join(", ")} (GenHealth)` : "Not assigned" },
       { label: "Tracking link", value: affiliate.active ? affiliateTrackingLink(affiliate.code) : `${affiliateTrackingLink(affiliate.code)} (off)` },
       { label: "Lab commission", value: LAB_COMMISSIONS_ENABLED ? `${labRate} of lab orders` : "Not active" },
       {
-        label: "Social pay",
-        value: payFormula([
-          [activeDeal?.monthlyCents ?? 0, `month (${view?.postTotal ?? 0} ${view?.postTotal === 1 ? "post" : "posts"})`],
-          [viewRate ?? 0, "1k views"],
-          [contentRates ? rateFor(contentRates, "engagements") : 0, "engagement"],
-        ]),
+        label: "Pay formula",
+        value: (
+          <Link href="/admin/affiliates/settings/payments" className={textLink}>
+            Formula
+          </Link>
+        ),
       },
-      { label: "Website pay", value: payFormula([[contentRates ? rateFor(contentRates, "clicks") : 0, "click"], [contentRates ? rateFor(contentRates, "pageViews") : 0, "1k page views"]]) },
     ];
 
     const reportMonths = websiteReportMonths({ code: affiliate.code, visits: websiteVisits, orders: websiteOrders });
@@ -921,7 +920,8 @@ export default async function AffiliateAccountsPage({
         );
     const monthLab = monthPaid?.filter((order) => earnsLabCommission(order)).length ?? 0;
     const monthPlain = monthPaid == null ? 0 : monthPaid.length - monthLab;
-    const unpaidCount = row.stats.unpaidOrders;
+    const monthCheckouts = checkoutMonthBounds(selectedPeriod);
+    const unpaidCount = countCheckoutsIn(pendingCheckouts, monthCheckouts.start, monthCheckouts.end, affiliate.code);
     const monthApproved = payoutsReady ? ownPayouts.filter((payout) => payout.period === selectedPeriod && payout.status === "approved").reduce((sum, payout) => sum + payout.earnedCents, 0) : null;
     const covering = ownAgreements
       .filter((item) => (item.status === "signed" || item.status === "ended") && agreementMonthPeriods(item.effectiveOn, item.expiresOn).includes(selectedPeriod))
@@ -1033,8 +1033,7 @@ export default async function AffiliateAccountsPage({
             <Tile
               label="Checkouts not finished"
               value={unpaidCount == null ? "—" : String(unpaidCount)}
-              tone={unpaidCount ? "text-[#7A4E00]" : ""}
-              note={selectedPeriod === currentPeriod ? "Started checkout. Not a promo use, and no commission." : "Still open now"}
+              note={unpaidCount == null ? "Unavailable right now" : "Started checkout. Not a promo use, and no commission."}
             />
             <Tile
               label="Posts verified"
@@ -1165,7 +1164,7 @@ export default async function AffiliateAccountsPage({
         <section aria-labelledby="accounts-title" className="flex min-w-0 flex-col gap-[18px] rounded-[30px] bg-white px-4 py-6 sm:px-7">
           <div className="flex flex-wrap items-end gap-3.5">
             <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-1">
-              <h2 id="accounts-title" className="text-[30px] leading-tight">
+              <h2 id="accounts-title" className="text-[30px] font-medium leading-tight">
                 Affiliates
               </h2>
               <p className="text-[15px] text-[#4A3A37]">Everyone in the program. Click any affiliate in the table to view their profile: overview, tracking, agreements and posts.</p>
@@ -1252,7 +1251,7 @@ export default async function AffiliateAccountsPage({
                       <span className="grid gap-4 sm:grid-cols-2">
                         <span className="flex flex-col gap-2">
                           <span className="grid grid-cols-3 gap-2">
-                            <CompactStat label="Link visits" value={String(row.stats.visitors)} empty={!row.stats.visitors} hint="Not for pay" />
+                            <CompactStat label="Link visits" value={String(row.stats.visitors)} empty={!row.stats.visitors} hint="All time · not for pay" />
                             <CompactStat label="Engagements" value={row.engagements == null ? "—" : String(row.engagements)} empty={!row.engagements} hint=" " />
                             <CompactStat label="Lab orders" value={String(row.labOrders)} empty={!row.labOrders} tone={row.labOrders ? "text-[#1D6340]" : ""} hint=" " />
                           </span>
@@ -1278,7 +1277,7 @@ export default async function AffiliateAccountsPage({
                   <span className="text-[15px] font-semibold">Total{visible.length < rows.length ? " (shown)" : ""}</span>
                   <span className="mt-3 grid gap-4 sm:grid-cols-2">
                     <span className="grid grid-cols-3 gap-2">
-                      <CompactStat label="Link visits" value={String(visibleTotal((row) => row.stats.visitors) ?? 0)} empty={!visibleTotal((row) => row.stats.visitors)} hint="Not for pay" />
+                      <CompactStat label="Link visits" value={String(visibleTotal((row) => row.stats.visitors) ?? 0)} empty={!visibleTotal((row) => row.stats.visitors)} hint="All time · not for pay" />
                       <CompactStat label="Engagements" value={String(visibleTotal((row) => row.engagements) ?? 0)} empty={!visibleTotal((row) => row.engagements)} hint=" " />
                       <CompactStat label="Lab orders" value={String(visibleTotal((row) => row.labOrders) ?? 0)} empty={!visibleTotal((row) => row.labOrders)} hint=" " />
                     </span>

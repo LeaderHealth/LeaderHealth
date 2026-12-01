@@ -3,7 +3,7 @@ import { AdminSocialStats, type AdminSocialPost } from "@/components/affiliate/A
 import { memo } from "@/lib/affiliate/memo";
 import { listAffiliateChoices } from "@/lib/affiliate/marketing-store";
 import { loadContentSubmissions, type ContentSubmission } from "@/lib/affiliate/post-review";
-import { utcDay, type StatsBoardPost } from "@/lib/affiliate/stats-board";
+import { boardKind, boardPlatform, utcDay, type StatsBoardPost } from "@/lib/affiliate/stats-board";
 
 export const metadata: Metadata = {
   title: "Social media stats",
@@ -17,28 +17,11 @@ function titleOf(caption: string) {
   return line.slice(0, 80) || "Untitled post";
 }
 
-function boardPlatform(post: ContentSubmission): StatsBoardPost["platform"] {
-  if (post.format === "tiktok") return "tiktok";
-  if (post.format === "instagram_reel" || post.format === "instagram_post") return "instagram";
-  const host = (() => {
-    try {
-      return new URL(post.postUrl ?? "").hostname.toLowerCase().replace(/^www\./, "");
-    } catch {
-      return "";
-    }
-  })();
-  if (host.endsWith("tiktok.com")) return "tiktok";
-  if (host.endsWith("instagram.com")) return "instagram";
-  if (host.endsWith("facebook.com") || host === "fb.com" || host === "fb.watch") return "facebook";
-  if (host.endsWith("youtube.com") || host === "youtu.be") return "youtube";
-  return "other";
-}
-
 function boardPost(post: ContentSubmission): StatsBoardPost | null {
   const day = (post.publishedAt || post.createdAt || "").slice(0, 10);
   if (!day) return null;
-  const platform = boardPlatform(post);
-  const kind = platform === "tiktok" || platform === "youtube" ? "Video" : platform === "instagram" && post.format === "instagram_reel" ? "Reel" : post.files.length > 1 ? "Carousel" : "Post";
+  const platform = boardPlatform(post.format, post.postUrl);
+  const kind = boardKind(post.format, post.files.length, platform);
   return {
     id: post.id,
     title: titleOf(post.caption),
@@ -47,11 +30,11 @@ function boardPost(post: ContentSubmission): StatsBoardPost | null {
     campaign: post.campaign,
     agreementLabel: post.agreementLabel,
     postedOn: day,
-    views: post.views ?? 0,
-    likes: post.likes ?? 0,
-    comments: post.comments ?? 0,
-    shares: post.shares ?? 0,
-    saves: post.saves ?? 0,
+    views: post.views,
+    likes: post.likes,
+    comments: post.comments,
+    shares: post.shares,
+    saves: post.saves,
   };
 }
 

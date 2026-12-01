@@ -7,6 +7,7 @@ import { savePaymentRatesAction } from "@/app/admin/affiliates/payment-actions";
 type RateKey = "views" | "engagements" | "clicks" | "pageViews";
 
 export type MonthlyRateRow = { code: string; name: string; monthly: string; postTotal: number };
+export type CampaignRateRow = { code: string; name: string; amount: string };
 
 const EMPTY: Record<RateKey, string> = {
   views: "2.00",
@@ -137,10 +138,12 @@ function Example({ title, detail, amount, lines }: { title: string; detail: stri
 export function PaymentRatesPanel({
   initial,
   monthlyRates,
+  campaignRates,
   error,
 }: {
   initial: Record<RateKey, number>;
   monthlyRates: MonthlyRateRow[] | null;
+  campaignRates: CampaignRateRow[] | null;
   error: string;
 }) {
   const saved = {
@@ -171,7 +174,7 @@ export function PaymentRatesPanel({
     <form action={savePaymentRatesAction} className="space-y-4">
       {error ? <p className="text-sm text-ink">{error}</p> : null}
       <section id="monthly-rates" className="rounded-[28px] bg-white p-4 sm:p-5">
-        <h3 className="text-lg font-medium">Agreement pay</h3>
+        <h3 className="text-lg font-semibold">Agreement pay</h3>
         <p className="mt-2 max-w-2xl text-sm text-taupe">
           Negotiated in each affiliate&apos;s agreement. Paid in full for a month only when every required post is live.
         </p>
@@ -201,8 +204,37 @@ export function PaymentRatesPanel({
         </div>
       </section>
 
+      <section id="campaign-rates" className="rounded-[28px] bg-white p-4 sm:p-5">
+        <h3 className="text-lg font-semibold">Campaign pay</h3>
+        <p className="mt-2 max-w-2xl text-sm text-taupe">
+          The current agreement&apos;s campaign price is the starting amount. A campaign can use another amount. The full amount is paid only after every required post is verified.
+        </p>
+        <div className="mt-4 rounded-2xl border border-ink/10 px-4 py-3">
+          <p className="text-sm font-medium text-ink">Campaign prices</p>
+          {campaignRates == null ? (
+            <p className="mt-2 text-sm text-taupe">Agreements could not be loaded.</p>
+          ) : campaignRates.length === 0 ? (
+            <p className="mt-2 text-sm text-taupe">No campaign price is set yet. Set it on an affiliate&apos;s agreement.</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-ink/10">
+              {campaignRates.map((row) => (
+                <li key={row.code} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                  <span className="font-medium">{row.name}</span>
+                  <span className="flex items-center gap-3">
+                    <span className="tabular-nums">{row.amount} per campaign</span>
+                    <Link href={`/admin/affiliates/accounts?code=${encodeURIComponent(row.code)}&view=agreements`} className="text-ink underline underline-offset-4">
+                      Agreement
+                    </Link>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
       <section className="rounded-[28px] bg-white p-4 sm:p-5">
-        <h3 className="text-lg font-medium">Social Media Pay</h3>
+        <h3 className="text-lg font-semibold">Social media pay</h3>
         <div className="mt-4 flex flex-wrap items-stretch gap-3">
           <RateCard
             title="Views"
@@ -237,7 +269,7 @@ export function PaymentRatesPanel({
       </section>
 
       <section className="rounded-[28px] bg-white p-4 sm:p-5">
-        <h3 className="text-lg font-medium">Website traffic pay</h3>
+        <h3 className="text-lg font-semibold">Website traffic pay</h3>
         <div className="mt-4 flex flex-wrap items-stretch gap-3">
           <RateCard
             title="Verified link clicks"

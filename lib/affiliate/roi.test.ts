@@ -22,7 +22,7 @@ test("a cost date can be capped at today", () => {
 test("cost adds commission after refunds and campaign post fees inside the range", () => {
   const report = roiFigures({
     now,
-    range: "30",
+    range: "this",
     orders: [
       { promoCode: "FALL", amountCents: 10000, refundedAmountCents: 0, commissionCents: 1000, commissionRefundedCents: 400, dryRun: false, createdAt: "2026-11-01T12:00:00.000Z" },
       { promoCode: "FALL", amountCents: 10000, refundedAmountCents: 0, commissionCents: 1000, dryRun: true, createdAt: "2026-11-01T12:00:00.000Z" },
@@ -41,7 +41,7 @@ test("affiliate ROI weighs each affiliate's pay against their sales", () => {
   const base = { promoCode: "", refundedAmountCents: 0, dryRun: false, createdAt: "2026-11-01T12:00:00.000Z" };
   const rows = affiliateRoiRows({
     now,
-    range: "30",
+    range: "this",
     names: new Map([["aa", "Angie"]]),
     orders: [
       { ...base, code: "aa", amountCents: 10000, commissionCents: 1000, commissionRefundedCents: 0 },
@@ -126,7 +126,7 @@ test("the date window applies to sales and costs", () => {
     { campaign: "FALL", costCents: 9000, spentOn: "2026-01-15" },
   ];
 
-  const recent = roiFigures({ orders, costs, range: "30", now });
+  const recent = roiFigures({ orders, costs, range: "this", now });
   assert.deepEqual(recent.rows, [{ campaign: "FALL", orders: 1, costCents: 2000, revenueCents: 10000, profitCents: 8000 }]);
 
   const quarter = roiFigures({ orders, costs, range: "90", now });
@@ -134,14 +134,17 @@ test("the date window applies to sales and costs", () => {
   assert.equal(quarter.rows[0]?.costCents, 2000);
 
   assert.equal(roiInRange("2026-08-01T12:00:00.000Z", "90", now), false);
-  assert.equal(roiInRange("2026-11-01T12:00:00.000Z", "30", now), true);
+  assert.equal(roiInRange("2026-11-01T12:00:00.000Z", "this", now), true);
+  assert.equal(roiInRange("2026-10-31T12:00:00.000Z", "this", now), false);
+  assert.equal(roiInRange("2026-10-31T12:00:00.000Z", "last", now), true);
+  assert.equal(roiInRange("2026-11-01T12:00:00.000Z", "last", now), false);
   assert.equal(roiInRange(null, "all", now), false);
 });
 
 test("a saved campaign stays on the list before it has spend or sales", () => {
   const report = roiFigures({
     now,
-    range: "30",
+    range: "this",
     orders: [],
     costs: [{ campaign: "spring", costCents: 2500, spentOn: "2026-01-01" }],
     campaigns: ["Spring", "spring", "Launch"],
@@ -159,7 +162,7 @@ test("a saved campaign stays on the list before it has spend or sales", () => {
 test("affiliates rank by the stats they gained for a campaign", () => {
   const boards = campaignAffiliateRanks({
     now,
-    range: "30",
+    range: "this",
     names: new Map([
       ["aaa", "Ada"],
       ["bbb", "Bea"],
@@ -255,7 +258,7 @@ test("campaign post stats stay with that campaign and inside the range", () => {
       { campaign: "", postedOn: "2026-11-01", views: 50, engagements: 5 },
       { campaign: "No promo code", postedOn: "2026-11-01", views: 20, engagements: 2 },
     ],
-    "30",
+    "this",
     now,
   );
   assert.deepEqual(totals, [{ campaign: "Launch", views: 140, engagements: 15 }]);

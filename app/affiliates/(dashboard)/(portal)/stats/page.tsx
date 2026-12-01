@@ -11,9 +11,9 @@ import { toAffiliateOrder } from "@/lib/affiliate/order-view";
 import { placedSlotNumber, postIdentity, postPlaceLabel, postTypeLabel, type AgreementBoardPost } from "@/lib/affiliate/post-agreement";
 import { loadContentSubmissions, refreshDueMetrics, type ContentSubmission } from "@/lib/affiliate/post-review";
 import { adjustedCommissionCents, remainingSalesCents } from "@/lib/affiliate/refunds";
-import { utcDay, type SaleDayCount, type SalePeriodRefs, type StatsBoardDay, type StatsBoardPost } from "@/lib/affiliate/stats-board";
+import { boardKind, boardPlatform, utcDay, type SaleDayCount, type SalePeriodRefs, type StatsBoardDay, type StatsBoardPost } from "@/lib/affiliate/stats-board";
 import { payoutPeriod } from "@/lib/affiliate/payouts";
-import { loadAffiliateActivity, type ConversionSummary } from "@/lib/affiliate/store";
+import { loadAffiliateActivity, loadUncommissionedPendingOrders, type ConversionSummary } from "@/lib/affiliate/store";
 import { currentAffiliate } from "../../../current";
 
 export const metadata: Metadata = {
@@ -40,23 +40,6 @@ function postedOn(post: ContentSubmission) {
   return (post.publishedAt || post.createdAt || "").slice(0, 10);
 }
 
-function boardPlatform(post: ContentSubmission): StatsBoardPost["platform"] {
-  if (post.format === "tiktok") return "tiktok";
-  if (post.format === "instagram_reel" || post.format === "instagram_post") return "instagram";
-  const host = (() => {
-    try {
-      return new URL(post.postUrl ?? "").hostname.toLowerCase().replace(/^www\./, "");
-    } catch {
-      return "";
-    }
-  })();
-  if (host.endsWith("tiktok.com")) return "tiktok";
-  if (host.endsWith("instagram.com")) return "instagram";
-  if (host.endsWith("facebook.com") || host === "fb.com" || host === "fb.watch") return "facebook";
-  if (host.endsWith("youtube.com") || host === "youtu.be") return "youtube";
-  return "other";
-}
-
 function agreementRows(posts: ContentSubmission[]): AgreementBoardPost[] {
   return posts.map((post) => ({
     id: post.id,
@@ -70,13 +53,18 @@ function agreementRows(posts: ContentSubmission[]): AgreementBoardPost[] {
     reviewNote: post.reviewNote,
     title: titleOf(post.caption),
     agreementSlot: post.agreementSlot,
+    format: post.format,
+    fileCount: post.files.length || (post.filePath ? 1 : 0),
+    agreementPlatform: post.agreementPlatform,
+    agreementPostType: post.agreementPostType,
+    liveFixNote: post.liveFixNote,
   }));
 }
 
 function agreementLabel(post: ContentSubmission, rows: AgreementBoardPost[], agreements: readonly AffiliateAgreement[]) {
   const owner = agreements.find((item) => item.id === post.agreementId);
   const total = owner ? agreementPostTotal(owner.posts) : 0;
-  const slot = placedSlotNumber(rows, post.agreementId, agreementPostMonth(post), total, post.id);
+  const slot = placedSlotNumber(rows, post.agreementId, agreementPostMonth(post), total, post.id, owner?.posts ?? []);
   const place = postPlaceLabel(
     { offerId: post.offerId, agreementId: post.agreementId, agreementSlot: post.agreementSlot },
     slot,
@@ -94,8 +82,8 @@ function agreementLabel(post: ContentSubmission, rows: AgreementBoardPost[], agr
 function boardPost(post: ContentSubmission, label: string): StatsBoardPost | null {
   const day = postedOn(post);
   if (!day) return null;
-  const platform = boardPlatform(post);
-  const kind = platform === "tiktok" || platform === "youtube" ? "Video" : platform === "instagram" && post.format === "instagram_reel" ? "Reel" : post.files.length > 1 ? "Carousel" : "Post";
+  const platform = boardPlatform(post.format, post.postUrl);
+  const kind = boardKind(post.format, post.files.length, platform);
   return {
     id: post.id,
     title: titleOf(post.caption),
@@ -104,11 +92,11 @@ function boardPost(post: ContentSubmission, label: string): StatsBoardPost | nul
     campaign: post.campaign,
     agreementLabel: label,
     postedOn: day,
-    views: post.views ?? 0,
-    likes: post.likes ?? 0,
-    comments: post.comments ?? 0,
-    shares: post.shares ?? 0,
-    saves: post.saves ?? 0,
+    views: post.views,
+    likes: post.likes,
+    comments: post.comments,
+    shares: post.shares,
+    saves: post.saves,
   };
 }
 
@@ -158,16 +146,18 @@ function trafficDays(events: { kind: string; payable: boolean; excluded?: boolea
 export default async function AffiliateStatsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; notice?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string; tab?: string }>;
 }) {
   const affiliate = await currentAffiliate();
   if (!affiliate) redirect("/affiliates");
   const query = await searchParams;
+  const initialTab = query.tab === "web" || query.tab === "posts" || query.tab === "labs" ? query.tab : "social";
   const socialError = query.error ? socialErrors[query.error] ?? "" : "";
   let posts: StatsBoardPost[] = [];
   let traffic: StatsBoardDay[] = [];
   let saleDays: SaleDayCount[] = [];
   let salePeriods: SalePeriodRefs[] = [];
+  let checkoutStarts: string[] | null = null;
   let unavailable = "";
   try {
     const submissions = await memo(`submissions:${affiliate.code}`, () => loadContentSubmissions(affiliate.code));
@@ -179,6 +169,8 @@ export default async function AffiliateStatsPage({
     const sales = boardSales((await memo(`activity:${affiliate.code}`, () => loadAffiliateActivity(affiliate.code))).conversions);
     saleDays = sales.days;
     salePeriods = sales.periods;
+    const pending = await memo("unpaid-orders", () => loadUncommissionedPendingOrders()).catch(() => null);
+    checkoutStarts = pending ? [...pending.values()].filter((row) => row.code === affiliate.code).map((row) => row.createdAt) : null;
   } catch {
     unavailable = "Stats are unavailable right now.";
   }
@@ -198,10 +190,10 @@ export default async function AffiliateStatsPage({
 
   return (
     <section className="min-w-0" aria-labelledby="portal-stats-title">
-      <h2 id="portal-stats-title" className="sr-only">Stats</h2>
+      <h2 id="portal-stats-title" className="sr-only font-medium">Stats</h2>
       {socialError ? <TimedNotice message={socialError} tone="warn" query="error" className="mb-4" /> : null}
       {statsNotice ? <TimedNotice message={statsNotice} tone="plain" query="notice" className="mb-4" /> : null}
-      {unavailable ? <p className="text-ink">{unavailable}</p> : <AffiliateStatsBoard today={utcDay()} posts={posts} traffic={traffic} saleDays={saleDays} salePeriods={salePeriods} />}
+      {unavailable ? <p className="text-ink">{unavailable}</p> : <AffiliateStatsBoard today={utcDay()} posts={posts} traffic={traffic} saleDays={saleDays} salePeriods={salePeriods} checkoutStarts={checkoutStarts} initialTab={initialTab} />}
     </section>
   );
 }

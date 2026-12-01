@@ -117,7 +117,7 @@ export function AccountActions({
                 aria-labelledby={titleId}
                 className="relative w-full max-w-md rounded-[28px] bg-white p-8 text-ink shadow-[0_24px_80px_rgba(51,17,16,0.22)] lg:max-w-lg"
               >
-                <h2 id={titleId} className="text-2xl">
+                <h2 id={titleId} className="text-2xl font-medium">
                   Set password
                 </h2>
                 <p className="mt-2 text-sm text-brown">Choose a portal password for {name}. Use 8–128 characters.</p>
