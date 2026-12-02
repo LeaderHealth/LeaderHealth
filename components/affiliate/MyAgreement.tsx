@@ -79,6 +79,7 @@ function Review({
   const canAccept = agreed && signed && !saving && !card.openQuestion && Boolean(card.pdfHref);
   async function accept(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     const canvas = canvasRef.current;
     if (!canvas || !canAccept) return;
     setSaving(true);
@@ -87,7 +88,7 @@ function Review({
       setSaving(false);
       return;
     }
-    const data = new FormData(event.currentTarget);
+    const data = new FormData(form);
     data.set("signature", new File([blob], "signature.png", { type: "image/png" }));
     try {
       await acceptAffiliateAgreementAction(data);
