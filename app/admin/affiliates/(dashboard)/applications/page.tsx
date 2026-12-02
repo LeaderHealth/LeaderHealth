@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { PendingApplications } from "@/components/affiliate/PendingApplications";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { listOpenApplications, type AffiliateApplication } from "@/lib/affiliate/applications";
+import { memo } from "@/lib/affiliate/memo";
 import { reportHandledAffiliateError } from "@/lib/affiliate/report";
 import { adminHasFullAccess, adminSessionActor } from "@/lib/affiliate/session";
 import { approveAffiliateApplicationAction, declineAffiliateApplicationAction } from "../../actions";
@@ -27,7 +28,7 @@ export default async function PendingApplicationsPage({
   let applications: AffiliateApplication[] = [];
   let applicationsError = "";
   try {
-    applications = await listOpenApplications();
+    applications = await memo("open-applications", () => listOpenApplications());
   } catch (caught) {
     reportHandledAffiliateError("[affiliate] applications failed", caught);
     applicationsError = "Applications are unavailable right now.";

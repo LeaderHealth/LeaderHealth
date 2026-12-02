@@ -1,8 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { clearAffiliateMemo } from "@/lib/affiliate/memo";
 import { redirect } from "next/navigation";
+import { refreshSavedPage } from "@/lib/affiliate/refresh";
 import { currentAffiliate } from "@/app/affiliates/current";
 import { revokeMetaPermissions, revokeTikTokToken, revokeYouTubeToken } from "@/lib/affiliate/social-oauth";
 import { deleteSocialConnection, loadConnectionSecrets, type FacebookConnectionSecret, type InstagramConnectionSecret, type TikTokConnectionSecret, type YouTubeConnectionSecret } from "@/lib/affiliate/social-store";
@@ -43,10 +42,7 @@ export async function disconnectSocialAction(formData: FormData) {
     console.error("[affiliate] social disconnect failed", error instanceof Error ? error.name : "unknown");
     redirect("/affiliates/connect?error=social");
   }
-  clearAffiliateMemo();
-  revalidatePath("/affiliates/connect");
-  revalidatePath("/affiliates/stats");
-  revalidatePath("/admin/affiliates/reporting");
+  refreshSavedPage("/affiliates/connect", [`accounts:${affiliate.code}`]);
   redirect(`/affiliates/connect?notice=${notice}`);
 }
 

@@ -1,8 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { clearAffiliateMemo } from "@/lib/affiliate/memo";
 import { redirect } from "next/navigation";
+import { refreshSavedPage } from "@/lib/affiliate/refresh";
 import { approveWebsitePayout, excludeTrafficSpike, keepTrafficSpike, loadMarketingEvents, markWebsitePayoutPaid } from "@/lib/affiliate/marketing-events";
 import { approveAgreementPayout, markAgreementPayoutPaid } from "@/lib/affiliate/agreement-payouts";
 import { notifyAffiliatePayout } from "@/lib/affiliate/payout-mail";
@@ -41,10 +40,7 @@ export async function savePaymentRatesAction(formData: FormData) {
     console.error("[affiliate] payment rates save failed", error instanceof Error ? error.message : "unknown");
     redirect(`${SETTINGS}?error=unavailable`);
   }
-  clearAffiliateMemo();
-  revalidatePath(SETTINGS);
-  clearAffiliateMemo();
-  revalidatePath("/admin/affiliates/records");
+  refreshSavedPage(SETTINGS, ["payment-rates"]);
   redirect(`${SETTINGS}?notice=saved`);
 }
 
@@ -71,10 +67,7 @@ export async function approveWebsitePayoutAction(formData: FormData) {
       amountCents,
     });
   }
-  clearAffiliateMemo();
-  revalidatePath("/admin/affiliates/payouts");
-  clearAffiliateMemo();
-  revalidatePath("/affiliates/payouts");
+  refreshSavedPage("/admin/affiliates/payouts", [`website-payouts-period:${period}`, "website-payouts:all"]);
   payoutRedirect(period, "notice", "website-approved");
 }
 
@@ -104,10 +97,7 @@ export async function markWebsitePayoutPaidAction(formData: FormData) {
     amountCents: paidCents,
     reference,
   });
-  clearAffiliateMemo();
-  revalidatePath("/admin/affiliates/payouts");
-  clearAffiliateMemo();
-  revalidatePath("/affiliates/payouts");
+  refreshSavedPage("/admin/affiliates/payouts", [`website-payouts-period:${period}`, "website-payouts:all"]);
   payoutRedirect(period, "notice", "website-paid");
 }
 
@@ -129,10 +119,7 @@ export async function approveAgreementPayoutAction(formData: FormData) {
       amountCents,
     });
   }
-  clearAffiliateMemo();
-  revalidatePath("/admin/affiliates/payouts");
-  clearAffiliateMemo();
-  revalidatePath("/affiliates/payouts");
+  refreshSavedPage("/admin/affiliates/payouts", [`agreement-payouts-period:${period}`, "agreement-payouts:all"]);
   payoutRedirect(period, "notice", "agreement-approved");
 }
 
@@ -162,10 +149,7 @@ export async function markAgreementPayoutPaidAction(formData: FormData) {
     amountCents: paidCents,
     reference,
   });
-  clearAffiliateMemo();
-  revalidatePath("/admin/affiliates/payouts");
-  clearAffiliateMemo();
-  revalidatePath("/affiliates/payouts");
+  refreshSavedPage("/admin/affiliates/payouts", [`agreement-payouts-period:${period}`, "agreement-payouts:all"]);
   payoutRedirect(period, "notice", "agreement-paid");
 }
 
@@ -179,10 +163,7 @@ function trafficRedirect(formData: FormData, month: string, notice: string, extr
   const back = formData.get("return") === "overview";
   const params = new URLSearchParams({ notice, ...extra });
   if (!back) params.set("month", month);
-  clearAffiliateMemo();
-  revalidatePath(TRAFFIC);
-  revalidatePath("/admin/affiliates/overview");
-  revalidatePath("/admin/affiliates/payouts");
+  refreshSavedPage(back ? "/admin/affiliates/overview" : TRAFFIC, ["marketing-events:all", `marketing-events:${month}`, `traffic-keeps:${month}`]);
   redirect(back ? `/admin/affiliates/overview?${params.toString()}` : `${TRAFFIC}?${params.toString()}`);
 }
 

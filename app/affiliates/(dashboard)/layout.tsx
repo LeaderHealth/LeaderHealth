@@ -6,8 +6,9 @@ import { AreaNav, type AreaNavItem } from "@/components/affiliate/AreaNav";
 import { DashboardSections, type DashboardGroup } from "@/components/affiliate/DashboardSections";
 import { PortalBrand } from "@/components/affiliate/PortalBrand";
 import { ProfileCard } from "@/components/affiliate/ProfileCard";
-import { hasAcceptedAgreement, loadAffiliateAgreements } from "@/lib/affiliate/agreements";
+import { AFFILIATE_AGREEMENTS_PATH, hasAcceptedAgreement, loadAffiliateAgreements, sentAgreementWaiting } from "@/lib/affiliate/agreements";
 import { remindManualReports } from "@/lib/affiliate/manual-report";
+import { memo } from "@/lib/affiliate/memo";
 import { newCampaignInvitations } from "@/lib/affiliate/affiliate-campaigns";
 import { loadContentSubmissions } from "@/lib/affiliate/post-review";
 import { namedPlatform, type PostFormat } from "@/lib/affiliate/post-format";
@@ -59,20 +60,21 @@ function approvedMessage(posts: { format: PostFormat | null; agreementPlatform: 
 export default async function AffiliateDashboardLayout({ children }: { children: ReactNode }) {
   const affiliate = await currentAffiliate();
   if (!affiliate) redirect("/affiliates");
-  const ownAgreements = await loadAffiliateAgreements(affiliate.code).catch(() => null);
+  const [ownAgreements, records] = await Promise.all([
+    memo(`agreements:${affiliate.code}`, () => loadAffiliateAgreements(affiliate.code)).catch(() => null),
+    memo("campaign-records", () => loadMarketingCampaignRecords()).catch(() => null),
+  ]);
   const postsOpen = ownAgreements ? hasAcceptedAgreement(ownAgreements) : false;
   let approvedPosts: { id: string; format: PostFormat | null; agreementPlatform: string }[] = [];
   let postsNeedingAction = 0;
   let ownPosts: { campaign: string; contentStatus: string }[] = [];
   if (postsOpen) {
     try {
-      const posts = await loadContentSubmissions(affiliate.code);
+      const posts = await memo(`submissions:${affiliate.code}`, () => loadContentSubmissions(affiliate.code));
       ownPosts = posts;
-      try {
-        await remindManualReports(affiliate.email, posts);
-      } catch (error) {
+      void remindManualReports(affiliate.email, posts).catch((error) => {
         console.error("[affiliate] manual report reminder failed", error instanceof Error ? error.message : "unknown");
-      }
+      });
       approvedPosts = posts
         .filter((post) => post.contentStatus === "approved" && post.publicationStatus === "awaiting_publication")
         .map((post) => ({ id: post.id, format: post.format, agreementPlatform: post.agreementPlatform }));
@@ -82,10 +84,10 @@ export default async function AffiliateDashboardLayout({ children }: { children:
       postsNeedingAction = 0;
     }
   }
-  const agreementWaiting = ownAgreements?.some((agreement) => agreement.status === "awaiting_signature") ?? false;
+  const agreementWaiting = ownAgreements ? sentAgreementWaiting(ownAgreements) : false;
   let campaignInvites = 0;
   try {
-    campaignInvites = newCampaignInvitations(await loadMarketingCampaignRecords(), affiliate.code, ownPosts);
+    campaignInvites = records ? newCampaignInvitations(records, affiliate.code, ownPosts) : 0;
   } catch {
     campaignInvites = 0;
   }
@@ -99,7 +101,7 @@ export default async function AffiliateDashboardLayout({ children }: { children:
   const nav: AreaNavItem[] = [
     { href: overview, label: "Overview", active: [overview] },
     { href: marketingTools, label: "My marketing tools", active: [marketingTools, "/affiliates/tracking-link"] },
-    { href: submissions, label: "Content", active: [submissions, createPost, myCampaigns, agreements], badge: submissionBadge },
+    { href: agreementWaiting ? AFFILIATE_AGREEMENTS_PATH : submissions, label: "Content", active: [submissions, createPost, myCampaigns, agreements], badge: submissionBadge },
     { href: stats, label: "Stats", active: [stats] },
     { href: payments, label: "Payouts", active: [payments, orders] },
     { href: connected, label: "Settings", active: [legacyCompliance, connected] },

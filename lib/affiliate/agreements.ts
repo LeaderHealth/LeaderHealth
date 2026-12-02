@@ -430,6 +430,21 @@ export function hasAcceptedAgreement(agreements: readonly { status: AgreementSta
   return agreements.some((agreement) => (agreement.status === "signed" || agreement.status === "ended") && agreement.signedAt != null);
 }
 
+export const AFFILIATE_AGREEMENTS_PATH = "/affiliates/contracts";
+
+export function sentAgreementWaiting(agreements: readonly { status: AgreementStatus }[]) {
+  return agreements.some((agreement) => agreement.status === "awaiting_signature");
+}
+
+export async function affiliateEntryPath(code: string) {
+  try {
+    if (sentAgreementWaiting(await loadAffiliateAgreements(code))) return AFFILIATE_AGREEMENTS_PATH;
+  } catch (error) {
+    console.error("[affiliate] agreement landing check failed", error instanceof Error ? error.message : "unknown");
+  }
+  return "/affiliates/overview";
+}
+
 export async function agreementAccepted(code: string) {
   return hasAcceptedAgreement(await loadAffiliateAgreements(code));
 }

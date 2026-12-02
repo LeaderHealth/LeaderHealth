@@ -1,8 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { clearAffiliateMemo } from "@/lib/affiliate/memo";
 import { redirect } from "next/navigation";
+import { refreshSavedPage } from "@/lib/affiliate/refresh";
 import { noteComplianceEvent } from "@/lib/affiliate/compliance-log";
 import { affiliateEmailConfigured, sendPostApprovedEmail } from "@/lib/affiliate/email";
 import { formatPlatform } from "@/lib/affiliate/post-format";
@@ -52,17 +51,10 @@ function decisionDetail(name: string, campaign: string, sentence: string) {
   return `${name} ${sentence}${extra}`.slice(0, 500);
 }
 
-function refresh() {
-  clearAffiliateMemo();
-  revalidatePath(ACCOUNTS);
-  revalidatePath(REVIEW);
-  revalidatePath("/admin/affiliates/records");
-  revalidatePath("/admin/affiliates/overview");
-  revalidatePath("/admin/affiliates/posts/pending");
-  revalidatePath("/admin/affiliates/posts/published");
-  revalidatePath("/affiliates/posts");
-  revalidatePath("/affiliates/overview");
-  revalidatePath("/affiliates/stats");
+function refresh(path: string, code = "") {
+  const keys = ["submissions:all"];
+  if (code) keys.push(`submissions:${code}`);
+  refreshSavedPage(path, keys);
 }
 
 async function affiliateName(code: string) {
@@ -103,7 +95,7 @@ export async function approvePostAction(formData: FormData) {
       console.error("[affiliate] post approval email failed", error instanceof Error ? error.message : "unknown");
     }
   }
-  refresh();
+  refresh(reviewPath(formData), post.code);
   done("post-approved", formData);
 }
 
@@ -122,7 +114,7 @@ export async function requestPostChangeAction(formData: FormData) {
     code: post.code,
     detail: decisionDetail(name, post.campaign, post.keptPublished ? "live post stays published and needs an updated link." : "post needs a change."),
   });
-  refresh();
+  refresh(reviewPath(formData), post.code);
   done(post.keptPublished ? "post-live-note" : "post-change", formData);
 }
 
@@ -141,7 +133,7 @@ export async function rejectPostAction(formData: FormData) {
     code: post.code,
     detail: decisionDetail(name, post.campaign, "post rejected."),
   });
-  refresh();
+  refresh(reviewPath(formData), post.code);
   done("post-declined", formData);
 }
 
@@ -160,7 +152,7 @@ export async function markPostCheckedAction(formData: FormData) {
     code: post.code,
     detail: `${name} ${formatPlatform(post.format) || "post"} checked by an admin.`,
   });
-  refresh();
+  refresh(reviewPath(formData), post.code);
   done("post-checked", formData);
 }
 
@@ -183,7 +175,7 @@ export async function applyMetricChangeAction(formData: FormData) {
     if (code) params.set("code", code);
     redirect(`/admin/affiliates/accounts?${params.toString()}`);
   }
-  refresh();
+  refresh(ACCOUNTS, code);
   const params = new URLSearchParams({ notice: "counts-updated" });
   if (code) params.set("code", code);
   redirect(`/admin/affiliates/accounts?${params.toString()}`);

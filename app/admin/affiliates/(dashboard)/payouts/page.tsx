@@ -309,13 +309,25 @@ export default async function AffiliatePayoutsPage({
   let marketingError = "";
   const month = normalizePayoutPeriod(query.month) ?? currentPayoutPeriod();
   const bounds = checkoutMonthBounds(month);
-  const pending = await memo("unpaid-orders", () => loadUncommissionedPendingOrders()).catch(() => null);
-  const unfinishedCheckouts = countCheckoutsIn(pending ? pending.values() : null, bounds.start, bounds.end);
+  const detailPromise = Promise.all([
+    memo("submissions:all", () => loadContentSubmissions()),
+    memo("payments:all", () => loadDeliverablePayments()),
+    memo("marketing-events:all", () => loadMarketingEvents({ all: true })),
+    memo(`website-payouts-period:${month}`, () => loadWebsitePayouts(month)),
+    memo("website-payouts:all", () => loadAllWebsitePayouts()),
+    memo("payment-rates", () => loadPaymentRates()),
+    memo("agreements:all", () => loadAffiliateAgreements()),
+    memo("agreement-payouts:all", () => loadAllAgreementPayouts()),
+    memo("campaign-records", () => loadMarketingCampaignRecords()),
+  ]);
+  let pending: Awaited<ReturnType<typeof loadUncommissionedPendingOrders>> | null = null;
   try {
-    const [overview, payouts] = await Promise.all([
+    const [pendingOrders, overview, payouts] = await Promise.all([
+      memo("unpaid-orders", () => loadUncommissionedPendingOrders()).catch(() => null),
       memo("admin-overview", () => loadAffiliateOverview()),
       memo("payout-records:all", () => loadPayoutRecords()),
     ]);
+    pending = pendingOrders;
     affiliates = overview.affiliates.map((affiliate) => ({ code: affiliate.code, name: affiliate.name }));
     allLines = payoutLines({
       affiliates: overview.affiliates,
@@ -325,17 +337,7 @@ export default async function AffiliatePayoutsPage({
     lines = allLines.filter((line) => line.period === month);
     months = [...new Set([month, ...payoutMonths(overview.conversions, payouts)])].sort((left, right) => right.localeCompare(left));
     try {
-      const [loadedPosts, loadedPayments, loadedEvents, loadedWebsite, loadedAllWebsite, loadedRates, loadedAgreements, loadedAgreementPayouts, loadedRecords] = await Promise.all([
-        memo("submissions:all", () => loadContentSubmissions()),
-        memo("payments:all", () => loadDeliverablePayments()),
-        memo("marketing-events:all", () => loadMarketingEvents({ all: true })),
-        memo(`website-payouts-period:${month}`, () => loadWebsitePayouts(month)),
-        memo("website-payouts:all", () => loadAllWebsitePayouts()),
-        memo("payment-rates", () => loadPaymentRates()),
-        memo("agreements:all", () => loadAffiliateAgreements()),
-        memo("agreement-payouts:all", () => loadAllAgreementPayouts()),
-        memo("campaign-records", () => loadMarketingCampaignRecords()),
-      ]);
+      const [loadedPosts, loadedPayments, loadedEvents, loadedWebsite, loadedAllWebsite, loadedRates, loadedAgreements, loadedAgreementPayouts, loadedRecords] = await detailPromise;
       agreements = loadedAgreements;
       allAgreementPayouts = loadedAgreementPayouts;
       posts = loadedPosts;
@@ -366,6 +368,7 @@ export default async function AffiliatePayoutsPage({
   }
 
   const currentPeriod = currentPayoutPeriod();
+  const unfinishedCheckouts = countCheckoutsIn(pending ? pending.values() : null, bounds.start, bounds.end);
   const campaignCache = new Map<string, ReturnType<typeof campaignPayouts>>();
   function campaignRowsFor(code: string) {
     const found = campaignCache.get(code);

@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { currentAffiliate } from "@/app/affiliates/current";
 import { normalizeAffiliateEmail } from "@/lib/affiliate/code";
+import { affiliateEntryPath } from "@/lib/affiliate/agreements";
 import { affiliateFirebaseConfigured } from "@/lib/affiliate/firebase";
 import { affiliateEmailConfigured, sendAffiliatePasswordResetEmail, sendAffiliateSignInEmail, sendLoginLockEmail } from "@/lib/affiliate/email";
 import { clearLoginFailures, loginBlocked, recordLoginFailure } from "@/lib/affiliate/login-guard";
@@ -148,7 +149,7 @@ export async function loginAffiliatePortal(formData: FormData) {
     fail("unavailable");
   }
   if (!(await setPortalSession(code, formData.get("remember") === "on"))) fail("denied");
-  redirect("/affiliates/overview");
+  redirect(await affiliateEntryPath(code));
 }
 
 export async function requestAffiliateLink(formData: FormData) {
@@ -221,7 +222,7 @@ export async function resetAffiliatePassword(formData: FormData) {
     console.error("[affiliate] portal sign-in lock clear failed", error instanceof Error ? error.message : "unknown");
   }
   if (!(await setPortalSession(result.code))) resetFail(token, "signin");
-  redirect("/affiliates/overview");
+  redirect(await affiliateEntryPath(result.code));
 }
 
 export async function logoutAffiliatePortal() {

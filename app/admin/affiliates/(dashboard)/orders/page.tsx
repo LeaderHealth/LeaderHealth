@@ -94,10 +94,12 @@ export default async function AffiliateOrdersPage({ searchParams }: { searchPara
   let names = new Map<string, string>();
   let loadError = "";
 
-  const pending = await memo("unpaid-orders", () => loadUncommissionedPendingOrders()).catch(() => null);
+  const pendingPromise = memo("unpaid-orders", () => loadUncommissionedPendingOrders()).catch(() => null);
+  const overviewPromise = memo("admin-overview", () => loadAffiliateOverview());
+  const pending = await pendingPromise;
   const unfinishedCheckouts = countCheckoutsIn(pending ? pending.values() : null, bounds.start, bounds.end);
   try {
-    const overview = await loadAffiliateOverview();
+    const overview = await overviewPromise;
     sources = overview.conversions.map(periodSource);
     names = new Map(overview.affiliates.map((affiliate) => [affiliate.code, affiliate.name]));
   } catch (error) {

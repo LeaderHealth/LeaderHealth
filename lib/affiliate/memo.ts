@@ -22,7 +22,24 @@ export function memo<T>(key: string, load: () => Promise<T>): Promise<T> {
   return next;
 }
 
+/** Clears every cached record. A single save should use refreshSavedPage instead. */
 export function clearAffiliateMemo() {
   fresh.clear();
   pending.clear();
+}
+
+export function forgetAffiliateMemo(keys: readonly string[]) {
+  for (const key of keys) {
+    fresh.delete(key);
+    pending.delete(key);
+  }
+}
+
+export function forgetAffiliateMemoPrefix(prefix: string) {
+  for (const key of [...fresh.keys(), ...pending.keys()]) {
+    if (key.startsWith(prefix)) {
+      fresh.delete(key);
+      pending.delete(key);
+    }
+  }
 }

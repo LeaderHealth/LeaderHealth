@@ -3,6 +3,7 @@ import { ADMIN_ERRORS } from "@/app/admin/affiliates/messages";
 import { CampaignList } from "@/components/affiliate/CampaignList";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { campaignListRows, type CampaignListStatus } from "@/lib/affiliate/campaign-list";
+import { memo } from "@/lib/affiliate/memo";
 import { loadContentSubmissions } from "@/lib/affiliate/post-review";
 import { loadMarketingCampaignRecords } from "@/lib/affiliate/roi-store";
 import { loadAffiliateOverview } from "@/lib/affiliate/store";
@@ -39,9 +40,9 @@ export default async function AdminCampaignsPage({
   let rows: ReturnType<typeof campaignListRows> = [];
   try {
     const [records, posts, overview] = await Promise.all([
-      loadMarketingCampaignRecords(),
-      loadContentSubmissions(),
-      loadAffiliateOverview(),
+      memo("campaign-records", () => loadMarketingCampaignRecords()),
+      memo("submissions:all", () => loadContentSubmissions()),
+      memo("admin-overview", () => loadAffiliateOverview()),
     ]);
     rows = campaignListRows({
       records,

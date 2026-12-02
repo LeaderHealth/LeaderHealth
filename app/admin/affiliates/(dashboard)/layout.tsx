@@ -40,22 +40,18 @@ const compliance = "/admin/affiliates/compliance";
 export default async function AdminDashboardLayout({ children }: { children: ReactNode }) {
   const actor = await adminSessionActor();
   if (!actor) redirect("/admin/affiliates");
-  let waitingPosts = 0;
-  try {
-    const posts = await memo("submissions:all", () => loadContentSubmissions());
-    waitingPosts = posts.filter((post) => post.contentStatus === "submitted").length;
-  } catch {
-    waitingPosts = 0;
-  }
   const fullAccess = adminHasFullAccess(actor);
-  let openApplications = 0;
-  if (fullAccess) {
-    try {
-      openApplications = (await memo("open-applications", () => listOpenApplications())).length;
-    } catch {
-      openApplications = 0;
-    }
-  }
+  const [waitingPosts, openApplications, admin] = await Promise.all([
+    memo("submissions:all", () => loadContentSubmissions())
+      .then((posts) => posts.filter((post) => post.contentStatus === "submitted").length)
+      .catch(() => 0),
+    fullAccess
+      ? memo("open-applications", () => listOpenApplications())
+          .then((rows) => rows.length)
+          .catch(() => 0)
+      : Promise.resolve(0),
+    adminAccountProfile(),
+  ]);
   const reviewBadge = waitingPosts > 0 ? waitingPosts : undefined;
   const nav: AreaNavItem[] = [
     { href: overview, label: "Overview", active: [overview] },
@@ -108,7 +104,6 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
     },
   ];
   const profileRole = actor.role === "owner" ? "Main admin" : actor.role === "admin" ? "Admin" : "Sub admin";
-  const admin = await adminAccountProfile();
 
   return (
     <section className="bg-background px-4 pt-32 pb-[calc(max(0.5rem,env(safe-area-inset-bottom))+7.5rem)] text-ink sm:px-6 min-[765px]:pb-20">

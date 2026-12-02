@@ -5,7 +5,8 @@ import { RemovePromoAffiliate } from "@/components/affiliate/RemovePromoAffiliat
 import { LAB_COMMISSIONS_ENABLED } from "@/lib/affiliate/code";
 import { formatCents } from "@/lib/affiliate/format";
 import { loadRemovedPromoRows, type RemovedPromoRow } from "@/lib/affiliate/removed-promos";
-import { AffiliateStoreError, loadAffiliateDashboard } from "@/lib/affiliate/store";
+import { memo } from "@/lib/affiliate/memo";
+import { AffiliateStoreError, loadAffiliateOverview } from "@/lib/affiliate/store";
 import { listPromoCodes, personalPromoForAffiliate, type PromoCodeRow } from "@/lib/genhealth/promocodes";
 import { ADMIN_ERRORS } from "../../messages";
 
@@ -85,26 +86,32 @@ export default async function PromoCodesPage({
   const removed = noticeCode(query.removed);
 
   let codes: PromoCodeRow[] = [];
+  let accounts: AssignableAffiliate[] = [];
+  let accountsError = "";
   try {
-    codes = (await listPromoCodes()).filter((promo) => promo.statusLabel !== "Inactive");
+    const [catalog, overviewResult] = await Promise.all([
+      memo("promo-codes", () => listPromoCodes()),
+      memo("admin-overview", () => loadAffiliateOverview()).then(
+        (value) => ({ ok: true as const, value }),
+        (caught: unknown) => ({ ok: false as const, caught }),
+      ),
+    ]);
+    codes = catalog.filter((promo) => promo.statusLabel !== "Inactive");
+    if (overviewResult.ok) {
+      accounts = overviewResult.value.affiliates
+        .map((affiliate) => ({
+          code: affiliate.code,
+          name: affiliate.name,
+          promoCode: personalPromoForAffiliate(codes, affiliate.code)?.code ?? "",
+        }))
+        .sort((left, right) => left.name.localeCompare(right.name));
+    } else {
+      accountsError = overviewResult.caught instanceof AffiliateStoreError ? overviewResult.caught.message : "Affiliate accounts are unavailable right now.";
+    }
   } catch {
     return (
       <p className="rounded-[28px] bg-white px-8 py-6 text-sm text-ink">Promo codes are unavailable right now.</p>
     );
-  }
-
-  let accounts: AssignableAffiliate[] = [];
-  let accountsError = "";
-  try {
-    accounts = (await loadAffiliateDashboard()).affiliates
-      .map((affiliate) => ({
-        code: affiliate.code,
-        name: affiliate.name,
-        promoCode: personalPromoForAffiliate(codes, affiliate.code)?.code ?? "",
-      }))
-      .sort((left, right) => left.name.localeCompare(right.name));
-  } catch (caught) {
-    accountsError = caught instanceof AffiliateStoreError ? caught.message : "Affiliate accounts are unavailable right now.";
   }
 
   const ordered = [...codes].sort((left, right) => {

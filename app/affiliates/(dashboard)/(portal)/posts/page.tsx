@@ -18,7 +18,7 @@ import { affiliateCanAttachCampaign } from "@/lib/affiliate/campaign-record";
 import { loadMarketingCampaignRecords } from "@/lib/affiliate/roi-store";
 import { instagramConfigured, metaConfigured, tiktokConfigured, youtubeConfigured } from "@/lib/affiliate/social-oauth";
 import { loadSocialAccounts, type SocialAccountView } from "@/lib/affiliate/social-store";
-import { hasAcceptedAgreement, loadAffiliateAgreements, utcAgreementToday } from "@/lib/affiliate/agreements";
+import { AFFILIATE_AGREEMENTS_PATH, hasAcceptedAgreement, loadAffiliateAgreements, sentAgreementWaiting, utcAgreementToday } from "@/lib/affiliate/agreements";
 import { agreementPostMonth, agreementMonthPeriods } from "@/lib/affiliate/agreement-earnings";
 import { presentAgreement } from "@/lib/affiliate/agreement-view";
 import { agreementBoardPeriod, agreementMonthBoard, postingAgreement, type AgreementBoardPost, type PostingAgreement } from "@/lib/affiliate/post-agreement";
@@ -242,7 +242,8 @@ export default async function AffiliatePostsPage({
   const code = affiliate.code;
   const ownAgreements = (await memo(`agreements:${code}`, () => loadAffiliateAgreements(code)).catch(() => null)) ?? [];
   const acknowledged = hasAcceptedAgreement(ownAgreements);
-  const agreementWaiting = ownAgreements.some((agreement) => agreement.status === "awaiting_signature");
+  const agreementWaiting = sentAgreementWaiting(ownAgreements);
+  if (agreementWaiting && !acknowledged) redirect(AFFILIATE_AGREEMENTS_PATH);
   let posts: ContentSubmission[] = [];
   let accounts: SocialAccountView[] = [];
   let payments: DeliverablePayment[] = [];

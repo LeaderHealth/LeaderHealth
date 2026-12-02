@@ -1,8 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { clearAffiliateMemo } from "@/lib/affiliate/memo";
 import { redirect } from "next/navigation";
+import { refreshSavedPage } from "@/lib/affiliate/refresh";
 import { currentAffiliate } from "@/app/affiliates/current";
 import { noteComplianceEvent } from "@/lib/affiliate/compliance-log";
 import { POST_BATCH_LIMIT, PostReviewError, assignPostCampaign, cancelMetricChange, confirmManualMetrics, requestMetricChange, saveContentDrafts, saveManualMetrics, submitContentBatch, submitLiveInstagramUrl, withdrawContentPost, type BatchPostInput, type PostFileSlot } from "@/lib/affiliate/post-review";
@@ -20,19 +19,9 @@ function donePath(formData: FormData, query: string) {
   return `${campaigns ? "/affiliates/campaigns" : LINK}?${query}`;
 }
 
-function refresh() {
-  clearAffiliateMemo();
-  revalidatePath(LINK);
-  revalidatePath("/affiliates/posts/new");
-  revalidatePath("/affiliates/campaigns");
-  revalidatePath("/affiliates/offers");
-  revalidatePath("/affiliates/stats");
-  revalidatePath("/admin/affiliates/accounts");
-  revalidatePath("/admin/affiliates/posts");
-  revalidatePath("/admin/affiliates/posts/pending");
-  revalidatePath("/admin/affiliates/posts/published");
-  revalidatePath("/admin/affiliates/records");
-  revalidatePath("/admin/affiliates/overview");
+function refresh(code: string, formData?: FormData) {
+  const campaigns = formData != null && String(formData.get("returnTo") ?? "") === "campaigns";
+  refreshSavedPage(campaigns ? "/affiliates/campaigns" : LINK, [`submissions:${code}`, "submissions:all"]);
 }
 
 function slotsFrom(formData: FormData, index: number): PostFileSlot[] | null {
@@ -100,7 +89,7 @@ export async function savePostDraftsAction(formData: FormData) {
     console.error("[affiliate] post drafts failed", error instanceof Error ? error.message : "unknown");
     linkFail("unavailable");
   }
-  refresh();
+  refresh(affiliate.code, formData);
   redirect(`${LINK}?notice=drafts`);
 }
 
@@ -132,7 +121,7 @@ export async function submitPostsAction(formData: FormData) {
     code: affiliate.code,
     detail: count === 1 ? `${affiliate.name} sent a post for review.` : `${affiliate.name} sent ${count} posts for review.`,
   });
-  refresh();
+  refresh(affiliate.code, formData);
   const opened = sentId && String(formData.get("returnTo") ?? "") !== "campaigns" ? `&post=${encodeURIComponent(sentId)}` : "";
   redirect(donePath(formData, `notice=post${opened}`));
 }
@@ -151,7 +140,7 @@ export async function assignPostCampaignAction(formData: FormData) {
     console.error("[affiliate] post campaign failed", error instanceof Error ? error.message : "unknown");
     linkFail("unavailable");
   }
-  refresh();
+  refresh(affiliate.code, formData);
   redirect(`${LINK}?notice=campaign`);
 }
 
@@ -179,7 +168,7 @@ export async function submitLiveLinkAction(formData: FormData) {
     code: affiliate.code,
     detail: verified ? `${affiliate.name} Instagram post verified.` : waiting ? `${affiliate.name} added a TikTok link.` : `${affiliate.name} Instagram post could not be verified.`,
   });
-  refresh();
+  refresh(affiliate.code, formData);
   redirect(donePath(formData, `notice=${verified ? "tracked" : waiting ? "pending" : "check"}`));
 }
 
@@ -201,7 +190,7 @@ export async function saveManualMetricsAction(formData: FormData) {
     console.error("[affiliate] manual post numbers failed", error instanceof Error ? error.message : "unknown");
     linkFail("unavailable");
   }
-  refresh();
+  refresh(affiliate.code, formData);
   redirect(`${LINK}?notice=counts`);
 }
 
@@ -215,7 +204,7 @@ export async function confirmManualMetricsAction(formData: FormData) {
     console.error("[affiliate] manual post confirmation failed", error instanceof Error ? error.message : "unknown");
     linkFail("unavailable");
   }
-  refresh();
+  refresh(affiliate.code, formData);
   redirect(`${LINK}?notice=counts`);
 }
 
@@ -238,7 +227,7 @@ export async function requestMetricChangeAction(formData: FormData) {
     console.error("[affiliate] metric change request failed", error instanceof Error ? error.message : "unknown");
     linkFail("unavailable");
   }
-  refresh();
+  refresh(affiliate.code, formData);
   redirect(`${LINK}?notice=change`);
 }
 
@@ -252,7 +241,7 @@ export async function cancelMetricChangeAction(formData: FormData) {
     console.error("[affiliate] metric change cancel failed", error instanceof Error ? error.message : "unknown");
     linkFail("unavailable");
   }
-  refresh();
+  refresh(affiliate.code, formData);
   redirect(`${LINK}?notice=change-cancelled`);
 }
 
@@ -272,6 +261,6 @@ export async function withdrawPostAction(formData: FormData) {
     code: affiliate.code,
     detail: `${affiliate.name} withdrew a post.`,
   });
-  refresh();
+  refresh(affiliate.code, formData);
   redirect(`${LINK}?notice=withdrawn`);
 }
