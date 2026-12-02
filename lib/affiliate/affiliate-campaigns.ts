@@ -1,6 +1,7 @@
 import { campaignAnswer, type MarketingCampaignRecord } from "./campaign-record";
 import { campaignFeeCents, campaignPayTerms, campaignPostState, campaignVerifiedCount, type CampaignPostState } from "./campaign-list";
 import { awaitsManualLinkCheck, type PostFormat } from "./post-format";
+import { postKindTitle } from "./post-agreement";
 import { DISCLOSURE_LINE } from "./post-review";
 
 export type AffiliateCampaignPost = {
@@ -15,6 +16,8 @@ export type AffiliateCampaignPost = {
   hasFile: boolean;
   createdAt: string | null;
   slot?: number | null;
+  platform?: string;
+  type?: string;
 };
 
 export type CampaignContentKind = {
@@ -105,13 +108,39 @@ function rateCents(record: MarketingCampaignRecord, code: string) {
   return record.affiliatePay.find((row) => row.code === code)?.amountCents ?? record.baseAmountCents;
 }
 
+const CAMPAIGN_KIND_PLATFORMS = ["Instagram", "TikTok", "YouTube", "Facebook"];
+
+function orderedCampaignKinds<T extends { platform: string; type: string }>(kinds: readonly T[]) {
+  return [...kinds].sort((left, right) => {
+    const platforms = CAMPAIGN_KIND_PLATFORMS.indexOf(left.platform) - CAMPAIGN_KIND_PLATFORMS.indexOf(right.platform);
+    if (platforms !== 0) return platforms;
+    return left.type.localeCompare(right.type);
+  });
+}
+
+function countedKind(count: number, platform: string, type: string) {
+  const word = type.toLowerCase();
+  const plural = count === 1 ? word : word === "story" ? "stories" : word.endsWith("s") ? word : `${word}s`;
+  return `${count} ${platform} ${plural}`.replace(/\s+/g, " ");
+}
+
+export function campaignSlotPlan(record: Pick<MarketingCampaignRecord, "postsRequired" | "platforms" | "contentTypes">): CampaignContentKind[] {
+  const kinds = orderedCampaignKinds(campaignContentKinds(record));
+  const count = record.postsRequired > 0 ? record.postsRequired : 1;
+  if (kinds.length === 0) return [];
+  if (kinds.length === 1) return Array.from({ length: count }, () => kinds[0]);
+  return Array.from({ length: count }, (_, index) => kinds[index % kinds.length]);
+}
+
 export function campaignRequirementLine(record: Pick<MarketingCampaignRecord, "postsRequired" | "contentTypes" | "platforms">) {
-  const count = record.postsRequired;
-  const type = (record.contentTypes[0] ?? "post").toLowerCase();
-  const platform = record.platforms.length === 1 ? `${record.platforms[0]} ` : "";
-  const word = count === 1 ? type : type === "story" ? "stories" : type.endsWith("s") ? type : `${type}s`;
-  if (count < 1) return `${platform}${word}`.trim() || "Posts";
-  return `${count} ${platform}${word}`.replace(/\s+/g, " ");
+  const groups: { platform: string; type: string; count: number }[] = [];
+  for (const slot of campaignSlotPlan(record)) {
+    const group = groups.find((item) => item.platform === slot.platform && item.type === slot.type);
+    if (group) group.count += 1;
+    else groups.push({ platform: slot.platform, type: slot.type, count: 1 });
+  }
+  if (groups.length === 0) return "Posts";
+  return groups.map((group) => countedKind(group.count, group.platform, group.type)).join(" and ");
 }
 
 export function campaignContentKinds(record: Pick<MarketingCampaignRecord, "platforms" | "contentTypes">): CampaignContentKind[] {
@@ -159,10 +188,13 @@ export function campaignPostIssue(input: {
   kinds: readonly { platform: string; type: string; format: string }[];
 }) {
   if (!input.proposedOn || (input.startsOn && input.proposedOn < input.startsOn) || (input.endsOn && input.proposedOn > input.endsOn)) return "date" as const;
-  const match = input.kinds.some((kind) => kind.platform === input.platform && kind.type === input.type && kind.format === input.format);
-  if (!match) return "kind" as const;
   const limit = input.postsRequired > 0 ? input.postsRequired : 1;
-  if (input.slot == null || input.slot < 1 || input.slot > limit || input.takenSlots.includes(input.slot)) return "requirement" as const;
+  if (input.slot == null || input.slot < 1 || input.slot > limit) return "requirement" as const;
+  const kinds = orderedCampaignKinds(input.kinds);
+  const assigned = kinds.length > 0 ? kinds[(input.slot - 1) % kinds.length] : null;
+  const match = Boolean(assigned && assigned.platform === input.platform && assigned.type === input.type && assigned.format === input.format);
+  if (!match) return "kind" as const;
+  if (input.takenSlots.includes(input.slot)) return "requirement" as const;
   return "";
 }
 
@@ -195,8 +227,8 @@ export function campaignUploadFormats(record: Pick<MarketingCampaignRecord, "pla
   return formats;
 }
 
-function slotTitle(post: AffiliateCampaignPost | null, index: number) {
-  const fallback = `Post ${index + 1}`;
+function slotTitle(post: AffiliateCampaignPost | null, index: number, kind?: CampaignContentKind) {
+  const fallback = kind ? postKindTitle(kind.platform, kind.type) : `Post ${index + 1}`;
   if (!post) return fallback;
   const line = post.caption
     .split("\n")
@@ -206,7 +238,7 @@ function slotTitle(post: AffiliateCampaignPost | null, index: number) {
   return line.length > 80 ? `${line.slice(0, 77)}...` : line;
 }
 
-function slotFor(post: AffiliateCampaignPost | null, index: number, campaign: string): AffiliateCampaignSlot {
+function slotFor(post: AffiliateCampaignPost | null, index: number, campaign: string, kind?: CampaignContentKind): AffiliateCampaignSlot {
   const state = post ? campaignPostState(post) : "todo";
   const fixing = Boolean(post?.liveFixNote) && (state === "verified" || state === "published" || state === "failed");
   const waitingOnCheck = fixing && state === "published";
@@ -238,7 +270,7 @@ function slotFor(post: AffiliateCampaignPost | null, index: number, campaign: st
     key: post?.id || `${campaign}-${index}`,
     postId: post?.id ?? "",
     number: `#${index + 1}`,
-    title: slotTitle(post, index),
+    title: slotTitle(post, index, kind),
     note,
     label: fixing
       ? state === "published" ? "Waiting for a check" : state === "verified" ? "Live but changes requested" : "Paste the updated link"
@@ -265,19 +297,23 @@ function slotFor(post: AffiliateCampaignPost | null, index: number, campaign: st
   };
 }
 
-function orderedCampaignPosts(own: AffiliateCampaignPost[], required: number) {
-  const goal = required > 0 ? required : Math.max(own.length, 1);
-  const placed: (AffiliateCampaignPost | null)[] = Array.from({ length: goal }, () => null);
+function postMatchesCampaignKind(post: AffiliateCampaignPost, kind: CampaignContentKind) {
+  if (post.platform && post.type) return post.platform === kind.platform && post.type === kind.type;
+  return Boolean(post.format) && post.format === kind.format;
+}
+
+function orderedCampaignPosts(own: AffiliateCampaignPost[], plan: readonly CampaignContentKind[]) {
+  const placed: (AffiliateCampaignPost | null)[] = Array.from({ length: plan.length }, () => null);
   const rest: AffiliateCampaignPost[] = [];
   for (const post of own) {
     const slot = post.slot ?? 0;
-    if (slot >= 1 && slot <= goal && !placed[slot - 1]) placed[slot - 1] = post;
+    const kind = plan[slot - 1];
+    if (slot >= 1 && slot <= plan.length && kind && !placed[slot - 1] && postMatchesCampaignKind(post, kind)) placed[slot - 1] = post;
     else rest.push(post);
   }
   for (const post of rest) {
-    const hole = placed.findIndex((item) => !item);
+    const hole = placed.findIndex((item, index) => !item && postMatchesCampaignKind(post, plan[index]));
     if (hole >= 0) placed[hole] = post;
-    else placed.push(post);
   }
   return placed;
 }
@@ -337,7 +373,8 @@ export function affiliateCampaignBoard(input: { records: MarketingCampaignRecord
       past.push({ name: record.name, meta: `${content} · ${due} · ${money(totalCents)} earned`, label: "Completed", tone: "completed" });
       continue;
     }
-    const slots = orderedCampaignPosts(own, required).map((post, index) => slotFor(post, index, record.name));
+    const plan = campaignSlotPlan(record);
+    const slots = orderedCampaignPosts(own, plan).map((post, index) => slotFor(post, index, record.name, plan[index]));
     const earned = campaignFeeCents(required, verified, rate);
     active.push({
       name: record.name,

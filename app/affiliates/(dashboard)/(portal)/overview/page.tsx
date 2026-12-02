@@ -320,6 +320,8 @@ export default async function AffiliatePortalOverviewPage({
         hasFile: Boolean(post.filePath || post.files.length),
         createdAt: post.createdAt,
         slot: post.campaign && !post.postingMonth ? post.agreementSlot : null,
+        platform: post.agreementPlatform,
+        type: post.agreementPostType,
       })),
       code: affiliate.code,
     });
