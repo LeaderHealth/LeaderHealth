@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { affiliateEntryPath } from "@/lib/affiliate/agreements";
 import { affiliateFirebaseConfigured } from "@/lib/affiliate/firebase";
 import { affiliateAdminConfigured, setPortalSession } from "@/lib/affiliate/session";
 import { redeemAffiliateMagicLink } from "@/lib/affiliate/store";
@@ -17,5 +18,5 @@ export async function GET(request: Request) {
     redirect("/affiliates?error=unavailable&method=link");
   }
   if (!code || !(await setPortalSession(code))) redirect("/affiliates?error=denied&method=link");
-  redirect("/affiliates/overview");
+  redirect(await affiliateEntryPath(code));
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { TrafficReview } from "@/components/affiliate/TrafficReview";
 import { loadMarketingEvents, loadTrafficKeeps } from "@/lib/affiliate/marketing-events";
 import { listAffiliateChoices } from "@/lib/affiliate/marketing-store";
+import { memo } from "@/lib/affiliate/memo";
 import { appliedBounds, rangeLabel, type AppliedRange } from "@/lib/affiliate/stats-board";
 import { trafficReview } from "@/lib/affiliate/traffic-review";
 import { loadWebsiteEvents, websiteReportMonths } from "@/lib/affiliate/website-report";
@@ -48,10 +49,10 @@ export default async function WebsiteTrafficPage({
   let review = trafficReview({ ...spanInput, today, affiliates: [], events: [], keeps: [] });
   try {
     const [affiliates, events, keeps, website] = await Promise.all([
-      listAffiliateChoices(),
-      Promise.all(months.map((period) => loadMarketingEvents({ period }))).then((lists) => lists.flat()),
-      month ? loadTrafficKeeps(month) : Promise.resolve([]),
-      loadWebsiteEvents(),
+      memo("affiliate-choices", () => listAffiliateChoices()),
+      Promise.all(months.map((period) => memo(`marketing-events:${period}`, () => loadMarketingEvents({ period })))).then((lists) => lists.flat()),
+      month ? memo(`traffic-keeps:${month}`, () => loadTrafficKeeps(month)) : Promise.resolve([]),
+      memo("website-events", () => loadWebsiteEvents()),
     ]);
     review = trafficReview({ ...spanInput, today, affiliates, events, keeps });
     const inBounds = (createdAt: string | null) => {

@@ -47,7 +47,12 @@ export default async function AffiliateContractsPage({ searchParams }: { searchP
   };
   const notice = notices[query.notice ?? ""] ?? "";
 
-  const rates = await memo("payment-rates", () => loadPaymentRates()).catch(() => null);
+  const ratesPromise = memo("payment-rates", () => loadPaymentRates()).catch(() => null);
+  const recordsPromise = Promise.all([
+    memo(`agreements:${affiliate.code}`, () => loadAffiliateAgreements(affiliate.code)),
+    memo(`submissions:${affiliate.code}`, () => loadContentSubmissions(affiliate.code)),
+  ]);
+  const rates = await ratesPromise;
   const viewRate = rates ? standingViewRateCents(rates) : null;
   const fee = viewRate == null ? "Not set" : `${formatCents(viewRate)} per 1,000 views`;
   const payLabel = LAB_COMMISSIONS_ENABLED ? `${fee}. Lab commission applies to lab orders.` : `${fee}. Lab commission is not active.`;
@@ -55,10 +60,7 @@ export default async function AffiliateContractsPage({ searchParams }: { searchP
   let agreements: ReturnType<typeof presentAgreement>[] = [];
   let posts: ContentSubmission[] = [];
   try {
-    const [rows, loadedPosts] = await Promise.all([
-      memo(`agreements:${affiliate.code}`, () => loadAffiliateAgreements(affiliate.code)),
-      memo(`submissions:${affiliate.code}`, () => loadContentSubmissions(affiliate.code)),
-    ]);
+    const [rows, loadedPosts] = await recordsPromise;
     agreements = rows.map((agreement) => presentAgreement(agreement));
     posts = loadedPosts;
   } catch {

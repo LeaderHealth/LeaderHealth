@@ -160,16 +160,22 @@ export default async function AffiliateStatsPage({
   let checkoutStarts: string[] | null = null;
   let unavailable = "";
   try {
-    const submissions = await memo(`submissions:${affiliate.code}`, () => loadContentSubmissions(affiliate.code));
-    const agreements = await memo(`agreements:${affiliate.code}`, () => loadAffiliateAgreements(affiliate.code)).catch(() => [] as AffiliateAgreement[]);
+    void memo(`stats-refresh:${affiliate.code}`, () => refreshDueMetrics(affiliate.code, 8)).catch((caught: unknown) => {
+      console.error("[affiliate] post metrics refresh failed", caught instanceof Error ? caught.message : "unknown");
+    });
+    const [submissions, agreements, events, activity, pending] = await Promise.all([
+      memo(`submissions:${affiliate.code}`, () => loadContentSubmissions(affiliate.code)),
+      memo(`agreements:${affiliate.code}`, () => loadAffiliateAgreements(affiliate.code)).catch(() => [] as AffiliateAgreement[]),
+      memo(`marketing-events:${affiliate.code}`, () => loadMarketingEvents({ code: affiliate.code })),
+      memo(`activity:${affiliate.code}`, () => loadAffiliateActivity(affiliate.code)),
+      memo("unpaid-orders", () => loadUncommissionedPendingOrders()).catch(() => null),
+    ]);
     const rows = agreementRows(submissions);
-    await memo(`stats-refresh:${affiliate.code}`, () => refreshDueMetrics(affiliate.code, 8));
     posts = submissions.filter(published).map((post) => boardPost(post, agreementLabel(post, rows, agreements))).filter((post): post is StatsBoardPost => post !== null);
-    traffic = trafficDays(await memo(`marketing-events:${affiliate.code}`, () => loadMarketingEvents({ code: affiliate.code })));
-    const sales = boardSales((await memo(`activity:${affiliate.code}`, () => loadAffiliateActivity(affiliate.code))).conversions);
+    traffic = trafficDays(events);
+    const sales = boardSales(activity.conversions);
     saleDays = sales.days;
     salePeriods = sales.periods;
-    const pending = await memo("unpaid-orders", () => loadUncommissionedPendingOrders()).catch(() => null);
     checkoutStarts = pending ? [...pending.values()].filter((row) => row.code === affiliate.code).map((row) => row.createdAt) : null;
   } catch {
     unavailable = "Stats are unavailable right now.";

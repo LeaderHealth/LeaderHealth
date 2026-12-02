@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { agreementSendError } from "./agreement-partnership";
 import { affiliateAgreementPlace, agreementEditorState, presentAgreement } from "./agreement-view";
 import {
+  AFFILIATE_AGREEMENTS_PATH,
   AgreementError,
   agreementClaimsCurrent,
   currentCampaignPayCents,
@@ -16,6 +17,7 @@ import {
   agreementShowsExpired,
   agreementSignaturePath,
   agreementStatusLabel,
+  sentAgreementWaiting,
   parseAgreementDeliverables,
   parseAgreementTerms,
   parkSentAgreement,
@@ -204,6 +206,13 @@ test("an admin can start a new agreement while earlier ones stay on file", () =>
   assert.equal(agreementClaimsCurrent([running, upcoming], "next", "2026-11-30"), false);
   assert.equal(agreementClaimsCurrent([running, { ...upcoming, effectiveOn: "2026-11-01" }], "next", "2026-11-30"), true);
   assert.equal(agreementClaimsCurrent([{ ...running, expiresOn: "2026-11-01" }, upcoming], "next", "2026-11-30"), true);
+});
+
+test("a sent agreement opens the affiliate agreements page", () => {
+  assert.equal(sentAgreementWaiting([{ status: "awaiting_signature" }]), true);
+  assert.equal(sentAgreementWaiting([{ status: "draft" }, { status: "signed" }]), false);
+  assert.equal(sentAgreementWaiting([]), false);
+  assert.equal(AFFILIATE_AGREEMENTS_PATH, "/affiliates/contracts");
 });
 
 function agreement(patch: Pick<AffiliateAgreement, "status" | "current"> & Partial<AffiliateAgreement>): AffiliateAgreement {

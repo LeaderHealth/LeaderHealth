@@ -7,7 +7,7 @@ import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { loadAffiliatePayoutBoard } from "@/lib/affiliate/affiliate-payout-load";
 import { affiliateCampaignBoard, type AffiliateActiveCampaign, type AffiliateCampaignSlot } from "@/lib/affiliate/affiliate-campaigns";
 import type { CampaignPostState } from "@/lib/affiliate/campaign-list";
-import { hasAcceptedAgreement, loadAffiliateAgreements, type AffiliateAgreement } from "@/lib/affiliate/agreements";
+import { AFFILIATE_AGREEMENTS_PATH, hasAcceptedAgreement, loadAffiliateAgreements, sentAgreementWaiting, type AffiliateAgreement } from "@/lib/affiliate/agreements";
 import { agreementMonthEarning, agreementForMonth, agreementPostMonth, type AgreementMonthEarning } from "@/lib/affiliate/agreement-earnings";
 import { loadAgreementPayoutsForCode, type AgreementPayoutRow } from "@/lib/affiliate/agreement-payouts";
 import { agreementPostTotal } from "@/lib/affiliate/agreement-partnership";
@@ -251,6 +251,8 @@ export default async function AffiliatePortalOverviewPage({
 }) {
   const affiliate = await currentAffiliate();
   if (!affiliate) redirect("/affiliates");
+  const landingAgreements = await memo(`agreements:${affiliate.code}`, () => loadAffiliateAgreements(affiliate.code)).catch(() => null);
+  if (landingAgreements && sentAgreementWaiting(landingAgreements)) redirect(AFFILIATE_AGREEMENTS_PATH);
 
   const query = await searchParams;
   const ranges: Record<Tile, Range> = { perf: rangeOf(query.perf), agreement: rangeOf(query.agreement), pay: rangeOf(query.pay), posts: rangeOf(query.posts) };
@@ -277,13 +279,18 @@ export default async function AffiliatePortalOverviewPage({
   let agreementPayouts: AgreementPayoutRow[] = [];
   let socialPerformanceCents = 0;
   let loadError = "";
+  let pending: Awaited<ReturnType<typeof loadUncommissionedPendingOrders>> | null = null;
+  let records: Awaited<ReturnType<typeof loadMarketingCampaignRecords>> | null = null;
   try {
-    const [activity, posts, payments, loadedAgreements, loadedAgreementPayouts] = await Promise.all([
+    const [activity, posts, payments, loadedAgreements, loadedAgreementPayouts, pendingOrders, loadedRecords, payoutBoard] = await Promise.all([
       memo(`activity:${affiliate.code}`, () => loadAffiliateActivity(affiliate.code)),
       memo(`submissions:${affiliate.code}`, () => loadContentSubmissions(affiliate.code)),
       memo(`payments:${affiliate.code}`, () => loadDeliverablePayments(affiliate.code)),
       memo(`agreements:${affiliate.code}`, () => loadAffiliateAgreements(affiliate.code)),
       memo(`agreement-payouts:${affiliate.code}`, () => loadAgreementPayoutsForCode(affiliate.code)),
+      memo("unpaid-orders", () => loadUncommissionedPendingOrders()).catch(() => null),
+      memo("campaign-records", () => loadMarketingCampaignRecords()).catch(() => null),
+      loadAffiliatePayoutBoard(affiliate).catch(() => null),
     ]);
     conversions = activity.conversions;
     clickTimes = activity.clickTimes;
@@ -292,17 +299,16 @@ export default async function AffiliatePortalOverviewPage({
     ownPosts = posts;
     const socialMonth = socialMonthCents({ period: rangePeriod, posts: ownPosts, payments });
     socialPerformanceCents = socialMonth.socialCents + socialMonth.adjustmentCents;
-    payoutItems = (await loadAffiliatePayoutBoard(affiliate)).items;
+    payoutItems = payoutBoard?.items ?? [];
+    pending = pendingOrders;
+    records = loadedRecords;
   } catch (caught) {
     loadError = caught instanceof AffiliateStoreError ? caught.message : "Could not load your overview.";
   }
-
-  const pending = await memo("unpaid-orders", () => loadUncommissionedPendingOrders()).catch(() => null);
   const checkoutStarts = pending ? [...pending.values()].filter((row) => row.code === affiliate.code).map((row) => row.createdAt) : [];
 
   let inviteName = "";
   let activeCampaigns: AffiliateActiveCampaign[] = [];
-  const records = await memo("campaign-records", () => loadMarketingCampaignRecords()).catch(() => null);
   try {
     if (!records) throw new Error("unavailable");
     const board = affiliateCampaignBoard({

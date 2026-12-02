@@ -167,6 +167,10 @@ function affiliateDashboardUrl() {
   return `${affiliateSiteOrigin()}/affiliates/overview`;
 }
 
+function affiliateAgreementsUrl() {
+  return `${affiliateSiteOrigin()}/affiliates/contracts`;
+}
+
 function affiliatePostsUrl() {
   return `${affiliateSiteOrigin()}/affiliates/posts`;
 }
@@ -558,7 +562,7 @@ export async function sendAffiliatePasswordResetEmail(email: string, url: string
 }
 
 export async function sendAgreementRevisedEmail(email: string) {
-  const url = affiliateDashboardUrl();
+  const url = affiliateAgreementsUrl();
   await deliverAffiliateEmail(
     email,
     "Review your updated Leader Health agreement",

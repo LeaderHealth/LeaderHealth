@@ -27,7 +27,6 @@ function reportFail(error: string): never {
 
 function refreshReports() {
   revalidatePath(REPORTS);
-  revalidatePath("/affiliates/stats");
 }
 
 export async function syncMarketingReportsAction(formData: FormData) {

@@ -20,15 +20,18 @@ export default async function AffiliateMarketingToolsPage() {
   const affiliate = await currentAffiliate();
   if (!affiliate) redirect("/affiliates");
 
-  const agreements = await loadAffiliateAgreements(affiliate.code).catch(() => []);
+  const [agreements, promoResult] = await Promise.all([
+    memo(`agreements:${affiliate.code}`, () => loadAffiliateAgreements(affiliate.code)).catch(() => []),
+    memo("promo-codes", () => listPromoCodes()).then(
+      (value) => ({ ok: true as const, value }),
+      () => ({ ok: false as const }),
+    ),
+  ]);
   const acknowledged = hasAcceptedAgreement(agreements);
   let personalCode: string | null = null;
   let promosUnavailable = false;
-  try {
-    personalCode = personalPromoForAffiliate(await memo("promo-codes", () => listPromoCodes()), affiliate.code)?.code ?? null;
-  } catch {
-    promosUnavailable = true;
-  }
+  if (promoResult.ok) personalCode = personalPromoForAffiliate(promoResult.value, affiliate.code)?.code ?? null;
+  else promosUnavailable = true;
 
   const trackingLink = affiliateTrackingLink(affiliate.code);
   const trackingText = shortTrackingLink(trackingLink);

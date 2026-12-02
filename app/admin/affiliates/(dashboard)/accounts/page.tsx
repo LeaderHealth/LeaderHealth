@@ -325,7 +325,10 @@ export default async function AffiliateAccountsPage({
   const created = normalizeAffiliateCode(query.created);
   const requestedCode = normalizeAffiliateCode(query.code);
 
-  const [ratesResult, coreResult, unpaidResult, payoutResult, catalogResult] = await Promise.all([
+  void memo("stats-refresh:all", () => refreshDueMetrics(undefined, 8)).catch((caught: unknown) => {
+    reportHandledAffiliateError("[affiliate] post metrics refresh failed", caught);
+  });
+  const [ratesResult, coreResult, unpaidResult, payoutResult, catalogResult, reportsResult, agreementResult, postResult, websiteResult] = await Promise.all([
     memo("payment-rates", () => loadPaymentRates()).then(
       (value) => value as PaymentRates | null,
       () => null,
@@ -348,6 +351,35 @@ export default async function AffiliateAccountsPage({
     memo("promo-codes", () => listPromoCodes()).then(
       (value) => ({ ok: true as const, value }),
       () => ({ ok: false as const }),
+    ),
+    Promise.all([
+      memo("marketing-reports", () => loadMarketingReports()),
+      memo("social-accounts", () => loadSocialAccounts()),
+      memo("website-events", () => loadWebsiteEvents()),
+    ]).then(
+      (value) => ({ ok: true as const, value }),
+      (caught: unknown) => ({ ok: false as const, caught }),
+    ),
+    Promise.all([
+      memo("agreements:all", () => loadAffiliateAgreements()),
+      memo("agreement-payouts:all", () => loadAllAgreementPayouts()),
+    ]).then(
+      (value) => ({ ok: true as const, value }),
+      (caught: unknown) => ({ ok: false as const, caught }),
+    ),
+    Promise.all([
+      memo("submissions:all", () => loadContentSubmissions()),
+      memo("payments:all", () => loadDeliverablePayments()),
+    ]).then(
+      (value) => ({ ok: true as const, value }),
+      (caught: unknown) => ({ ok: false as const, caught }),
+    ),
+    Promise.all([
+      memo("marketing-events:all", () => loadMarketingEvents({ all: true })),
+      memo("website-payouts:all", () => loadAllWebsitePayouts()),
+    ]).then(
+      (value) => ({ ok: true as const, value }),
+      (caught: unknown) => ({ ok: false as const, caught }),
     ),
   ]);
   const contentRates = ratesResult;
@@ -451,44 +483,6 @@ export default async function AffiliateAccountsPage({
   let postsUnavailable = false;
   let websiteUnavailable = false;
   if (!loadError) {
-    const [reportsResult, agreementResult, postResult, websiteResult] = await Promise.all([
-      Promise.all([
-        memo("marketing-reports", () => loadMarketingReports()),
-        memo("social-accounts", () => loadSocialAccounts()),
-        memo("website-events", () => loadWebsiteEvents()),
-      ]).then(
-        (value) => ({ ok: true as const, value }),
-        (caught: unknown) => ({ ok: false as const, caught }),
-      ),
-      Promise.all([
-        memo("agreements:all", () => loadAffiliateAgreements()),
-        memo("agreement-payouts:all", () => loadAllAgreementPayouts()),
-      ]).then(
-        (value) => ({ ok: true as const, value }),
-        (caught: unknown) => ({ ok: false as const, caught }),
-      ),
-      memo("stats-refresh:all", () => refreshDueMetrics(undefined, 8))
-        .catch((caught: unknown) => {
-          reportHandledAffiliateError("[affiliate] post metrics refresh failed", caught);
-        })
-        .then(() =>
-          Promise.all([
-            memo("submissions:all", () => loadContentSubmissions()),
-            memo("payments:all", () => loadDeliverablePayments()),
-          ]),
-        )
-        .then(
-          (value) => ({ ok: true as const, value }),
-          (caught: unknown) => ({ ok: false as const, caught }),
-        ),
-      Promise.all([
-        memo("marketing-events:all", () => loadMarketingEvents({ all: true })),
-        memo("website-payouts:all", () => loadAllWebsitePayouts()),
-      ]).then(
-        (value) => ({ ok: true as const, value }),
-        (caught: unknown) => ({ ok: false as const, caught }),
-      ),
-    ]);
     if (reportsResult.ok) {
       const [saved, connected, website] = reportsResult.value;
       marketingReports = saved;

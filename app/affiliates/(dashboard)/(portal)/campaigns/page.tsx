@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AffiliateCampaigns } from "@/components/affiliate/AffiliateCampaigns";
+import { AgreementRequired } from "@/components/affiliate/AgreementRequired";
 import { affiliateCampaignBoard, type AffiliateCampaignPost } from "@/lib/affiliate/affiliate-campaigns";
+import { hasAcceptedAgreement, loadAffiliateAgreements } from "@/lib/affiliate/agreements";
 import { DEFAULT_CAMPAIGN_DISCLOSURE } from "@/lib/affiliate/campaign-record";
 import { DISCLOSURE_LINE, loadContentSubmissions, type ContentSubmission } from "@/lib/affiliate/post-review";
 import { loadMarketingCampaignRecords } from "@/lib/affiliate/roi-store";
@@ -42,6 +44,15 @@ export default async function AffiliateCampaignsPage({
   const affiliate = await currentAffiliate();
   if (!affiliate) redirect("/affiliates");
   const query = await searchParams;
+  const ownAgreements = (await memo(`agreements:${affiliate.code}`, () => loadAffiliateAgreements(affiliate.code)).catch(() => null)) ?? [];
+  if (!hasAcceptedAgreement(ownAgreements)) {
+    return (
+      <div className="min-w-0 rounded-[28px] bg-white p-4 sm:p-8">
+        <h2 className="text-[30px] font-medium tracking-tight">My campaigns</h2>
+        <AgreementRequired />
+      </div>
+    );
+  }
   let unavailable = false;
   let submissions: ContentSubmission[] = [];
   let posts: AffiliateCampaignPost[] = [];

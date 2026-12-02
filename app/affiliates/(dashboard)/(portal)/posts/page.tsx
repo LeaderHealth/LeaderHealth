@@ -242,7 +242,6 @@ export default async function AffiliatePostsPage({
   const code = affiliate.code;
   const ownAgreements = (await memo(`agreements:${code}`, () => loadAffiliateAgreements(code)).catch(() => null)) ?? [];
   const acknowledged = hasAcceptedAgreement(ownAgreements);
-  const agreementWaiting = ownAgreements.some((agreement) => agreement.status === "awaiting_signature");
   let posts: ContentSubmission[] = [];
   let accounts: SocialAccountView[] = [];
   let payments: DeliverablePayment[] = [];
@@ -327,9 +326,9 @@ export default async function AffiliatePostsPage({
       {error ? <TimedNotice message={error} tone="warn" query="error" className="mb-4" /> : null}
       {acknowledged ? null : (
         <>
-          <h2 className="text-2xl font-medium">Posts</h2>
+          <h2 className="text-2xl font-medium">{query.compose === "1" ? "Create post" : "My posts"}</h2>
           {notice ? <TimedNotice message={notice} tone="plain" query="notice" className="mt-4" /> : null}
-          <AgreementRequired waiting={agreementWaiting} />
+          <AgreementRequired />
         </>
       )}
       {acknowledged && postsUnavailable ? <p className="text-sm text-ink">Posts are unavailable right now.</p> : null}

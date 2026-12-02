@@ -1,8 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { clearAffiliateMemo } from "@/lib/affiliate/memo";
 import { redirect } from "next/navigation";
+import { refreshSavedPage } from "@/lib/affiliate/refresh";
 import { currentAffiliate } from "@/app/affiliates/current";
 import { AgreementError, acceptAgreement, askAgreementQuestion, declineAgreement } from "@/lib/affiliate/agreements";
 import { noteComplianceEvent } from "@/lib/affiliate/compliance-log";
@@ -30,10 +29,7 @@ export async function askAgreementQuestionAction(formData: FormData) {
     fail("unavailable");
   }
   await noteComplianceEvent({ actor: affiliate.code, action: "agreement-question", code: affiliate.code, detail: saved });
-  clearAffiliateMemo();
-  revalidatePath(CONTRACTS);
-  revalidatePath("/affiliates/overview");
-  revalidatePath("/admin/affiliates/accounts");
+  refreshSavedPage(CONTRACTS, [`agreements:${affiliate.code}`]);
   redirect(`${CONTRACTS}?notice=asked#agreements`);
 }
 
@@ -52,20 +48,16 @@ export async function acceptAffiliateAgreementAction(formData: FormData) {
     console.error("[affiliate] agreement accept failed", error instanceof Error ? error.message : "unknown");
     fail("unavailable");
   }
-  await noteComplianceEvent({
-    actor: affiliate.code,
-    action: "agreement-signed",
-    code: affiliate.code,
-    detail: `${affiliate.name} accepted the agreement.`,
-  });
-  await acknowledgeAgreementDisclosure({ code: affiliate.code, name: affiliate.name, actor: affiliate.code });
-  clearAffiliateMemo();
-  revalidatePath("/affiliates/posts");
-  revalidatePath("/affiliates/tracking-link");
-  revalidatePath("/affiliates/marketing");
-  revalidatePath(CONTRACTS);
-  revalidatePath("/affiliates/overview");
-  revalidatePath("/admin/affiliates/accounts");
+  await Promise.all([
+    noteComplianceEvent({
+      actor: affiliate.code,
+      action: "agreement-signed",
+      code: affiliate.code,
+      detail: `${affiliate.name} accepted the agreement.`,
+    }),
+    acknowledgeAgreementDisclosure({ code: affiliate.code, name: affiliate.name, actor: affiliate.code }),
+  ]);
+  refreshSavedPage(CONTRACTS, [`agreements:${affiliate.code}`]);
   redirect(`${CONTRACTS}?notice=accepted#agreements`);
 }
 
@@ -86,9 +78,6 @@ export async function declineAffiliateAgreementAction(formData: FormData) {
     code: affiliate.code,
     detail: `${affiliate.name} declined ${title}.`,
   });
-  clearAffiliateMemo();
-  revalidatePath(CONTRACTS);
-  revalidatePath("/affiliates/overview");
-  revalidatePath("/admin/affiliates/accounts");
+  refreshSavedPage(CONTRACTS, [`agreements:${affiliate.code}`]);
   redirect(`${CONTRACTS}?notice=declined#agreements`);
 }

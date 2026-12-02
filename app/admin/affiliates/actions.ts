@@ -1,8 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { clearAffiliateMemo } from "@/lib/affiliate/memo";
 import { redirect } from "next/navigation";
+import { refreshSavedPage } from "@/lib/affiliate/refresh";
 import {
   acceptSubAdminPasswordReset,
   clearSubAdminMagicLink,
@@ -355,16 +354,7 @@ export async function resendAffiliateInvitationAction(formData: FormData) {
 }
 
 function refreshAssignments() {
-  clearAffiliateMemo();
-  revalidatePath(PROMO_PATH);
-  clearAffiliateMemo();
-  revalidatePath(ACCOUNTS_PATH);
-  clearAffiliateMemo();
-  revalidatePath("/admin/affiliates/tracking-links");
-  clearAffiliateMemo();
-  revalidatePath("/affiliates/overview");
-  clearAffiliateMemo();
-  revalidatePath("/affiliates/tracking-link");
+  refreshSavedPage(PROMO_PATH, ["promo-codes"]);
 }
 
 export async function assignPromoCodeAction(formData: FormData) {
@@ -412,14 +402,7 @@ export async function unassignPromoCodeAction(formData: FormData) {
 const PAYOUT_PATH = "/admin/affiliates/payouts";
 
 function refreshPayouts() {
-  clearAffiliateMemo();
-  revalidatePath(PAYOUT_PATH);
-  clearAffiliateMemo();
-  revalidatePath("/admin/affiliates/overview");
-  clearAffiliateMemo();
-  revalidatePath("/affiliates/payouts");
-  clearAffiliateMemo();
-  revalidatePath("/affiliates/overview");
+  refreshSavedPage(PAYOUT_PATH, ["payout-records:all", "payments:all", "agreement-payouts:all", "website-payouts:all"]);
 }
 
 function payoutFail(code: string, period: string): never {
@@ -548,10 +531,7 @@ export async function saveMarketingOfferAction(formData: FormData) {
     code,
     detail: offerId ? "Revised a marketing offer." : "Sent a marketing offer.",
   });
-  clearAffiliateMemo();
-  revalidatePath(OFFER_PATH);
-  clearAffiliateMemo();
-  revalidatePath("/affiliates/overview");
+  refreshSavedPage(OFFER_PATH, ["submissions:all"]);
   offerDone(id, offerId ? "revised" : "sent");
 }
 
@@ -572,10 +552,7 @@ async function offerStep(formData: FormData, run: (id: string) => Promise<void>,
     code: formData.get("code"),
     detail,
   });
-  clearAffiliateMemo();
-  revalidatePath(OFFER_PATH);
-  clearAffiliateMemo();
-  revalidatePath("/affiliates/overview");
+  refreshSavedPage(OFFER_PATH, ["submissions:all"]);
   offerDone(id, notice);
 }
 
@@ -773,15 +750,9 @@ export async function saveMarketingCampaignAction(formData: FormData) {
     console.error("[affiliate] marketing campaign failed", error instanceof Error ? error.message : "unknown");
     redirect(campaignDestination(formData, range, { error: "roi-unavailable" }));
   }
-  clearAffiliateMemo();
-  revalidatePath(ROI_PATH);
-  clearAffiliateMemo();
-  revalidatePath(CAMPAIGNS_PATH);
-  clearAffiliateMemo();
-  revalidatePath("/admin/affiliates/posts");
-  clearAffiliateMemo();
-  revalidatePath("/affiliates/campaigns");
-  redirect(campaignDestination(formData, range, { notice }));
+  const destination = campaignDestination(formData, range, { notice });
+  refreshSavedPage(destination, ["campaign-records", "marketing-campaign-records"], ["roi:"]);
+  redirect(destination);
 }
 
 async function campaignEditContext(previousName: string) {
@@ -862,16 +833,7 @@ export async function saveCampaignFlowAction(input: CampaignFlowInput) {
       console.error("[affiliate] campaign revision email failed", error instanceof Error ? error.message : "unknown");
     }
   }
-  clearAffiliateMemo();
-  revalidatePath(ROI_PATH);
-  clearAffiliateMemo();
-  revalidatePath(CAMPAIGNS_PATH);
-  clearAffiliateMemo();
-  revalidatePath("/admin/affiliates/posts");
-  clearAffiliateMemo();
-  revalidatePath("/affiliates/campaigns");
-  clearAffiliateMemo();
-  revalidatePath("/affiliates/posts");
+  refreshSavedPage(CAMPAIGNS_PATH, ["campaign-records", "marketing-campaign-records"], ["roi:"]);
   return { ok: true as const, status: parsed.brief.status, count: parsed.brief.assignedCodes.length };
 }
 
@@ -888,8 +850,7 @@ export async function copyCampaignDraftAction(formData: FormData) {
     console.error("[affiliate] campaign copy failed", error instanceof Error ? error.message : "unknown");
     redirect(`${CAMPAIGNS_PATH}?status=completed&error=roi-unavailable`);
   }
-  clearAffiliateMemo();
-  revalidatePath(CAMPAIGNS_PATH);
+  refreshSavedPage(CAMPAIGNS_PATH, ["campaign-records", "marketing-campaign-records"], ["roi:"]);
   redirect(`${CAMPAIGNS_PATH}?status=draft&notice=copied`);
 }
 
@@ -902,14 +863,7 @@ export async function deleteCampaignDraftAction(formData: FormData) {
     console.error("[affiliate] campaign draft delete failed", error instanceof Error ? error.message : "unknown");
     redirect(`${CAMPAIGNS_PATH}?status=draft&error=roi-unavailable`);
   }
-  clearAffiliateMemo();
-  revalidatePath(ROI_PATH);
-  clearAffiliateMemo();
-  revalidatePath(CAMPAIGNS_PATH);
-  clearAffiliateMemo();
-  revalidatePath("/admin/affiliates/posts");
-  clearAffiliateMemo();
-  revalidatePath("/affiliates/campaigns");
+  refreshSavedPage(CAMPAIGNS_PATH, ["campaign-records", "marketing-campaign-records"], ["roi:"]);
   redirect(`${CAMPAIGNS_PATH}?status=draft&notice=deleted`);
 }
 
@@ -949,8 +903,7 @@ export async function saveMarketingCostAction(formData: FormData) {
   } catch (error) {
     costFail(error, range, detail, "save");
   }
-  clearAffiliateMemo();
-  revalidatePath(ROI_PATH);
+  refreshSavedPage(ROI_PATH, ["roi-post-pay"], ["roi:"]);
   const amount = String(saved.costCents);
   redirect(
     roiQuery(range, detail ? { campaign: saved.campaign, notice: "cost-added", amount } : { notice: "cost-added", amount, added: saved.campaign }),
@@ -971,8 +924,7 @@ export async function updateMarketingCostAction(formData: FormData) {
   } catch (error) {
     costFail(error, range, detail, "update");
   }
-  clearAffiliateMemo();
-  revalidatePath(ROI_PATH);
+  refreshSavedPage(ROI_PATH, ["roi-post-pay"], ["roi:"]);
   redirect(roiQuery(range, { campaign: saved.campaign || detail, notice: "cost-updated", amount: String(saved.costCents) }));
 }
 
@@ -986,8 +938,7 @@ export async function deleteMarketingCostAction(formData: FormData) {
   } catch (error) {
     costFail(error, range, detail, "delete");
   }
-  clearAffiliateMemo();
-  revalidatePath(ROI_PATH);
+  refreshSavedPage(ROI_PATH, ["roi-post-pay"], ["roi:"]);
   redirect(roiQuery(range, { campaign: removed.campaign || detail, notice: "cost-removed" }));
 }
 

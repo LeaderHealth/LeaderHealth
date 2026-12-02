@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PortalSignIn } from "@/components/affiliate/PortalSignIn";
 import { affiliateEmailConfigured } from "@/lib/affiliate/email";
+import { affiliateEntryPath } from "@/lib/affiliate/agreements";
 import { affiliateFirebaseConfigured } from "@/lib/affiliate/firebase";
 import { affiliateAdminConfigured } from "@/lib/affiliate/session";
 import { loginAffiliatePortal, requestAffiliateLink, requestAffiliatePasswordReset } from "./actions";
@@ -29,7 +30,8 @@ export default async function AffiliatePortalPage({
 }: {
   searchParams: Promise<{ error?: string; sent?: string; method?: string; mailed?: string }>;
 }) {
-  if (await currentAffiliate()) redirect("/affiliates/overview");
+  const affiliate = await currentAffiliate();
+  if (affiliate) redirect(await affiliateEntryPath(affiliate.code));
 
   const query = await searchParams;
   const error = query.error === "locked" && query.mailed === "1" ? LOCKED_MAIL : query.error ? ERRORS[query.error] : "";

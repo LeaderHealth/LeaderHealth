@@ -160,13 +160,12 @@ export default async function AffiliateOverviewPage() {
       (value) => ({ ok: true as const, value }),
       () => ({ ok: false as const }),
     ),
-    Promise.all(eventMonths.map((period) => memo(`agreement-payouts-period:${period}`, () => loadAgreementPayouts(period)))).then(
-      (payouts) =>
-        memo("agreements:all", () => loadAffiliateAgreements()).then(
-          (loaded) => ({ ok: true as const, value: [loaded, payouts.flat()] as const }),
-          () => ({ ok: false as const }),
-        ),
-      () => Promise.resolve({ ok: false as const }),
+    Promise.all([
+      memo("agreements:all", () => loadAffiliateAgreements()),
+      Promise.all(eventMonths.map((period) => memo(`agreement-payouts-period:${period}`, () => loadAgreementPayouts(period)))),
+    ]).then(
+      ([loaded, payouts]) => ({ ok: true as const, value: [loaded, payouts.flat()] as const }),
+      () => ({ ok: false as const }),
     ),
     memo("unpaid-orders", () => loadUncommissionedPendingOrders()).then(
       (value) => ({ ok: true as const, value }),

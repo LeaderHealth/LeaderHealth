@@ -186,35 +186,46 @@ export default async function AdminTeamPage({
 
   const query = await searchParams;
   const error = query.error ? ADMIN_ERRORS[query.error] : "";
-  const owner = await environmentAdminProfile();
+  const [owner, adminResult, sessionResult] = await Promise.all([
+    environmentAdminProfile(),
+    listSubAdmins().then(
+      (value) => ({ ok: true as const, value }),
+      (caught: unknown) => ({ ok: false as const, caught }),
+    ),
+    Promise.all([listOpenDashboardSessions(), currentAdminSessionId()]).then(
+      (value) => ({ ok: true as const, value }),
+      (caught: unknown) => ({ ok: false as const, caught }),
+    ),
+  ]);
   let admins: SubAdminRecord[] = [];
   let loadError = "";
   let sessions: DashboardSessionRecord[] = [];
   let sessionError = "";
   let currentSessionId: string | null = null;
-  try {
-    admins = await listSubAdmins();
-  } catch (caught) {
-    reportHandledAffiliateError("[affiliate] sub-admin list failed", caught);
+  if (adminResult.ok) admins = adminResult.value;
+  else {
+    reportHandledAffiliateError("[affiliate] sub-admin list failed", adminResult.caught);
     loadError = "The team list is unavailable right now.";
   }
-  try {
-    sessions = await listOpenDashboardSessions();
-    currentSessionId = await currentAdminSessionId();
-  } catch (caught) {
-    reportHandledAffiliateError("[affiliate] session list failed", caught);
+  if (sessionResult.ok) {
+    [sessions, currentSessionId] = sessionResult.value;
+  } else {
+    reportHandledAffiliateError("[affiliate] session list failed", sessionResult.caught);
     sessionError = "Signed-in browsers are unavailable right now.";
   }
-  const affiliates = new Map<string, { name: string; email: string }>();
-  for (const session of sessions) {
-    if (session.role !== "affiliate" || affiliates.has(session.subject)) continue;
-    try {
-      const affiliate = await getAffiliate(session.subject);
-      if (affiliate) affiliates.set(session.subject, { name: affiliate.name, email: affiliate.email });
-    } catch (caught) {
-      reportHandledAffiliateError("[affiliate] session affiliate lookup failed", caught);
-    }
-  }
+  const affiliateSessions = [...new Set(sessions.filter((session) => session.role === "affiliate").map((session) => session.subject))];
+  const lookedUp = await Promise.all(
+    affiliateSessions.map(async (code) => {
+      try {
+        const affiliate = await getAffiliate(code);
+        return affiliate ? ([code, { name: affiliate.name, email: affiliate.email }] as const) : null;
+      } catch (caught) {
+        reportHandledAffiliateError("[affiliate] session affiliate lookup failed", caught);
+        return null;
+      }
+    }),
+  );
+  const affiliates = new Map(lookedUp.filter((row): row is readonly [string, { name: string; email: string }] => row != null));
 
   const teamNotice =
     query.sent === "1"
