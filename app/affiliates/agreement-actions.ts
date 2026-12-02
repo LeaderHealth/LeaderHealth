@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { refreshSavedPage } from "@/lib/affiliate/refresh";
+import { forgetAffiliateMemo } from "@/lib/affiliate/memo";
 import { currentAffiliate } from "@/app/affiliates/current";
 import { AgreementError, acceptAgreement, askAgreementQuestion, declineAgreement } from "@/lib/affiliate/agreements";
 import { noteComplianceEvent } from "@/lib/affiliate/compliance-log";
@@ -28,8 +28,8 @@ export async function askAgreementQuestionAction(formData: FormData) {
     console.error("[affiliate] agreement question failed", error instanceof Error ? error.message : "unknown");
     fail("unavailable");
   }
-  await noteComplianceEvent({ actor: affiliate.code, action: "agreement-question", code: affiliate.code, detail: saved });
-  refreshSavedPage(CONTRACTS, [`agreements:${affiliate.code}`]);
+  void noteComplianceEvent({ actor: affiliate.code, action: "agreement-question", code: affiliate.code, detail: saved });
+  forgetAffiliateMemo([`agreements:${affiliate.code}`]);
   redirect(`${CONTRACTS}?notice=asked#agreements`);
 }
 
@@ -48,16 +48,14 @@ export async function acceptAffiliateAgreementAction(formData: FormData) {
     console.error("[affiliate] agreement accept failed", error instanceof Error ? error.message : "unknown");
     fail("unavailable");
   }
-  await Promise.all([
-    noteComplianceEvent({
-      actor: affiliate.code,
-      action: "agreement-signed",
-      code: affiliate.code,
-      detail: `${affiliate.name} accepted the agreement.`,
-    }),
-    acknowledgeAgreementDisclosure({ code: affiliate.code, name: affiliate.name, actor: affiliate.code }),
-  ]);
-  refreshSavedPage(CONTRACTS, [`agreements:${affiliate.code}`]);
+  forgetAffiliateMemo([`agreements:${affiliate.code}`, "agreements:all"]);
+  void noteComplianceEvent({
+    actor: affiliate.code,
+    action: "agreement-signed",
+    code: affiliate.code,
+    detail: `${affiliate.name} accepted the agreement.`,
+  });
+  void acknowledgeAgreementDisclosure({ code: affiliate.code, name: affiliate.name, actor: affiliate.code });
   redirect(`${CONTRACTS}?notice=accepted#agreements`);
 }
 
@@ -72,12 +70,12 @@ export async function declineAffiliateAgreementAction(formData: FormData) {
     console.error("[affiliate] agreement decline failed", error instanceof Error ? error.message : "unknown");
     fail("unavailable");
   }
-  await noteComplianceEvent({
+  void noteComplianceEvent({
     actor: affiliate.code,
     action: "agreement-declined",
     code: affiliate.code,
     detail: `${affiliate.name} declined ${title}.`,
   });
-  refreshSavedPage(CONTRACTS, [`agreements:${affiliate.code}`]);
+  forgetAffiliateMemo([`agreements:${affiliate.code}`]);
   redirect(`${CONTRACTS}?notice=declined#agreements`);
 }
