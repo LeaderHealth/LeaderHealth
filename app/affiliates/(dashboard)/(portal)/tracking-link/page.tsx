@@ -36,7 +36,6 @@ export default async function TrackingLinkPage({
   const query = await searchParams;
   const ownAgreements = (await loadAffiliateAgreements(affiliate.code).catch(() => null)) ?? [];
   const acknowledged = hasAcceptedAgreement(ownAgreements);
-  const agreementWaiting = ownAgreements.some((agreement) => agreement.status === "awaiting_signature");
   const error = query.error ? linkErrors[query.error] ?? "" : "";
   let personal: PromoCodeRow | null = null;
   let unavailable = false;
@@ -69,7 +68,7 @@ export default async function TrackingLinkPage({
         <span className={badgeClass}>{commission}</span>
       </div>
       {error ? <TimedNotice message={error} tone="warn" query="error" className="mt-4" /> : null}
-      {acknowledged ? null : <AgreementRequired waiting={agreementWaiting} />}
+      {acknowledged ? null : <AgreementRequired />}
       {acknowledged ? (
       <div className="mt-6">
         <p className="text-sm font-medium text-ink">Your code</p>

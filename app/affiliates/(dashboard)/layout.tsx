@@ -93,11 +93,8 @@ export default async function AffiliateDashboardLayout({ children }: { children:
   }
   const submissionBadge = postsOpen && postsNeedingAction > 0 ? postsNeedingAction : undefined;
   const campaignBadge = campaignInvites > 0 ? campaignInvites : undefined;
-  const closed = { disabled: true, hint: "Accept the agreement in My agreement first." };
-  const createItem: AreaNavItem = postsOpen ? { href: createPost, label: "Create post" } : { href: createPost, label: "Create post", ...closed };
-  const submissionsItem: AreaNavItem = postsOpen
-    ? { href: submissions, label: "My posts", badge: submissionBadge }
-    : { href: submissions, label: "My posts", ...closed };
+  const createItem: AreaNavItem = { href: createPost, label: "Create post" };
+  const submissionsItem: AreaNavItem = { href: submissions, label: "My posts", badge: submissionBadge };
   const nav: AreaNavItem[] = [
     { href: overview, label: "Overview", active: [overview] },
     { href: marketingTools, label: "My marketing tools", active: [marketingTools, "/affiliates/tracking-link"] },

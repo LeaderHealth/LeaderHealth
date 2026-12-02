@@ -18,7 +18,7 @@ import { affiliateCanAttachCampaign } from "@/lib/affiliate/campaign-record";
 import { loadMarketingCampaignRecords } from "@/lib/affiliate/roi-store";
 import { instagramConfigured, metaConfigured, tiktokConfigured, youtubeConfigured } from "@/lib/affiliate/social-oauth";
 import { loadSocialAccounts, type SocialAccountView } from "@/lib/affiliate/social-store";
-import { AFFILIATE_AGREEMENTS_PATH, hasAcceptedAgreement, loadAffiliateAgreements, sentAgreementWaiting, utcAgreementToday } from "@/lib/affiliate/agreements";
+import { hasAcceptedAgreement, loadAffiliateAgreements, utcAgreementToday } from "@/lib/affiliate/agreements";
 import { agreementPostMonth, agreementMonthPeriods } from "@/lib/affiliate/agreement-earnings";
 import { presentAgreement } from "@/lib/affiliate/agreement-view";
 import { agreementBoardPeriod, agreementMonthBoard, postingAgreement, type AgreementBoardPost, type PostingAgreement } from "@/lib/affiliate/post-agreement";
@@ -242,8 +242,6 @@ export default async function AffiliatePostsPage({
   const code = affiliate.code;
   const ownAgreements = (await memo(`agreements:${code}`, () => loadAffiliateAgreements(code)).catch(() => null)) ?? [];
   const acknowledged = hasAcceptedAgreement(ownAgreements);
-  const agreementWaiting = sentAgreementWaiting(ownAgreements);
-  if (agreementWaiting && !acknowledged) redirect(AFFILIATE_AGREEMENTS_PATH);
   let posts: ContentSubmission[] = [];
   let accounts: SocialAccountView[] = [];
   let payments: DeliverablePayment[] = [];
@@ -328,9 +326,9 @@ export default async function AffiliatePostsPage({
       {error ? <TimedNotice message={error} tone="warn" query="error" className="mb-4" /> : null}
       {acknowledged ? null : (
         <>
-          <h2 className="text-2xl font-medium">Posts</h2>
+          <h2 className="text-2xl font-medium">{query.compose === "1" ? "Create post" : "My posts"}</h2>
           {notice ? <TimedNotice message={notice} tone="plain" query="notice" className="mt-4" /> : null}
-          <AgreementRequired waiting={agreementWaiting} />
+          <AgreementRequired />
         </>
       )}
       {acknowledged && postsUnavailable ? <p className="text-sm text-ink">Posts are unavailable right now.</p> : null}
