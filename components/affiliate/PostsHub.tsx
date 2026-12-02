@@ -272,6 +272,7 @@ type CampaignComposeBrief = {
   postsRequired: number;
   content: string;
   kinds: { platform: string; type: string; format: PostFormat }[];
+  slots: { platform: string; type: string; format: PostFormat }[];
 };
 
 function insertLine(caption: string, line: string, gap: "\n" | "\n\n") {
@@ -791,12 +792,16 @@ export function PostsHub({
   const [filter, setFilter] = useState<Filter>("all");
   const [screen, setScreen] = useState<"hub" | "compose" | "detail">(startCompose ? "compose" : focusPostId ? "detail" : "hub");
   const [selectedId, setSelectedId] = useState<string | null>(focusPostId || null);
-  const [cards, setCards] = useState<Card[]>([blankCard()]);
-  const [composeCampaign, setComposeCampaign] = useState(campaigns.includes(startCampaign) ? startCampaign : "");
-  const [composePlace, setComposePlace] = useState<"" | "agreement" | "campaign">(campaigns.includes(startCampaign) ? "campaign" : startSlot > 0 || campaignBriefs.length === 0 ? "agreement" : "");
+  const openingName = campaigns.includes(startCampaign) ? startCampaign : "";
+  const openingBrief = openingName ? campaignBriefs.find((item) => sameCampaignName(item.name, openingName)) ?? null : null;
+  const openingNumbers = openingBrief ? openCampaignNumbers(openingBrief.postsRequired, posts, openingName) : [];
+  const openingSlot = openingBrief && openingNumbers.includes(startSlot) ? openingBrief.slots[startSlot - 1] ?? null : null;
+  const [cards, setCards] = useState<Card[]>([blankCard(openingSlot ? { format: openingSlot.format } : undefined)]);
+  const [composeCampaign, setComposeCampaign] = useState(openingName);
+  const [composePlace, setComposePlace] = useState<"" | "agreement" | "campaign">(openingName ? "campaign" : startSlot > 0 || campaignBriefs.length === 0 ? "agreement" : "");
   const [composeMonth, setComposeMonth] = useState(() => openPostingMonth(posting?.months ?? [], new Date().toISOString().slice(0, 10)));
-  const [requirement, setRequirement] = useState<number | null>(null);
-  const [postKind, setPostKind] = useState<{ platform: string; type: string } | null>(null);
+  const [requirement, setRequirement] = useState<number | null>(openingSlot ? startSlot : null);
+  const [postKind, setPostKind] = useState<{ platform: string; type: string } | null>(openingSlot ? { platform: openingSlot.platform, type: openingSlot.type } : null);
   const [entered, setEntered] = useState(startSlot > 0);
   const [direct, setDirect] = useState(startSlot > 0);
   const [campaignPicked, setCampaignPicked] = useState(campaigns.includes(startCampaign) || campaignBriefs.length <= 1);
@@ -822,7 +827,14 @@ export function PostsHub({
     const brief = composePlace === "campaign" ? briefFor(composeCampaign) : null;
     const open = brief ? openCampaignNumbers(brief.postsRequired, posts, composeCampaign) : openNumbers(composeMonth);
     const pick = brief && open.includes(startSlot) ? startSlot : open[0];
-    if (pick) setRequirement(pick);
+    if (pick) {
+      setRequirement(pick);
+      const slot = brief?.slots[pick - 1];
+      if (slot) {
+        setPostKind({ platform: slot.platform, type: slot.type });
+        setCards((current) => current.map((card, index) => (index === 0 && !card.format ? { ...card, format: slot.format } : card)));
+      }
+    }
   }
 
   function openCompose(seed?: HubPost, campaign = seed?.campaign ?? "", slotNumber?: number) {
@@ -913,6 +925,11 @@ export function PostsHub({
   function enterPost(period: string, number: number) {
     if (period) setComposeMonth(period);
     setRequirement(number);
+    const slot = composePlace === "campaign" ? briefFor(composeCampaign)?.slots[number - 1] : null;
+    if (slot) {
+      setPostKind({ platform: slot.platform, type: slot.type });
+      setCards((current) => current.map((card, index) => (index === 0 ? { ...card, format: card.format ?? slot.format } : card)));
+    }
     setEntered(true);
   }
 
@@ -1492,12 +1509,15 @@ function Composer({
             </div>
             <div className="grid gap-3">
               {campaignBrief ? (
-                campaignNumbers.length ? campaignNumbers.map((number) => (
+                campaignNumbers.length ? campaignNumbers.map((number) => {
+                  const slot = campaignBrief.slots[number - 1];
+                  return (
                   <button key={number} type="button" onClick={() => onEnter?.("", number)} className={placeClass(false)}>
-                    <span className="text-[15px] font-semibold">Post {number}</span>
-                    <span className="text-sm leading-normal text-brown">{[campaignBrief.content, campaignWhen(campaignBrief.startsOn, campaignBrief.endsOn)].filter(Boolean).join(" · ") || campaignBrief.name}</span>
+                    <span className="text-[15px] font-semibold">{slot ? postKindTitle(slot.platform, slot.type) : `Post ${number}`}</span>
+                    <span className="text-sm leading-normal text-brown">{[`Post ${number}`, campaignBrief.content, campaignWhen(campaignBrief.startsOn, campaignBrief.endsOn)].filter(Boolean).join(" · ") || campaignBrief.name}</span>
                   </button>
-                )) : <p className="text-sm text-brown">No open posts in this campaign.</p>
+                  );
+                }) : <p className="text-sm text-brown">No open posts in this campaign.</p>
               ) : agreementRows.length ? agreementRows.map(({ month, number }) => (
                 <button key={`${month.period}-${number}`} type="button" onClick={() => { setPostingMonth(month.period); onEnter?.(month.period, number); }} className={placeClass(false)}>
                   <span className="text-[15px] font-semibold">Post {number}</span>
@@ -1564,7 +1584,7 @@ function Composer({
             <div className="flex items-center gap-2.5">
               <span className="text-[15px] font-semibold">{requirement ? `Post ${requirement}` : `Post ${index + 1}`}</span>
               {card.format ? <span className="text-[13px] text-brown">{postKind ? kindTitle(postKind.platform, postKind.type) : carousel ? `Carousel · ${card.slides.length}` : formatTitle(card.format)}</span> : null}
-              {card.format ? (
+              {card.format && !(campaignBrief && requirement && campaignBrief.slots[requirement - 1]) ? (
                 <button type="button" onClick={() => clearFormat(card.key)} className="text-[13px] text-brown underline underline-offset-4">Change</button>
               ) : null}
               {ready ? <span className="rounded-full bg-[#DDF0E4] px-2 py-0.5 text-xs font-semibold text-[#1D6340]">Ready</span> : null}

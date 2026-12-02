@@ -13,7 +13,7 @@ import { affiliateTrackingLink } from "@/lib/affiliate/link";
 import { postSourceLabel } from "@/lib/affiliate/offer-post";
 import { adminRequestLog, DISCLOSURE_LINE, instagramCheckCopy, instagramLinkChecks, loadContentSubmissions, manualReportDue, metricLinesForFormat, metricsOriginLabel, networkConnectedForPost, type ContentSubmission } from "@/lib/affiliate/post-review";
 import { formatPlatform } from "@/lib/affiliate/post-format";
-import { campaignContentKinds, campaignRequirementLine } from "@/lib/affiliate/affiliate-campaigns";
+import { campaignContentKinds, campaignRequirementLine, campaignSlotPlan } from "@/lib/affiliate/affiliate-campaigns";
 import { affiliateCanAttachCampaign } from "@/lib/affiliate/campaign-record";
 import { loadMarketingCampaignRecords } from "@/lib/affiliate/roi-store";
 import { instagramConfigured, metaConfigured, tiktokConfigured, youtubeConfigured } from "@/lib/affiliate/social-oauth";
@@ -256,6 +256,7 @@ export default async function AffiliatePostsPage({
     postsRequired: number;
     content: string;
     kinds: ReturnType<typeof campaignContentKinds>;
+    slots: ReturnType<typeof campaignSlotPlan>;
   }[] = [];
   let postsUnavailable = false;
   let posting: PostingAgreement | null = null;
@@ -302,6 +303,7 @@ export default async function AffiliatePostsPage({
         postsRequired: record.postsRequired,
         content: campaignRequirementLine(record),
         kinds: campaignContentKinds(record),
+        slots: campaignSlotPlan(record),
       }));
     }
     if (!agreements) agreementsUnavailable = true;

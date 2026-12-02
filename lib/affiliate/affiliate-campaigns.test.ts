@@ -67,7 +67,7 @@ test("a campaign post keeps the number it was submitted under", () => {
       slot: 2,
     }],
   });
-  assert.equal(board.active[0]?.posts[0]?.title, "Post 1");
+  assert.equal(board.active[0]?.posts[0]?.title, "Instagram reel");
   assert.equal(board.active[0]?.posts[0]?.note, "Fill it in and send it for approval.");
   assert.equal(board.active[0]?.posts[0]?.postId, "");
   assert.equal(board.active[0]?.posts[1]?.title, "Second reel");
@@ -144,6 +144,85 @@ function livePost(id: string, patch: Partial<{ publicationStatus: string | null;
     createdAt: "2026-11-10T00:00:00.000Z",
   };
 }
+
+test("a campaign on two platforms gives each platform its own slots", () => {
+  const accepted = record({
+    platforms: ["Instagram", "TikTok"],
+    contentTypes: ["Video"],
+    responses: [{ code: "aa", status: "accepted" }],
+  });
+  const board = affiliateCampaignBoard({ today: "2026-11-16", code: "aa", records: [accepted], posts: [] });
+  assert.equal(board.active[0]?.content, "1 Instagram video and 1 TikTok video");
+  assert.deepEqual(board.active[0]?.posts.map((post) => post.title), ["Instagram video", "TikTok video"]);
+
+  const kinds = campaignContentKinds({ platforms: ["Instagram", "TikTok"], contentTypes: ["Video"] });
+  const ready = { startsOn: "2026-12-01", endsOn: "2026-12-31", postsRequired: 2, proposedOn: "2026-12-15", takenSlots: [] as number[], kinds };
+  assert.equal(campaignPostIssue({ ...ready, platform: "Instagram", type: "Video", format: "instagram_reel", slot: 1 }), "");
+  assert.equal(campaignPostIssue({ ...ready, platform: "TikTok", type: "Video", format: "tiktok", slot: 2 }), "");
+  assert.equal(campaignPostIssue({ ...ready, platform: "Instagram", type: "Video", format: "instagram_reel", slot: 2 }), "kind");
+
+  const misplaced = affiliateCampaignBoard({
+    today: "2026-11-16",
+    code: "aa",
+    records: [accepted],
+    posts: [{
+      id: "ig-only",
+      campaign: "Holiday TRT push",
+      caption: "Instagram only",
+      contentStatus: "submitted",
+      publicationStatus: null,
+      format: "instagram_reel",
+      reviewNote: "",
+      liveFixNote: "",
+      hasFile: true,
+      createdAt: "2026-11-12T00:00:00.000Z",
+      slot: 2,
+      platform: "Instagram",
+      type: "Video",
+    }],
+  });
+  assert.equal(misplaced.active[0]?.posts[0]?.postId, "ig-only");
+  assert.equal(misplaced.active[0]?.posts[1]?.postId, "");
+  assert.equal(misplaced.active[0]?.posts[1]?.title, "TikTok video");
+});
+
+test("TikTok with only Reel stays one Instagram reel", () => {
+  const kinds = campaignContentKinds({ platforms: ["Instagram", "TikTok"], contentTypes: ["Reel"] });
+  assert.deepEqual(kinds, [{ platform: "Instagram", type: "Reel", format: "instagram_reel" }]);
+  const board = affiliateCampaignBoard({
+    today: "2026-11-16",
+    code: "aa",
+    records: [record({
+      platforms: ["Instagram", "TikTok"],
+      contentTypes: ["Reel"],
+      responses: [{ code: "aa", status: "accepted" }],
+    })],
+    posts: [],
+  });
+  assert.equal(board.active[0]?.content, "2 Instagram reels");
+  assert.deepEqual(board.active[0]?.posts.map((post) => post.title), ["Instagram reel", "Instagram reel"]);
+});
+
+test("extra posts repeat the platforms in order", () => {
+  const board = affiliateCampaignBoard({
+    today: "2026-11-16",
+    code: "aa",
+    records: [record({
+      postsRequired: 4,
+      platforms: ["Instagram", "TikTok"],
+      contentTypes: ["Video"],
+      responses: [{ code: "aa", status: "accepted" }],
+    })],
+    posts: [],
+  });
+  assert.equal(board.active[0]?.content, "2 Instagram videos and 2 TikTok videos");
+  assert.deepEqual(board.active[0]?.posts.map((post) => post.title), ["Instagram video", "TikTok video", "Instagram video", "TikTok video"]);
+  const kinds = campaignContentKinds({ platforms: ["Instagram", "TikTok"], contentTypes: ["Video"] });
+  const ready = { startsOn: "2026-12-01", endsOn: "2026-12-31", postsRequired: 4, proposedOn: "2026-12-15", takenSlots: [] as number[], kinds };
+  assert.equal(campaignPostIssue({ ...ready, platform: "Instagram", type: "Video", format: "instagram_reel", slot: 3 }), "");
+  assert.equal(campaignPostIssue({ ...ready, platform: "TikTok", type: "Video", format: "tiktok", slot: 4 }), "");
+  assert.equal(campaignPostIssue({ ...ready, platform: "Instagram", type: "Video", format: "instagram_reel", slot: 4 }), "kind");
+});
 
 test("the campaign amount is paid only after every required post is verified", () => {
   const accepted = record({ responses: [{ code: "aa", status: "accepted" }] });

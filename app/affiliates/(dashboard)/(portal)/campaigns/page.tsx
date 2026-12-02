@@ -63,6 +63,8 @@ export default async function AffiliateCampaignsPage({
       hasFile: Boolean(post.filePath || post.files.length),
       createdAt: post.createdAt,
       slot: post.campaign && !post.postingMonth ? post.agreementSlot : null,
+      platform: post.agreementPlatform,
+      type: post.agreementPostType,
     }));
   } catch {
     unavailable = true;
