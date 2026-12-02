@@ -680,6 +680,7 @@ export async function acceptAgreement(code: string, signerName: unknown, id: unk
   if (!normalized) throw new AgreementError("invalid");
   if (!signer) throw new AgreementError("signer");
   let signaturePath: string | null = null;
+  let signatureUpload: Promise<void> | null = null;
   if (signature) {
     const stored = await readStored(normalized);
     const current = awaitingAgreement(stored, id);
@@ -687,10 +688,12 @@ export async function acceptAgreement(code: string, signerName: unknown, id: unk
     if (openAgreementQuestion(current.agreement)) throw new AgreementError("question");
     const bytes = await signaturePng(signature);
     signaturePath = `affiliate-agreement/${normalized}/${current.agreement.id}-signature.png`;
-    await savePng(signaturePath, bytes);
+    signatureUpload = savePng(signaturePath, bytes).catch((error) => {
+      console.error("[affiliate] signature image save failed", error instanceof Error ? error.message : "unknown");
+    });
   }
   const db = requireDb();
-  await db.runTransaction(async (transaction) => {
+  const saved = db.runTransaction(async (transaction) => {
     const stored = await readStored(normalized, transaction);
     const current = awaitingAgreement(stored, id);
     if (!current.agreement.filePath) throw new AgreementError("status");
@@ -706,6 +709,8 @@ export async function acceptAgreement(code: string, signerName: unknown, id: unk
       ...(signaturePath ? { signaturePath } : {}),
     });
   });
+  await saved;
+  if (signatureUpload) void signatureUpload;
 }
 
 export async function declineAgreement(code: string, id: unknown = "") {

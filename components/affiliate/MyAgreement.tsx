@@ -33,6 +33,10 @@ export type MyAgreementCard = {
   campaignPay: string;
 };
 
+function isRedirect(error: unknown) {
+  return typeof error === "object" && error !== null && "digest" in error && String((error as { digest?: unknown }).digest).startsWith("NEXT_REDIRECT");
+}
+
 const inkButton = "inline-flex h-[50px] items-center justify-center rounded-full px-[26px] text-base font-medium";
 const quietButton = "inline-flex h-[50px] items-center justify-center rounded-full border border-[#CDBDBA] bg-white px-5 text-[15px] font-medium text-ink";
 
@@ -85,7 +89,12 @@ function Review({
     }
     const data = new FormData(event.currentTarget);
     data.set("signature", new File([blob], "signature.png", { type: "image/png" }));
-    await acceptAffiliateAgreementAction(data);
+    try {
+      await acceptAffiliateAgreementAction(data);
+    } catch (error) {
+      if (isRedirect(error)) throw error;
+      setSaving(false);
+    }
   }
   const terms = [
     ["Posts each month", card.postTotal > 0 ? String(card.postTotal) : "—"],
