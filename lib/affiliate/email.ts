@@ -599,6 +599,88 @@ export async function sendCampaignRevisedEmail(email: string, campaign: string) 
   );
 }
 
+type SupportEmailKind = "new" | "reply" | "reopened" | "closed" | "raised";
+
+/** Admin subjects lead with the urgency when a ticket is High or Urgent, so it stands out in the inbox. */
+export function supportEmailCopy(input: {
+  side: "admin" | "affiliate";
+  kind: SupportEmailKind;
+  name: string;
+  subject: string;
+  urgency?: string;
+}): { subject: string; heading: string; body: string; note: string; button: string } {
+  if (input.side === "admin" && input.urgency) {
+    const copy = supportEmailCopy({ ...input, urgency: undefined });
+    return { ...copy, subject: `[${input.urgency}] ${copy.subject}` };
+  }
+  if (input.side === "affiliate") {
+    if (input.kind === "closed") {
+      return {
+        subject: `Your support ticket was closed: ${input.subject}`,
+        heading: "Your ticket was closed",
+        body: `Leader Health closed your ticket “${input.subject}”.`,
+        note: "Reply in your portal any time to reopen it.",
+        button: "Open the ticket",
+      };
+    }
+    return {
+      subject: `Leader Health replied: ${input.subject}`,
+      heading: "You have a reply",
+      body: `Leader Health replied to your ticket “${input.subject}”.`,
+      note: "Read and answer it in your portal.",
+      button: "Read the reply",
+    };
+  }
+  if (input.kind === "new") {
+    return {
+      subject: `New support ticket from ${input.name}: ${input.subject}`,
+      heading: "New support ticket",
+      body: `${input.name} opened a ticket: “${input.subject}”.`,
+      note: "Reply from the Support page in the admin dashboard.",
+      button: "Open the ticket",
+    };
+  }
+  if (input.kind === "raised") {
+    return {
+      subject: `${input.name} raised the urgency: ${input.subject}`,
+      heading: "A ticket became more urgent",
+      body: `${input.name} raised the urgency of “${input.subject}”.`,
+      note: "Reply from the Support page in the admin dashboard.",
+      button: "Open the ticket",
+    };
+  }
+  return {
+    subject: `${input.name} ${input.kind === "reopened" ? "reopened" : "replied to"}: ${input.subject}`,
+    heading: input.kind === "reopened" ? "A ticket was reopened" : "New reply on a ticket",
+    body: `${input.name} ${input.kind === "reopened" ? "reopened" : "replied to"} “${input.subject}”.`,
+    note: "Reply from the Support page in the admin dashboard.",
+    button: "Open the ticket",
+  };
+}
+
+export async function sendSupportEmail(input: {
+  email: string;
+  side: "admin" | "affiliate";
+  kind: SupportEmailKind;
+  name: string;
+  subject: string;
+  excerpt: string;
+  url: string;
+  urgency?: string;
+}) {
+  const copy = supportEmailCopy(input);
+  const excerpt = postApprovalExcerpt(input.excerpt);
+  const body = excerpt && input.kind !== "closed" ? `${copy.body} Message: “${excerpt}”` : copy.body;
+  await deliverAffiliateEmail(
+    input.email,
+    copy.subject,
+    [body, copy.note, "", input.url].join("\n"),
+    "Support email failed",
+    brandedEmailHtml({ preview: copy.body, heading: copy.heading, body, note: copy.note, button: copy.button, url: input.url }),
+    [logoAttachment()],
+  );
+}
+
 export async function sendAffiliateInvitationEmail(email: string, url: string) {
   await deliverAffiliateEmail(
     email,

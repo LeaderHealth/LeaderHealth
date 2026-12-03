@@ -366,7 +366,9 @@ export function AccessibilityButton() {
   const [rowHeight, setRowHeight] = useState(68);
   const [dragging, setDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
-  const tucked = useSyncExternalStore(subscribeTuck, tuckSnapshot, () => false);
+  const storedTuck = useSyncExternalStore(subscribeTuck, tuckSnapshot, () => false);
+  const swipe = phone && !onDashboard;
+  const tucked = storedTuck && !onDashboard;
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 764px)");
@@ -395,7 +397,7 @@ export function AccessibilityButton() {
   }
 
   function onDockPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!phone) return;
+    if (!swipe) return;
     if (event.button !== 0) return;
     const target = event.target;
     if (target instanceof Element && target.closest("[data-a11y-panel]")) return;
@@ -436,7 +438,7 @@ export function AccessibilityButton() {
     event.stopPropagation();
   }
 
-  const shift = !phone ? 0 : dragging ? dragOffset : tucked ? rowHeight : 0;
+  const shift = !swipe ? 0 : dragging ? dragOffset : tucked ? rowHeight : 0;
 
   return (
     <div
@@ -457,19 +459,20 @@ export function AccessibilityButton() {
       />
       <div
         className="lh-phone-actions flex w-full flex-col items-center min-[765px]:contents"
-        style={phone ? { transform: `translateY(${shift}px)`, transition: dragging ? "none" : "transform 280ms cubic-bezier(0.22,1,0.36,1)" } : undefined}
+        style={swipe ? { transform: `translateY(${shift}px)`, transition: dragging ? "none" : "transform 280ms cubic-bezier(0.22,1,0.36,1)" } : undefined}
         onPointerDown={onDockPointerDown}
         onPointerMove={onDockPointerMove}
         onPointerUp={onDockPointerUp}
         onPointerCancel={onDockPointerUp}
         onClickCapture={onDockClickCapture}
       >
+        {onDashboard ? null : (
         <button
           type="button"
           data-swipe-handle
           aria-expanded={!tucked}
           aria-controls="lh-phone-actions"
-          aria-label={tucked ? (onDashboard ? "Show accessibility" : "Show accessibility and cart") : onDashboard ? "Swipe down to hide this button" : "Swipe down to hide these buttons"}
+          aria-label={tucked ? "Show accessibility and cart" : "Swipe down to hide these buttons"}
           onClick={() => rememberTuck(!tucked)}
           className="mb-1 inline-flex min-h-9 touch-none items-center gap-2 rounded-full bg-white py-1 pr-3 pl-1 text-xs font-medium text-[#321110] shadow-[0_8px_20px_rgba(50,17,16,0.16)] min-[765px]:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e33d4d]"
         >
@@ -480,10 +483,11 @@ export function AccessibilityButton() {
           </span>
           {tucked ? "Show" : "Swipe down"}
         </button>
+        )}
         <div
           id="lh-phone-actions"
           ref={rowRef}
-          inert={phone && tucked ? true : undefined}
+          inert={swipe && tucked ? true : undefined}
           className="flex w-full items-end justify-between min-[765px]:contents"
         >
       <div
