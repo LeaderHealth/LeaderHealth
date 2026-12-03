@@ -113,7 +113,7 @@ export function AdminSocialStats({ today, posts }: { today: string; posts: Admin
       </div>
 
       <section aria-label="Social media totals" className="grid grid-cols-2 gap-2.5 sm:gap-3.5 xl:grid-cols-4">
-        <Tile label="Views" value={metricFigure(views)} detail={versus} current={viewCount} previous={previousViewCount} />
+        <Tile label="Views" value={metricFigure(views) || "0"} detail={versus} current={viewCount} previous={previousViewCount} />
         <Tile label="Engagements" value={compactCount(engagements)} detail="Likes, comments, shares, saves" current={engagements} previous={previousEngagements} />
         <Tile label="Engagement rate" value={`${rate.toFixed(1)}%`} detail="Engagements ÷ views" current={rate} previous={previousRate} points />
         <Tile label="Published posts" value={compactCount(current.length)} detail={versus} current={current.length} previous={previous.length} />
@@ -129,7 +129,7 @@ export function AdminSocialStats({ today, posts }: { today: string; posts: Admin
           </div>
         </div>
         <div className="flex flex-wrap gap-5 text-sm text-[#4A3A37]">
-          <span className="inline-flex items-center gap-2"><span className="h-[3px] w-[18px] rounded-sm bg-ink" />Views <b className="text-ink">{metricFigure(views)}</b></span>
+          <span className="inline-flex items-center gap-2"><span className="h-[3px] w-[18px] rounded-sm bg-ink" />Views <b className="text-ink">{metricFigure(views) || "0"}</b></span>
           <span className="inline-flex items-center gap-2"><span className="h-0 w-[18px] border-t-2 border-dashed border-[#D9534A]" />Engagements <b className="text-ink">{compactCount(engagements)}</b></span>
         </div>
         <div className="flex gap-2.5">
@@ -168,7 +168,7 @@ export function AdminSocialStats({ today, posts }: { today: string; posts: Admin
                   <span className="text-sm text-[#4A3A37]">{label}</span>
                   <span className="text-[13px] text-[#6B5A57]">{share == null ? "" : `${share}%`}</span>
                 </div>
-                <span className="text-2xl font-medium">{metricFigure(value)}</span>
+                <span className="text-2xl font-medium">{metricFigure(value) || "0"}</span>
                 <div className="h-1.5 rounded-full bg-[#E8DEDC]">
                   <div className="h-1.5 rounded-full bg-ink" style={{ width: `${share ?? 0}%` }} />
                 </div>

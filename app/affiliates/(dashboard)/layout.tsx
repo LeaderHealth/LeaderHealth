@@ -13,6 +13,10 @@ import { newCampaignInvitations } from "@/lib/affiliate/affiliate-campaigns";
 import { loadContentSubmissions } from "@/lib/affiliate/post-review";
 import { namedPlatform, type PostFormat } from "@/lib/affiliate/post-format";
 import { loadMarketingCampaignRecords } from "@/lib/affiliate/roi-store";
+import { BackToSite } from "@/components/affiliate/BackToSite";
+import { DashboardWash } from "@/components/affiliate/DashboardWash";
+import { WelcomeArrival } from "@/components/affiliate/WelcomeArrival";
+import { welcomePending } from "@/lib/affiliate/session";
 import { changeAffiliatePassword, logoutAffiliatePortal } from "../actions";
 import { currentAffiliate } from "../current";
 
@@ -96,12 +100,12 @@ export default async function AffiliateDashboardLayout({ children }: { children:
   const createItem: AreaNavItem = { href: createPost, label: "Create post" };
   const submissionsItem: AreaNavItem = { href: submissions, label: "My posts", badge: submissionBadge };
   const nav: AreaNavItem[] = [
-    { href: overview, label: "Overview", active: [overview] },
-    { href: marketingTools, label: "My marketing tools", active: [marketingTools, "/affiliates/tracking-link"] },
-    { href: agreementWaiting ? AFFILIATE_AGREEMENTS_PATH : submissions, label: "Content", active: [submissions, createPost, myCampaigns, agreements], badge: submissionBadge },
-    { href: stats, label: "Stats", active: [stats] },
-    { href: payments, label: "Payouts", active: [payments, orders] },
-    { href: connected, label: "Settings", active: [legacyCompliance, connected] },
+    { href: overview, label: "Overview", icon: "overview", active: [overview] },
+    { href: marketingTools, label: "My marketing tools", icon: "marketing", active: [marketingTools, "/affiliates/tracking-link"] },
+    { href: agreementWaiting ? AFFILIATE_AGREEMENTS_PATH : submissions, label: "Content", icon: "content", active: [submissions, createPost, myCampaigns, agreements], badge: submissionBadge },
+    { href: stats, label: "Stats", icon: "stats", active: [stats] },
+    { href: payments, label: "Payouts", icon: "payouts", active: [payments, orders] },
+    { href: connected, label: "Settings", icon: "settings", active: [legacyCompliance, connected] },
   ];
   const groups: DashboardGroup[] = [
     {
@@ -110,12 +114,19 @@ export default async function AffiliateDashboardLayout({ children }: { children:
     },
   ];
 
+  const welcome = await welcomePending();
+
   return (
-    <section className="bg-background px-4 pt-32 pb-[calc(max(0.5rem,env(safe-area-inset-bottom))+7.5rem)] text-ink sm:px-6 min-[765px]:pb-20">
+    <WelcomeArrival name={affiliate.name} welcome={welcome}>
+    <section className="relative isolate px-4 pt-8 pb-[calc(max(0.5rem,env(safe-area-inset-bottom))+3rem)] text-ink sm:px-6 sm:pt-10 sm:pb-16">
+      <DashboardWash />
       <div className="mx-auto max-w-[96rem]">
-        <h1>
-          <PortalBrand badge="Affiliates" />
-        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1>
+            <PortalBrand badge="Affiliates" />
+          </h1>
+          <BackToSite />
+        </div>
         <p className="mt-4 max-w-2xl text-taupe">
           See your posts, campaigns, stats, payouts, and settings.
         </p>
@@ -128,7 +139,7 @@ export default async function AffiliateDashboardLayout({ children }: { children:
           />
         ) : null}
         <div className="mt-8 xl:grid xl:grid-cols-[minmax(18rem,max-content)_minmax(0,1fr)] xl:items-start xl:gap-8">
-          <div className="z-20 flex flex-col gap-4 xl:sticky xl:top-28 xl:self-start">
+          <div className="z-20 flex flex-col gap-4 xl:sticky xl:top-6 xl:self-start">
             <ProfileCard
               name={affiliate.name}
               email={affiliate.email}
@@ -145,5 +156,6 @@ export default async function AffiliateDashboardLayout({ children }: { children:
         </div>
       </div>
     </section>
+    </WelcomeArrival>
   );
 }

@@ -784,9 +784,15 @@ export function PostsHub({
   returnTo?: string;
   posting?: PostingAgreement | null;
   agreementsUnavailable?: boolean;
-  agreementPosts?: { id: string; monthName: string; period: string; noMonth: boolean; slots: AgreementBoardSlot[] } | null;
+  agreementPosts?: { id: string; monthName: string; period: string; noMonth: boolean; slots: AgreementBoardSlot[]; months?: { period: string; monthName: string; slots: AgreementBoardSlot[] }[] } | null;
   connectedNetworks?: string[];
 }) {
+  const boardMonths = agreementPosts?.months ?? [];
+  const [boardPeriod, setBoardPeriod] = useState(agreementPosts?.period ?? "");
+  const board = agreementPosts
+    ? { ...agreementPosts, ...(boardMonths.find((month) => month.period === boardPeriod) ?? {}) }
+    : null;
+  const allBoardSlots = boardMonths.length ? boardMonths.flatMap((month) => month.slots) : agreementPosts?.slots;
   const router = useRouter();
   const motionEase = useSoftMotion();
   const [filter, setFilter] = useState<Filter>("all");
@@ -813,9 +819,10 @@ export function PostsHub({
   const actionPosts = groups.filter((group) => stageOf(groupLead(group)) === "action").map(asOnePost);
 
   function openNumbers(period: string) {
-    if (agreementPosts && !agreementPosts.noMonth && period === agreementPosts.period) {
-      return agreementPosts.slots.filter((slot) => slot.id.startsWith("empty-")).map((slot) => slot.number);
-    }
+    const boardMonth = agreementPosts && !agreementPosts.noMonth
+      ? boardMonths.find((item) => item.period === period) ?? (period === agreementPosts.period ? agreementPosts : null)
+      : null;
+    if (boardMonth) return boardMonth.slots.filter((slot) => slot.id.startsWith("empty-")).map((slot) => slot.number);
     const month = posting?.months.find((item) => item.period === period);
     if (!month || month.limit == null) return [];
     return Array.from({ length: Math.max(0, month.limit - month.used) }, (_, index) => month.used + 1 + index);
@@ -841,7 +848,7 @@ export function PostsHub({
     const months = posting?.months ?? [];
     const today = new Date().toISOString().slice(0, 10);
     const replacement = seed?.status === "rejected" && months.some((month) => month.period === seed.postingMonth) ? seed.postingMonth : "";
-    const period = replacement || (slotNumber && agreementPosts?.period) || openPostingMonth(months, today);
+    const period = replacement || (slotNumber && board?.period) || openPostingMonth(months, today);
     const open = openNumbers(period);
     setComposeMonth(period);
     const kept = seed?.agreementSlot && seed.agreementSlot >= 1 ? seed.agreementSlot : null;
@@ -990,17 +997,20 @@ export function PostsHub({
 
           {notice ? <TimedNotice message={notice} tone={noticeTone === "warn" ? "warn" : "ok"} query="notice" /> : null}
 
-          {agreementPosts ? (
+          {board ? (
             <AgreementMonthPosts
-              id={agreementPosts.id}
-              monthName={agreementPosts.monthName}
-              noMonth={agreementPosts.noMonth}
-              slots={agreementPosts.slots}
+              id={board.id}
+              monthName={board.monthName}
+              noMonth={board.noMonth}
+              slots={board.slots}
               guidelines=""
               pdfHref={null}
               showFooter={false}
               embedded
               onSlot={openAgreementSlot}
+              months={boardMonths.map((month) => ({ period: month.period, monthName: month.monthName }))}
+              period={board.period}
+              onMonth={setBoardPeriod}
             />
           ) : null}
 
@@ -1051,7 +1061,7 @@ export function PostsHub({
                   const slides = slideTotal(group);
                   const label = submissionLabel(post, slides);
                   const sent = post.status === "draft" ? "Not sent yet" : post.sent ? `Sent ${post.sent}` : "";
-                  const place = submissionPlace(post, agreementPosts?.slots, group.map((item) => item.id));
+                  const place = submissionPlace(post, allBoardSlots, group.map((item) => item.id));
                   const meta = [place, label, post.postingMonth ? monthWord(post.postingMonth) : "", post.campaign, sent].filter(Boolean).join(" · ");
                   return (
                     <motion.div key={post.batchId || post.id} layout initial={motionEase.reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={motionEase.fade}>
@@ -1091,8 +1101,8 @@ export function PostsHub({
               </AnimatePresence>
               {groups.filter((group) => filter === "all" || stageOf(groupLead(group)) === filter).length === 0 ? (
                 <p className="border-t border-[#F0E8E6] px-1 py-7 text-sm text-brown">
-                  {filter === "all" && agreementPosts && !agreementPosts.noMonth && agreementPosts.slots.some((slot) => slot.id.startsWith("empty-"))
-                    ? `Nothing sent yet. Create the ${agreementPosts.monthName} posts above and send each one for approval.`
+                  {filter === "all" && board && !board.noMonth && board.slots.some((slot) => slot.id.startsWith("empty-"))
+                    ? `Nothing sent yet. Create the ${board.monthName} posts above and send each one for approval.`
                     : "Nothing here yet."}
                 </p>
               ) : null}
@@ -1114,7 +1124,7 @@ export function PostsHub({
             agreementsUnavailable={agreementsUnavailable}
             requirement={requirement}
             openNumbers={openNumbers}
-            monthName={agreementPosts?.period === composeMonth ? agreementPosts.monthName : ""}
+            monthName={boardMonths.find((month) => month.period === composeMonth)?.monthName ?? (agreementPosts?.period === composeMonth ? agreementPosts.monthName : "")}
             postKind={postKind}
             onPostKind={setPostKind}
             posts={posts}
@@ -1150,7 +1160,7 @@ export function PostsHub({
             campaigns={campaigns}
             posting={posting}
             agreementsUnavailable={agreementsUnavailable}
-            slots={agreementPosts?.slots}
+            slots={allBoardSlots}
             connectedNetworks={connectedNetworks}
             onComposeCampaign={(name) => openCompose(undefined, name)}
           />
@@ -1465,6 +1475,9 @@ function Composer({
 
   if (step !== "write") {
     const agreementRows = (posting.months ?? []).flatMap((month) => openNumbers(month.period).map((number) => ({ month, number })));
+    const pickMonths = (posting.months ?? []).filter((month) => openNumbers(month.period).length > 0);
+    const pickMonth = pickMonths.find((month) => month.period === postingMonth) ?? pickMonths[0] ?? null;
+    const pickNumbers = pickMonth ? openNumbers(pickMonth.period) : [];
     const campaignNumbers = campaignBrief ? openCampaignNumbers(campaignBrief.postsRequired, posts, campaign) : [];
     return (
       <div className="flex flex-col gap-[22px]">
@@ -1518,12 +1531,34 @@ function Composer({
                   </button>
                   );
                 }) : <p className="text-sm text-brown">No open posts in this campaign.</p>
-              ) : agreementRows.length ? agreementRows.map(({ month, number }) => (
-                <button key={`${month.period}-${number}`} type="button" onClick={() => { setPostingMonth(month.period); onEnter?.(month.period, number); }} className={placeClass(false)}>
-                  <span className="text-[15px] font-semibold">Post {number}</span>
-                  <span className="text-sm leading-normal text-brown">{postingMonthOption(month)}</span>
-                </button>
-              )) : <p className="text-sm text-brown">No open posts in this agreement.</p>}
+              ) : agreementRows.length ? (
+                <div className="flex flex-col gap-4">
+                  {pickMonths.length > 1 ? (
+                    <SlidingTabs
+                      variant="segment"
+                      label="Agreement month"
+                      items={pickMonths.map((month) => ({
+                        id: month.period,
+                        label: monthWord(month.period) || month.label,
+                        current: month.period === pickMonth?.period,
+                        onSelect: () => setPostingMonth(month.period),
+                      }))}
+                    />
+                  ) : null}
+                  {pickMonth ? (
+                    <>
+                      <p className="text-sm text-brown">{postingMonthOption(pickMonth)}</p>
+                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+                        {pickNumbers.map((number) => (
+                          <button key={`${pickMonth.period}-${number}`} type="button" onClick={() => { setPostingMonth(pickMonth.period); onEnter?.(pickMonth.period, number); }} className={postTileClass}>
+                            Post {number}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : null}
+                </div>
+              ) : <p className="text-sm text-brown">No open posts in this agreement.</p>}
             </div>
           </>
         ) : null}
@@ -1783,6 +1818,8 @@ function PlaceChoice({
     </div>
   );
 }
+
+const postTileClass = "inline-flex h-12 items-center justify-center rounded-[14px] border border-[#E8DEDC] bg-white text-[15px] font-semibold text-ink transition-colors duration-200 hover:border-ink hover:bg-[#EFEAE9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none";
 
 function placeClass(selected: boolean) {
   return `flex min-h-28 flex-col gap-1.5 rounded-[18px] border p-4 text-left transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none ${selected ? "border-ink bg-[#EFEAE9]" : "border-[#E8DEDC] bg-white hover:border-ink hover:bg-[#EFEAE9]"}`;

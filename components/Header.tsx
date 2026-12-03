@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { hidesSiteChrome } from "@/lib/affiliate/dashboard-route";
 import { useEffect, useRef, useState } from "react";
 import { assets, GET_STARTED_URL, PORTAL_URL, site } from "@/lib/content/site";
 import { isPublicHref, showIntakeCta } from "@/lib/content/visibility";
@@ -813,6 +814,8 @@ export function Header() {
   const shell = isProductPage
     ? "bg-[linear-gradient(rgba(183,47,61,0.80),rgba(150,39,50,0.84))] backdrop-blur-[23px]"
     : "bg-[linear-gradient(rgba(240,117,117,0.4),rgba(145,16,16,0.4))] backdrop-blur-[23px]";
+
+  if (hidesSiteChrome(pathname)) return null;
 
   return (
     <>

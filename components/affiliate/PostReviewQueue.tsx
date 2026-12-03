@@ -285,23 +285,36 @@ export function PostReviewQueue({ posts, initialId, notice, view }: { posts: Rev
         </aside>
         {selected ? (
           <section className="flex h-full min-h-0 min-w-0 flex-col gap-4 rounded-[24px] bg-white p-4 sm:p-5">
-            <header className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex min-w-0 gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#F3E4E1] text-xs font-semibold text-ink">{initials(selected.name)}</span>
-                <div className="min-w-0">
-                  <h3 className="text-lg font-semibold">{selected.name} · {selected.kind}</h3>
-                  <p className="text-xs font-semibold text-brown">{selected.source}</p>
-                  <p className="mt-1 text-[13px] text-brown">
-                    {selected.email} · ref {selected.code} · sent {selected.sent} · version {selected.version}
-                    {selected.batchLabel ? ` · post ${selected.batchLabel}` : ""}
-                  </p>
-                  {selected.campaign || selected.agreement || selected.dateValue ? (
-                    <p className="mt-1 text-[13px] text-brown">{[selected.campaign, selected.agreement, selected.dateValue ? `${selected.dateLabel} ${selected.dateValue}` : ""].filter(Boolean).join(" · ")}</p>
-                  ) : null}
-                  {selected.reviewedBy ? <p className="mt-1 text-[13px] text-brown">Reviewed by {selected.reviewedBy}</p> : null}
+            <header className="flex flex-col gap-4 border-b border-[#F0E8E6] pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#F3E4E1] text-xs font-semibold text-ink">{initials(selected.name)}</span>
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <h3 className="text-lg font-semibold">{selected.name} · {selected.kind}</h3>
+                    <span className="rounded-full bg-[#EFEAE9] px-2 py-0.5 text-[11px] font-semibold text-[#4A3A37]">{selected.source}</span>
+                  </div>
                 </div>
+                <a href={selected.pastHref} className="text-sm underline underline-offset-4">Affiliate’s past posts</a>
               </div>
-              <a href={selected.pastHref} className="text-sm underline underline-offset-4">Affiliate’s past posts</a>
+              <dl className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-x-6 gap-y-3">
+                {[
+                  { label: "Email", value: selected.email },
+                  { label: "Ref", value: selected.code },
+                  { label: "Sent", value: selected.sent },
+                  { label: "Version", value: selected.batchLabel ? `${selected.version} · post ${selected.batchLabel}` : String(selected.version) },
+                  { label: "Campaign", value: selected.campaign },
+                  { label: "Agreement", value: selected.agreement },
+                  { label: selected.dateLabel || "Date", value: selected.dateValue },
+                  { label: "Reviewed by", value: selected.reviewedBy },
+                ]
+                  .filter((field) => field.value)
+                  .map((field) => (
+                    <div key={field.label} className="flex min-w-0 flex-col gap-0.5">
+                      <dt className="text-[11px] font-semibold tracking-wide text-brown uppercase">{field.label}</dt>
+                      <dd className="text-[13px] break-words text-ink">{field.value}</dd>
+                    </div>
+                  ))}
+              </dl>
             </header>
             <div className={`grid gap-4 2xl:grid-cols-[minmax(0,1fr)_18rem] ${matchHeights ? "2xl:items-stretch" : "items-start"}`}>
               <div className="flex min-w-0 flex-col gap-3">

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { MarkPaidButton } from "@/components/affiliate/MarkPaidButton";
-import { PayoutMonthPicker } from "@/components/affiliate/PayoutMonthPicker";
+import { PayoutMonthBody, PayoutMonthPicker, PayoutMonthSwitch } from "@/components/affiliate/PayoutMonthPicker";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { PayoutTable, type PayoutTableRow, type PayoutTableStatus } from "@/components/affiliate/PayoutTable";
 import { checkoutMonthBounds, countCheckoutsIn, UnfinishedCheckoutsTile } from "@/components/affiliate/UnfinishedCheckoutsTile";
@@ -606,12 +606,13 @@ export default async function AffiliatePayoutsPage({
   }
 
   return (
+    <PayoutMonthSwitch>
     <div className="space-y-5">
       <div className="flex flex-wrap items-end gap-4">
         <div className="min-w-[16rem] flex-1">
           <h2 className="text-[30px] font-medium">Payouts</h2>
           <p className="mt-1.5 max-w-xl text-[15px] text-[#4a3a37]">
-            {canPay ? "Each total adds agreement pay, campaign pay, social performance, website traffic, and lab commission. An earned campaign fee stays in Needs approval. Approve the other amounts, send the money, then record it here." : "Approving and recording a payment is limited to main admins and admins."}
+            {canPay ? "Totals include all five pay types. Campaign fees wait in Needs approval. Approve, send the money, then record it here." : "Approving and recording a payment is limited to main admins and admins."}
             {LAB_COMMISSIONS_ENABLED ? "" : " Lab commission is not active."}
           </p>
         </div>
@@ -626,6 +627,7 @@ export default async function AffiliatePayoutsPage({
       {loadError ? <p className="text-ink">{loadError}</p> : null}
       {marketingError ? <p className="text-ink">{marketingError}</p> : null}
 
+      <PayoutMonthBody month={month}>
       <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
         <section className={`flex flex-col gap-1 rounded-[20px] bg-white px-[18px] py-4 ${needsCount ? "border-2 border-[#e9c98a]" : "border-2 border-transparent"}`}>
           <h3 className="text-sm text-[#7a4e00]">Needs approval</h3>
@@ -656,6 +658,8 @@ export default async function AffiliatePayoutsPage({
       </div>
 
       <PayoutTable month={month} title={formatPayoutMonth(month)} rows={rows} />
+      </PayoutMonthBody>
     </div>
+    </PayoutMonthSwitch>
   );
 }

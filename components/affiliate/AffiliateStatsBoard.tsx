@@ -159,7 +159,7 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
       </div>
 
       <section aria-label="Performance overview" className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-5">
-        <Card label="Views" value={metricFigure(views)} detail={versus} current={viewCount} previous={previousViewCount} />
+        <Card label="Views" value={metricFigure(views) || "0"} detail={versus} current={viewCount} previous={previousViewCount} />
         <Card label="Engagements" value={compactCount(engagements)} detail="Likes, comments, shares, saves" current={engagements} previous={previousEngagements} />
         <Card label="Engagement rate" value={`${rate.toFixed(1)}%`} detail="Engagements ÷ views" current={rate} previous={previousRate} points />
         <Card label="Verified link clicks" value={compactCount(site.clicks)} detail="Your tracking link" current={site.clicks} previous={previousSite.clicks} />
@@ -189,7 +189,7 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
             </div>
           </div>
           <div className="flex flex-wrap gap-5 text-sm text-[#4A3A37]">
-            <Legend mark="line" color="#33130F" label="Views" value={metricFigure(sumStored(socialPosts.map((post) => post.views)))} />
+            <Legend mark="line" color="#33130F" label="Views" value={metricFigure(sumStored(socialPosts.map((post) => post.views))) || "0"} />
             <Legend mark="dashed" color="#D9534A" label="Engagements" value={compactCount(shownEngagements)} />
           </div>
           <Chart
@@ -219,7 +219,7 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
                     <span className="text-sm text-[#4A3A37]">{label}</span>
                     <span className="text-[13px] text-[#6B5A57]">{share == null ? "" : `${share}%`}</span>
                   </div>
-                  <span className="text-2xl font-medium">{metricFigure(value)}</span>
+                  <span className="text-2xl font-medium">{metricFigure(value) || "0"}</span>
                   <div className="h-1.5 rounded-full bg-[#E8DEDC]">
                     <div className="h-1.5 rounded-full bg-ink" style={{ width: `${share ?? 0}%` }} />
                   </div>

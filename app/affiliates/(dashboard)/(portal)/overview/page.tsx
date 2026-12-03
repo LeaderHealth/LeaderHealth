@@ -8,7 +8,7 @@ import { loadAffiliatePayoutBoard } from "@/lib/affiliate/affiliate-payout-load"
 import { affiliateCampaignBoard, type AffiliateActiveCampaign, type AffiliateCampaignSlot } from "@/lib/affiliate/affiliate-campaigns";
 import type { CampaignPostState } from "@/lib/affiliate/campaign-list";
 import { AFFILIATE_AGREEMENTS_PATH, hasAcceptedAgreement, loadAffiliateAgreements, sentAgreementWaiting, type AffiliateAgreement } from "@/lib/affiliate/agreements";
-import { agreementMonthEarning, agreementForMonth, agreementPostMonth, type AgreementMonthEarning } from "@/lib/affiliate/agreement-earnings";
+import { agreementMonthEarning, agreementOverviewMonth, agreementPostMonth, upcomingAgreement, type AgreementMonthEarning } from "@/lib/affiliate/agreement-earnings";
 import { loadAgreementPayoutsForCode, type AgreementPayoutRow } from "@/lib/affiliate/agreement-payouts";
 import { agreementPostTotal } from "@/lib/affiliate/agreement-partnership";
 import { loadDeliverablePayments } from "@/lib/affiliate/deliverable-payments";
@@ -113,6 +113,13 @@ function shortDate(iso: string) {
   });
 }
 
+function postingMonthRange(period: string) {
+  const start = `${period}-01`;
+  const [year, month] = period.split("-").map(Number);
+  const end = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+  return { label: formatPayoutMonth(period), detail: `${shortDate(start)} – ${formatPublishDate(end)}` };
+}
+
 function rangeLabel(start: number, endInclusive: number) {
   const startDate = new Date(start).toISOString().slice(0, 10);
   const endDate = new Date(endInclusive).toISOString().slice(0, 10);
@@ -154,6 +161,16 @@ function pipColor(label: string) {
   if (label === "In review" || label === "Checking the link" || label === "Checking the update") return "#E9C98A";
   if (label === "Needs a fix" || label === "Changes requested" || label === "Live but changes requested") return "#9B2C1F";
   return "#DCCFCC";
+}
+
+function pipGroups(pips: { label: string; color: string }[]) {
+  const groups: { label: string; color: string; count: number }[] = [];
+  for (const pip of pips) {
+    const found = groups.find((group) => group.label === pip.label);
+    if (found) found.count += 1;
+    else groups.push({ label: pip.label, color: pip.color, count: 1 });
+  }
+  return groups;
 }
 
 const CAMPAIGN_PIP: Record<CampaignPostState, string> = {
@@ -260,12 +277,11 @@ export default async function AffiliatePortalOverviewPage({
   const windows = Object.fromEntries(TILES.map((tile) => [tile, overviewWindow(ranges[tile], currentPeriod)])) as Record<Tile, ReturnType<typeof overviewWindow>>;
   const thisMonth = overviewWindow("this", currentPeriod);
   const rangePeriod = windows.agreement.period;
-  const monthPhrase = rangePeriod === currentPeriod ? "this month" : `in ${formatPayoutMonth(rangePeriod)}`;
-  const tileRange = (tile: Tile) => (
+  const tileRange = (tile: Tile, override?: { label: string; detail: string } | null) => (
     <OverviewTileRange
       range={ranges[tile]}
-      label={windows[tile].label}
-      detail={windows[tile].detail}
+      label={override?.label ?? windows[tile].label}
+      detail={override?.detail ?? windows[tile].detail}
       links={{ this: overviewHref(ranges, tile, "this"), last: overviewHref(ranges, tile, "last") }}
     />
   );
@@ -388,23 +404,31 @@ export default async function AffiliatePortalOverviewPage({
     paidCents: payoutSum("paid"),
   };
 
-  const agreement = agreementForMonth(agreements, affiliate.code, rangePeriod);
+  const focus = agreementOverviewMonth(agreements, affiliate.code, rangePeriod, currentPeriod);
+  const agreement = focus.preview ? null : focus.agreement;
   const waiting = agreement
     ? null
     : agreements
         .filter((item) => item.status === "awaiting_signature")
         .sort((leftItem, rightItem) => (rightItem.sentAt ?? "").localeCompare(leftItem.sentAt ?? ""))[0] ?? null;
-  const shownAgreement = agreement ?? waiting;
+  const preview = Boolean(focus.preview && focus.agreement && !waiting);
+  const cardAgreement = agreement ?? (preview ? focus.agreement : null);
+  const cardPeriod = cardAgreement ? focus.period : rangePeriod;
+  const upcoming = cardAgreement || waiting ? null : upcomingAgreement(agreements, affiliate.code, rangePeriod);
+  const shownAgreement = cardAgreement ?? waiting ?? upcoming;
+  const monthName = formatPayoutMonth(rangePeriod);
+  const cardMonthName = formatPayoutMonth(cardPeriod);
+  const cardPhrase = cardPeriod === currentPeriod ? "this month" : `in ${cardMonthName}`;
   const earning = agreementMonthEarning({
     agreements,
     posts: ownPosts,
     code: affiliate.code,
-    period: rangePeriod,
-    snapshot: agreementPayouts.find((row) => row.period === rangePeriod) ?? null,
+    period: cardPeriod,
+    snapshot: agreementPayouts.find((row) => row.period === cardPeriod) ?? null,
   });
-  const required = agreement ? agreementPostTotal(agreement.posts) : 0;
+  const required = cardAgreement ? agreementPostTotal(cardAgreement.posts) : 0;
   const board = overviewBoard(ownPosts);
-  const slotRows = agreement ? agreementSlotRows(board, agreement.id, rangePeriod, required, agreement.posts) : [];
+  const slotRows = cardAgreement ? agreementSlotRows(board, cardAgreement.id, cardPeriod, required, cardAgreement.posts) : [];
   const shownVerified = slotRows.filter((row) => agreementSlotState(row.post) === "Verified").length;
   const left = Math.max(0, required - shownVerified);
   const pips = slotRows.map((row) => {
@@ -414,14 +438,16 @@ export default async function AffiliatePortalOverviewPage({
   const negotiating = Boolean(waiting && waiting.questions.length > 0);
   const payState = waiting
     ? { text: "Not active until you accept", className: "bg-[#FBF6EC] text-[#7A4E00]" }
-    : paymentLine(earning, left, socialPerformanceCents, monthPhrase);
-  const agreementTitle = shownAgreement?.title?.trim() || (agreement ? `${formatPayoutMonth(rangePeriod)} content partnership` : waiting ? "Agreement to review" : "No active agreement");
+    : paymentLine(earning, left, cardPeriod === rangePeriod ? socialPerformanceCents : 0, cardPhrase);
+  const agreementTitle = shownAgreement?.title?.trim() || (cardAgreement ? `${cardMonthName} content partnership` : waiting ? "Agreement to review" : rangePeriod === currentPeriod ? "No agreement this month" : `No agreement in ${monthName}`);
   const agreementStart = shownAgreement?.effectiveOn ?? "";
   const agreementFinish = shownAgreement?.expiresOn ?? "";
   const agreementDates = agreementStart && agreementFinish ? `${shortDate(agreementStart)} – ${formatPublishDate(agreementFinish)}` : "";
   const agreementEnd = agreementFinish ? shortDate(agreementFinish) : "";
-  const statusLabel = agreement && agreementEnd ? `Active until ${agreementEnd}` : waiting ? (negotiating ? "Still negotiating" : "Waiting for you to accept") : "No accepted agreement";
-  const statusNote = waiting ? "This stays here until you accept it. Posts don’t count toward it yet." : "An accepted agreement is what lets posts count toward the monthly rate.";
+  const starts = preview ? formatPublishDate(`${cardPeriod}-01`) : upcoming?.effectiveOn ? formatPublishDate(upcoming.effectiveOn) : "";
+  const statusLabel = agreement && agreementEnd ? `Active until ${agreementEnd}` : waiting ? (negotiating ? "Still negotiating" : "Waiting for you to accept") : starts ? `Starts ${starts}` : "";
+  const postingNote = upcoming ? `${rangePeriod === currentPeriod ? "This month" : monthName} isn’t a posting month.` : "";
+  const statusNote = waiting ? "This stays here until you accept it. Posts don’t count toward it yet." : postingNote || "An accepted agreement is what lets posts count toward the monthly rate.";
   const rate = shownAgreement?.monthlyCents ? formatCents(shownAgreement.monthlyCents) : "";
   const mix = shownAgreement ? mixSentence(shownAgreement.posts) : "";
   const first = affiliate.name.trim().split(/\s+/)[0] || affiliate.name;
@@ -517,18 +543,18 @@ export default async function AffiliatePortalOverviewPage({
         <section aria-labelledby="agreement-title" className="@container flex flex-col gap-[18px] rounded-[24px] border-2 border-ink bg-white px-6 py-[22px]">
           <div className="flex flex-col gap-2 @xl:flex-row @xl:items-center @xl:justify-between">
             <span className="text-[13px] font-semibold uppercase tracking-[0.06em] text-[#6B5A57]">My agreement</span>
-            {tileRange("agreement")}
+            {tileRange("agreement", cardAgreement ? postingMonthRange(cardPeriod) : null)}
           </div>
           <div className="-mt-2 flex flex-col gap-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <h3 id="agreement-title" className="text-[22px] font-semibold leading-tight">{agreementTitle}</h3>
-              {agreement || waiting ? (
+              {statusLabel ? (
                 <span className={`rounded-full px-3 py-1 text-[13px] font-semibold ${agreement ? "bg-[#DDF0E4] text-[#1D6340]" : "bg-[#FBEFD6] text-[#7A4E00]"}`}>{statusLabel}</span>
               ) : null}
             </div>
-            <span className="text-sm text-[#4A3A37]">{agreementDates || statusNote}</span>
+            <span className="text-sm text-[#4A3A37]">{agreementDates ? `${agreementDates}${postingNote ? `. ${postingNote}` : ""}` : statusNote}</span>
           </div>
-          {shownAgreement && rate ? (
+          {(cardAgreement || waiting) && rate ? (
             <div className="flex flex-col gap-1">
               <span className="text-[38px] font-medium leading-none tracking-tight">{rate}<span className="text-lg text-[#4A3A37]">/month</span></span>
               {mix ? <span className="text-[15px] text-[#4A3A37]">{mix}</span> : null}
@@ -538,20 +564,34 @@ export default async function AffiliatePortalOverviewPage({
             <div className="flex flex-col gap-3 rounded-2xl bg-[#F7F3F2] px-4 py-3.5">
               <div className="flex flex-wrap items-baseline justify-between gap-2.5">
                 <span className="text-[17px] font-semibold">{shownVerified} of {required} posts verified</span>
-                <span className="text-sm text-[#4A3A37]">{left ? `${left} ${left === 1 ? "post" : "posts"} left ${monthPhrase}` : rangePeriod === currentPeriod ? "All done for this month" : `All done for ${formatPayoutMonth(rangePeriod)}`}</span>
+                <span className="text-sm text-[#4A3A37]">{left ? `${left} ${left === 1 ? "post" : "posts"} left ${cardPhrase}` : cardPeriod === currentPeriod ? "All done for this month" : `All done for ${cardMonthName}`}</span>
               </div>
-              <div role="img" aria-label={`${shownVerified} of ${required} posts verified`} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.max(pips.length, 1)}, minmax(0, 1fr))` }}>
+              <div role="img" aria-label={`${shownVerified} of ${required} posts verified`} className="grid gap-1" style={{ gridTemplateColumns: `repeat(${Math.max(pips.length, 1)}, minmax(0, 1fr))` }}>
                 {pips.map((pip) => (
-                  <div key={pip.number} className="flex flex-col gap-1.5">
-                    <span className="h-2.5 rounded-full" style={{ background: pip.color }} />
-                    <span className="text-[13px] text-[#4A3A37]"><b className="font-semibold text-ink">Post {pip.number}</b> · {pip.label}</span>
-                  </div>
+                  <span key={pip.number} className="h-2.5 rounded-full" style={{ background: pip.color }} title={`Post ${pip.number} · ${pip.label}`} />
                 ))}
               </div>
+              {pips.length > 6 ? (
+                <ul className="flex flex-col gap-1.5">
+                  {pipGroups(pips).map((group) => (
+                    <li key={group.label} className="flex items-center gap-2 text-sm text-[#4A3A37]">
+                      <span className="size-2.5 shrink-0 rounded-full" style={{ background: group.color }} />
+                      <span className="min-w-0 flex-1">{group.label}</span>
+                      <span className="font-semibold text-ink">{group.count}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.max(pips.length, 1)}, minmax(0, 1fr))` }}>
+                  {pips.map((pip) => (
+                    <span key={pip.number} className="text-[13px] text-[#4A3A37]"><b className="font-semibold text-ink">Post {pip.number}</b> · {pip.label}</span>
+                  ))}
+                </div>
+              )}
             </div>
           ) : null}
           <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl px-4 py-3 ${payState.className}`}>
-            <span className="text-sm text-[#4A3A37]">{rangePeriod === currentPeriod ? "This month’s payment" : `${formatPayoutMonth(rangePeriod)} payment`}</span>
+            <span className="text-sm text-[#4A3A37]">{cardPeriod === currentPeriod ? "This month’s payment" : `${cardMonthName} payment`}</span>
             <span className="text-[15px] font-semibold">{payState.text}</span>
           </div>
           <span className="text-[13px] text-[#6B5A57]">Only verified posts count. Progress resets on the 1st of each month. Campaign posts don’t count toward this agreement.</span>

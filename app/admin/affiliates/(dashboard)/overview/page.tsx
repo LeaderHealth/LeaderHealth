@@ -13,7 +13,7 @@ import { loadPaymentRates } from "@/lib/affiliate/payment-store";
 import { listOpenApplications } from "@/lib/affiliate/applications";
 import { campaignCentsInRange, campaignListRows, campaignOverviewCounts, campaignPayouts } from "@/lib/affiliate/campaign-list";
 import { memo } from "@/lib/affiliate/memo";
-import { agreementSlotRows, agreementSlotState, type AgreementBoardPost } from "@/lib/affiliate/post-agreement";
+import { agreementSlotRows, agreementSlotState, postKindTitle, type AgreementBoardPost } from "@/lib/affiliate/post-agreement";
 import { loadContentSubmissions, type ContentSubmission } from "@/lib/affiliate/post-review";
 import { currentPayoutPeriod, formatPayoutMonth, loadPayoutRecords, payoutLines, previousPayoutPeriod, type PayoutLine, type PayoutRecord } from "@/lib/affiliate/payouts";
 import { adjustedCommissionCents, earnsLabCommission, remainingSalesCents } from "@/lib/affiliate/refunds";
@@ -118,6 +118,33 @@ function agreementPipColor(label: string) {
   if (label === "In review" || label === "Checking the link" || label === "Checking the update") return "#E9C98A";
   if (label === "Needs a fix" || label === "Changes requested" || label === "Live but changes requested") return "#9B2C1F";
   return "#E8DEDC";
+}
+
+const AGREEMENT_STATE_GROUPS = [
+  { label: "Verified", color: "#1D6340" },
+  { label: "Ready to publish", color: "#33130F" },
+  { label: "In review", color: "#E9C98A" },
+  { label: "Needs changes", color: "#9B2C1F" },
+  { label: "Not posted", color: "#E8DEDC" },
+] as const;
+
+function agreementSegments(labels: string[]) {
+  const colors = labels.map(agreementPipColor);
+  return AGREEMENT_STATE_GROUPS.map((group) => ({ ...group, count: colors.filter((color) => color === group.color).length })).filter((group) => group.count > 0);
+}
+
+function agreementPlatforms(posts: { platform: string; type: string; count: number }[]) {
+  const platforms: { name: string; count: number; kinds: string[] }[] = [];
+  for (const post of posts) {
+    if (post.count <= 0) continue;
+    const kind = `${post.count} ${postKindTitle(post.platform, post.type)}${post.count === 1 ? "" : "s"}`;
+    const found = platforms.find((item) => item.name === post.platform);
+    if (found) {
+      found.count += post.count;
+      found.kinds.push(kind);
+    } else platforms.push({ name: post.platform, count: post.count, kinds: [kind] });
+  }
+  return platforms.map((item) => ({ name: item.name, count: item.count, detail: item.kinds.join(", ") }));
 }
 
 function waitingDays(oldest: string, today: string) {
@@ -488,7 +515,7 @@ export default async function AffiliateOverviewPage() {
       const fix = labels.filter((label) => label === "Needs a fix").length;
       const left = Math.max(0, Number(monthEnd(period).slice(8, 10)) - Number(today.slice(8, 10)));
       const parts = [
-        verified ? `${verified} verified` : "",
+        `${verified} of ${labels.length} verified`,
         ready ? `${ready} ready to publish` : "",
         review ? `${review} in review` : "",
         checking ? `${checking} checking the link` : "",
@@ -496,19 +523,19 @@ export default async function AffiliateOverviewPage() {
         labels.filter((label) => label === "Live but changes requested").length ? `${labels.filter((label) => label === "Live but changes requested").length} live with changes requested` : "",
         fix ? `${fix} ${fix === 1 ? "needs a fix" : "need a fix"}` : "",
       ].filter(Boolean);
-      if (today.slice(0, 7) === period) parts.push(left === 0 ? "Month ends today" : `${left} ${left === 1 ? "day" : "days"} left`);
+      const daysLeft = today.slice(0, 7) === period ? (left === 0 ? "Month ends today" : `${left} ${left === 1 ? "day" : "days"} left`) : "";
+      if (daysLeft) parts.push(daysLeft);
       const pill = agreementOverviewPill(required, verified, today.slice(0, 7) === period);
-      const mix = agreement.posts
-        .filter((post) => post.count > 0)
-        .map((post) => `${post.count} ${post.platform} ${post.count === 1 ? "post" : "posts"}`)
-        .join(", ");
+      const postTotal = agreement.posts.reduce((sum, post) => sum + Math.max(0, post.count), 0);
       return [
         {
           initials: initials(affiliate.name),
           name: affiliate.name,
-          terms: `${agreement.monthlyCents ? `${formatCents(agreement.monthlyCents)}/month` : "No monthly amount"}${mix ? ` · ${mix}` : ""}`,
+          terms: `${agreement.monthlyCents ? `${formatCents(agreement.monthlyCents)}/month` : "No monthly amount"}${postTotal ? ` · ${postTotal} ${postTotal === 1 ? "post" : "posts"} a month` : ""}`,
+          platforms: agreementPlatforms(agreement.posts),
           pips: labels.map(agreementPipColor),
-          progress: parts.join(" · "),
+          segments: agreementSegments(labels),
+          progress: labels.length > 10 ? [`${verified} of ${labels.length} verified`, daysLeft].filter(Boolean).join(" · ") : parts.join(" · "),
           label: pill.label,
           pillClass: pill.pillClass,
           href: `/admin/affiliates/accounts?code=${encodeURIComponent(affiliate.code)}&view=agreements`,

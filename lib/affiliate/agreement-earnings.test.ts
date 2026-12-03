@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agreementCutMonths, agreementMonthEarning, agreementMonthPeriods, agreementOverviewPill, agreementPostMonth, postingMonthsOverlap, reservedPostingMonths, type AgreementForEarning, type PostForEarning } from "./agreement-earnings";
+import { agreementCutMonths, agreementMonthEarning, agreementMonthPeriods, agreementOverviewMonth, agreementOverviewPill, agreementPostMonth, postingMonthsOverlap, reservedPostingMonths, upcomingAgreement, type AgreementForEarning, type PostForEarning } from "./agreement-earnings";
 test("a post counts toward one month, and a later publish month wins", () => {
   assert.equal(earn([agreement()], four, "2026-12").verifiedPosts, 0);
   assert.equal(earn([agreement()], four, "2026-12").status, "short");
@@ -40,6 +40,29 @@ test("a new agreement cannot cover a month another agreement already covers", ()
     ["2026-11", "2026-12", "2027-01"],
   );
   assert.deepEqual(reservedPostingMonths([agreement({ id: "live", effectiveOn: "2026-12-01", expiresOn: "2027-01-31" })], "live"), []);
+});
+
+test("a signed agreement that has not started stays visible before its first month", () => {
+  const future = agreement({ id: "next", effectiveOn: "2027-01-01", expiresOn: "2027-04-30" });
+  const later = agreement({ id: "after", effectiveOn: "2027-06-01", expiresOn: "2027-08-31" });
+  const mid = agreement({ id: "mid", effectiveOn: "2026-12-15", expiresOn: "2027-02-28" });
+  assert.equal(upcomingAgreement([future], "abc123", "2026-12")?.id, "next");
+  assert.equal(upcomingAgreement([future], "abc123", "2026-11")?.id, "next");
+  assert.equal(upcomingAgreement([future, later], "abc123", "2026-12")?.id, "next");
+  assert.equal(upcomingAgreement([future], "abc123", "2027-01"), null);
+  assert.equal(upcomingAgreement([mid], "abc123", "2026-12")?.id, "mid");
+  assert.equal(upcomingAgreement([agreement({ status: "awaiting_signature", effectiveOn: "2027-01-01", expiresOn: "2027-04-30" })], "abc123", "2026-12"), null);
+});
+
+test("the overview shows the first posting month from its first day", () => {
+  const future = agreement({ id: "next", effectiveOn: "2027-01-01", expiresOn: "2027-04-30" });
+  const mid = agreement({ id: "mid", effectiveOn: "2026-12-15", expiresOn: "2027-02-28" });
+  assert.deepEqual(agreementOverviewMonth([future], "abc123", "2026-12", "2026-12"), { agreement: future, period: "2027-01", preview: true });
+  assert.deepEqual(agreementOverviewMonth([future], "abc123", "2026-11", "2026-12"), { agreement: null, period: "2026-11", preview: false });
+  assert.equal(agreementOverviewMonth([future], "abc123", "2027-01", "2027-01").preview, false);
+  assert.equal(agreementOverviewMonth([future], "abc123", "2027-01", "2027-01").period, "2027-01");
+  assert.equal(agreementOverviewMonth([mid], "abc123", "2026-12", "2026-12").period, "2027-01");
+  assert.equal(agreementOverviewMonth([agreement({ effectiveOn: "2026-12-01", expiresOn: "2026-12-31" })], "abc123", "2026-12", "2026-12").preview, false);
 });
 
 test("only a month covered from the 1st through the last day is a posting month", () => {

@@ -265,6 +265,7 @@ export default async function AffiliatePostsPage({
     period: string;
     noMonth: boolean;
     slots: ReturnType<typeof agreementMonthBoard>;
+    months: { period: string; monthName: string; slots: ReturnType<typeof agreementMonthBoard> }[];
     guidelines: string;
     pdfHref: string | null;
   } | null = null;
@@ -352,7 +353,7 @@ export default async function AffiliatePostsPage({
           returnTo={query.return === "campaigns" ? "campaigns" : ""}
           posting={posting}
           agreementsUnavailable={agreementsUnavailable}
-          agreementPosts={monthPosts ? { id: monthPosts.id, monthName: monthPosts.monthName, period: monthPosts.period, noMonth: monthPosts.noMonth, slots: monthPosts.slots } : null}
+          agreementPosts={monthPosts ? { id: monthPosts.id, monthName: monthPosts.monthName, period: monthPosts.period, noMonth: monthPosts.noMonth, slots: monthPosts.slots, months: monthPosts.months } : null}
           connectedNetworks={accounts.filter((account) => !account.needsReconnect).map((account) => account.network)}
         />
       ) : null}
@@ -365,15 +366,19 @@ function monthPostList(agreements: Parameters<typeof presentAgreement>[0][], pos
   if (!active) return null;
   const periods = agreementMonthPeriods(active.effectiveValue || null, active.expiresValue || null);
   const period = agreementBoardPeriod(periods, today);
-  const name = monthLabel(period);
+  const board = boardPosts(posts);
+  const months = periods.map((item) => {
+    const name = monthLabel(item);
+    return { period: item, monthName: name, slots: agreementMonthBoard({ agreementId: active.id, postTotal: active.postTotal, period: item, monthLabel: name, posts: board, kinds: active.posts }) };
+  });
+  const shown = months.find((item) => item.period === period);
   return {
     id: active.id,
-    monthName: name,
+    monthName: monthLabel(period),
     period,
     noMonth: !period,
-    slots: period
-      ? agreementMonthBoard({ agreementId: active.id, postTotal: active.postTotal, period, monthLabel: name, posts: boardPosts(posts), kinds: active.posts })
-      : [],
+    slots: shown?.slots ?? [],
+    months,
     guidelines: active.guidelines,
     pdfHref: active.file ? `/affiliates/agreement-file?agreement=${encodeURIComponent(active.id)}` : null,
   };
