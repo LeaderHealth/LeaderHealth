@@ -6,6 +6,7 @@ import { acceptAffiliateAgreementAction, askAgreementQuestionAction, declineAffi
 import { SPONSORSHIP_DISCLOSURE_TERMS } from "@/lib/affiliate/agreement-disclosure";
 import type { AgreementBoardSlot } from "@/lib/affiliate/post-agreement";
 import { AgreementQuestions } from "./AgreementQuestions";
+import { SlidingTabs } from "./SlidingTabs";
 import type { AgreementQuestionView } from "./agreement-types";
 
 export type MyAgreementCard = {
@@ -37,6 +38,8 @@ function isRedirect(error: unknown) {
   return typeof error === "object" && error !== null && "digest" in error && String((error as { digest?: unknown }).digest).startsWith("NEXT_REDIRECT");
 }
 
+const SLOTS_PER_PAGE = 5;
+const pagerButton = "inline-flex h-[42px] items-center rounded-full border border-[#CDBDBA] bg-white px-[18px] text-sm font-medium text-ink transition-colors duration-200 hover:bg-background disabled:cursor-default disabled:text-[#CDBDBA] disabled:hover:bg-white motion-reduce:transition-none";
 const inkButton = "inline-flex h-[50px] items-center justify-center rounded-full px-[26px] text-base font-medium";
 const quietButton = "inline-flex h-[50px] items-center justify-center rounded-full border border-[#CDBDBA] bg-white px-5 text-[15px] font-medium text-ink";
 
@@ -218,6 +221,9 @@ export function AgreementMonthPosts({
   showFooter = true,
   embedded = false,
   onSlot,
+  months = [],
+  period = "",
+  onMonth,
 }: {
   id: string;
   monthName: string;
@@ -228,13 +234,49 @@ export function AgreementMonthPosts({
   showFooter?: boolean;
   embedded?: boolean;
   onSlot?: (slot: AgreementBoardSlot) => void;
+  months?: { period: string; monthName: string }[];
+  period?: string;
+  onMonth?: (period: string) => void;
 }) {
+  const pages = Math.max(1, Math.ceil(slots.length / SLOTS_PER_PAGE));
+  const startPage = () => {
+    const open = slots.findIndex((slot) => slot.actionLabel);
+    return open < 0 ? 0 : Math.floor(open / SLOTS_PER_PAGE);
+  };
+  const [paging, setPaging] = useState(() => ({ period, page: startPage() }));
+  if (paging.period !== period) setPaging({ period, page: startPage() });
+  const setPage = (page: number) => setPaging({ period, page });
+  const current = Math.min(paging.period === period ? paging.page : startPage(), pages - 1);
+  const first = current * SLOTS_PER_PAGE;
+  const shown = slots.slice(first, first + SLOTS_PER_PAGE);
+  const switcher = Boolean(onMonth) && months.length > 1;
   return (
     <div className="flex flex-col gap-4">
       <section aria-labelledby={`posts-${id}`} className={embedded ? "flex flex-col" : "flex flex-col rounded-[26px] bg-white px-5 py-[22px] sm:px-6"}>
-        <h2 id={`posts-${id}`} className={embedded ? "mb-1 text-base font-semibold" : "mb-2.5 text-xl font-semibold"}>{monthName} posts</h2>
+        <div className={`flex flex-wrap items-center gap-3 ${embedded ? "mb-1" : "mb-2.5"}`}>
+          <h2 id={`posts-${id}`} className={`flex-1 ${embedded ? "text-base font-semibold" : "text-xl font-semibold"}`}>{switcher ? "Agreement posts" : `${monthName} posts`}</h2>
+          {pages > 1 ? (
+            <span className="text-sm text-[#4A3A37]">
+              Posts {first + 1}–{first + shown.length} of {slots.length}
+            </span>
+          ) : null}
+        </div>
+        {switcher ? (
+          <div className="mb-3">
+            <SlidingTabs
+              variant="segment"
+              label="Agreement month"
+              items={months.map((month) => ({
+                id: month.period,
+                label: month.monthName,
+                current: month.period === period,
+                onSelect: () => onMonth?.(month.period),
+              }))}
+            />
+          </div>
+        ) : null}
         {noMonth ? <p className="text-[15px] text-[#4A3A37]">These dates don’t include a full month, so there is no monthly post set.</p> : null}
-        {slots.map((slot) => {
+        {shown.map((slot) => {
           const viewOnly = Boolean(onSlot) && !slot.actionLabel;
           return (
             <div key={slot.id} className="border-t border-[#F0E8E6]">
@@ -270,6 +312,17 @@ export function AgreementMonthPosts({
             </div>
           );
         })}
+        {pages > 1 ? (
+          <nav aria-label={`${monthName} post pages`} className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F0E8E6] pt-3.5">
+            <button type="button" onClick={() => setPage(current - 1)} disabled={current === 0} className={pagerButton}>
+              Previous
+            </button>
+            <span className="text-sm text-[#4A3A37]" aria-live="polite">Page {current + 1} of {pages}</span>
+            <button type="button" onClick={() => setPage(current + 1)} disabled={current >= pages - 1} className={pagerButton}>
+              Next
+            </button>
+          </nav>
+        ) : null}
       </section>
       {showFooter ? (
         <section className="flex flex-wrap items-center gap-3.5 rounded-[24px] bg-white px-6 py-[18px]">
@@ -293,8 +346,8 @@ function CampaignPrice({ amount }: { amount: string }) {
 
 function Active({ card }: { card: MyAgreementCard }) {
   return (
-    <div className="flex flex-col gap-5">
-      <section className="flex flex-wrap items-center gap-5 rounded-[26px] bg-white px-5 py-[22px] sm:px-6">
+    <section className="flex flex-col gap-5 rounded-[26px] bg-white px-5 py-[22px] sm:px-6">
+      <div className="flex flex-wrap items-center gap-5">
         <div className="flex min-w-[240px] flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="text-[22px] font-medium">{card.title || "Agreement"}</span>
@@ -309,21 +362,21 @@ function Active({ card }: { card: MyAgreementCard }) {
           </div>
           <span className="text-right text-[13px] text-[#4A3A37]">{card.payText}</span>
         </div>
-      </section>
+      </div>
       <CampaignPrice amount={card.campaignPay} />
-      <section className="flex flex-wrap items-center gap-3.5 rounded-[24px] bg-white px-6 py-[18px]">
+      <div className="flex flex-wrap items-center gap-3.5 border-t border-[#F0E8E6] pt-4">
         <span className="min-w-[240px] flex-1 text-[15px] text-[#4A3A37]">{card.guidelines ? `Guidelines: ${card.guidelines}` : "The guidelines are in the agreement PDF."}</span>
         {card.pdfHref ? <a href={card.pdfHref} className="text-sm underline">Open agreement PDF</a> : null}
-      </section>
+      </div>
       {card.signatureHref ? (
-        <section className="flex flex-wrap items-center gap-4 rounded-[24px] bg-white px-6 py-[18px]">
+        <div className="flex flex-wrap items-center gap-4 border-t border-[#F0E8E6] pt-4">
           <span className="text-[15px] font-semibold">Your signature</span>
           {/* The signature is a private file served only to this affiliate, so the image optimizer must not fetch it. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={card.signatureHref} alt="Your signature on this agreement" className="h-16 w-auto rounded-lg border border-[#E8DEDC] bg-white" />
-        </section>
+        </div>
       ) : null}
-    </div>
+    </section>
   );
 }
 

@@ -2,7 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { motion, useReducedMotion, type Variants } from "framer-motion";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { BackToSite } from "./BackToSite";
 
 type Role = "affiliate" | "admin";
 type Method = "password" | "link" | "reset";
@@ -19,6 +22,21 @@ function fieldClass(invalid: boolean) {
 const primaryButtonClass = `inline-flex h-14 w-full items-center justify-center rounded-full bg-[#33130F] px-5 text-base font-medium text-white hover:bg-[#4A1E19] ${focusRing}`;
 const secondaryButtonClass = `inline-flex h-14 w-full items-center justify-center rounded-full border border-[#CDBDBA] bg-white px-5 text-base font-medium text-[#33130F] hover:bg-[#F5F0EF] ${focusRing}`;
 const textLinkClass = `font-medium text-[#33130F] underline underline-offset-4 hover:text-[#5A2A24] ${focusRing}`;
+
+const swapEase = [0.22, 1, 0.36, 1] as const;
+const swap: Variants = {
+  hidden: { opacity: 0, y: 14, filter: "blur(4px)" },
+  shown: (delay: number) => ({ opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.42, delay, ease: swapEase } }),
+  leaving: { opacity: 0, y: -10, filter: "blur(4px)", transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } },
+};
+
+let switchedPortal = false;
+
+function takeSwitchedPortal() {
+  const switched = switchedPortal;
+  switchedPortal = false;
+  return switched;
+}
 
 function emailLooksValid(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
@@ -86,6 +104,29 @@ export function PortalSignIn({
   const other = affiliate
     ? { href: "/admin/affiliates", prompt: "Leader Health team?", label: "Admin sign in" }
     : { href: "/affiliates", prompt: "Affiliate?", label: "Affiliate sign in" };
+  const router = useRouter();
+  const reduceMotion = useReducedMotion();
+  const [arrived] = useState(takeSwitchedPortal);
+  const [leaving, setLeaving] = useState(false);
+  const swapState = leaving ? "leaving" : "shown";
+  const swapStart = arrived && !reduceMotion ? "hidden" : false;
+
+  useEffect(() => {
+    router.prefetch(other.href);
+  }, [router, other.href]);
+
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(() => router.push(other.href), reduceMotion ? 0 : 190);
+    return () => window.clearTimeout(timer);
+  }, [leaving, reduceMotion, router, other.href]);
+
+  function switchPortal(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    switchedPortal = true;
+    setLeaving(true);
+  }
 
   function updateEmail(value: string) {
     setDraftEmail(value);
@@ -97,13 +138,20 @@ export function PortalSignIn({
     <div className="flex min-h-dvh flex-col bg-[#F5F0EF] text-[#2A1714] min-[1100px]:flex-row">
       <section
         aria-label="Leader Health"
-        className="relative flex flex-col overflow-hidden bg-[radial-gradient(120%_90%_at_20%_15%,#F7F3F5_0%,#E7E0D0_48%,#DBD4BD_100%)] px-6 pt-24 pb-5 text-[#331110] min-[765px]:px-10 min-[765px]:pt-32 min-[765px]:pb-10 min-[1100px]:min-h-dvh min-[1100px]:flex-1 min-[1100px]:basis-[560px] min-[1100px]:p-12"
+        className="relative flex flex-col overflow-hidden bg-[radial-gradient(120%_90%_at_20%_15%,#F7F3F5_0%,#E7E0D0_48%,#DBD4BD_100%)] px-6 pt-8 pb-5 text-[#331110] min-[765px]:px-10 min-[765px]:pt-10 min-[765px]:pb-10 min-[1100px]:min-h-dvh min-[1100px]:flex-1 min-[1100px]:basis-[560px] min-[1100px]:p-12"
       >
         <div
           aria-hidden
           className="pointer-events-none absolute -right-[140px] -bottom-[160px] size-[380px] rounded-full border border-[rgba(51,17,16,0.12)] shadow-[0_0_0_48px_rgba(51,17,16,0.04),0_0_0_96px_rgba(51,17,16,0.03)] min-[1100px]:-right-[180px] min-[1100px]:-bottom-[180px] min-[1100px]:size-[560px] min-[1100px]:shadow-[0_0_0_64px_rgba(51,17,16,0.04),0_0_0_128px_rgba(51,17,16,0.03)]"
         />
-        <div className="relative flex flex-col justify-center gap-3 min-[765px]:gap-4 min-[1100px]:flex-1">
+        <BackToSite className="relative mb-8 min-[1100px]:mb-0" />
+        <motion.div
+          variants={swap}
+          custom={0}
+          initial={swapStart}
+          animate={swapState}
+          className="relative flex flex-col justify-center gap-3 min-[765px]:gap-4 min-[1100px]:flex-1"
+        >
           <div className="flex items-center gap-2">
             <Image
               src="/images/lh-logo-brown.png"
@@ -120,12 +168,12 @@ export function PortalSignIn({
           <p className="max-w-[16em] text-[28px] leading-[1.2] font-medium tracking-[-0.02em] text-balance min-[765px]:text-[40px] min-[1100px]:max-w-[12em] min-[1100px]:text-5xl">
             {affiliate ? "Share Leader Health. Track every visit, post and payout." : "Run the affiliate program in one place."}
           </p>
-        </div>
+        </motion.div>
         <span className="relative mt-4 text-[13px] text-[#331110]/70 min-[765px]:mt-8 min-[1100px]:absolute min-[1100px]:bottom-24 min-[1100px]:left-12 min-[1100px]:mt-0">© 2026 Leader Health</span>
       </section>
 
-      <section aria-label={affiliate ? "Welcome back, partner" : "Admin sign in"} className="flex flex-1 items-start justify-center bg-white px-6 pt-6 pb-28 min-[765px]:px-12 min-[765px]:py-12 min-[1100px]:basis-[560px] min-[1100px]:items-center min-[1100px]:p-12">
-        <div className="flex w-full max-w-[400px] flex-col gap-8">
+      <section aria-label={affiliate ? "Welcome back, partner" : "Admin sign in"} className="flex flex-1 items-start justify-center bg-white px-6 pt-6 pb-10 min-[765px]:px-12 min-[765px]:py-12 min-[1100px]:basis-[560px] min-[1100px]:items-center min-[1100px]:p-12">
+        <motion.div variants={swap} custom={0.07} initial={swapStart} animate={swapState} className="flex w-full max-w-[400px] flex-col gap-8">
           {ready ? (
             view === "sent" && recoveryAction ? (
               <SentView
@@ -198,7 +246,7 @@ export function PortalSignIn({
           <div className="flex flex-col gap-2 border-t border-[#F0E8E6] pt-6 text-sm text-[#4A3A37]">
             <span>
               {other.prompt}{" "}
-              <Link href={other.href} className={textLinkClass}>
+              <Link href={other.href} onClick={switchPortal} className={textLinkClass}>
                 {other.label}
               </Link>
             </span>
@@ -209,12 +257,12 @@ export function PortalSignIn({
               <Link href="/affiliates/terms" className={`text-[#6B5A57] hover:text-[#33130F] ${focusRing}`}>
                 Terms of Service
               </Link>
-              <a href="mailto:help@myleaderhealth.com" className={`text-[#6B5A57] hover:text-[#33130F] ${focusRing}`}>
+              <Link href="/contact-us" className={`text-[#6B5A57] hover:text-[#33130F] ${focusRing}`}>
                 Contact support
-              </a>
+              </Link>
             </span>
           </div>
-        </div>
+        </motion.div>
       </section>
     </div>
   );
@@ -373,7 +421,7 @@ function SignInView({
       </div>
       <div className="flex flex-col gap-4">
         <button type="submit" className={primaryButtonClass}>
-          {affiliate ? "Log in to dashboard" : "Sign in"}
+          Sign in
         </button>
         {linkAction ? (
           <>

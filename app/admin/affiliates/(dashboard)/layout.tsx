@@ -10,7 +10,10 @@ import { listOpenApplications } from "@/lib/affiliate/applications";
 import { memo } from "@/lib/affiliate/memo";
 import { affiliateFirebaseConfigured } from "@/lib/affiliate/firebase";
 import { loadContentSubmissions } from "@/lib/affiliate/post-review";
-import { adminHasFullAccess, adminSessionActor } from "@/lib/affiliate/session";
+import { adminHasFullAccess, adminSessionActor, welcomePending } from "@/lib/affiliate/session";
+import { BackToSite } from "@/components/affiliate/BackToSite";
+import { DashboardWash } from "@/components/affiliate/DashboardWash";
+import { WelcomeArrival } from "@/components/affiliate/WelcomeArrival";
 import { logoutAffiliateAdmin } from "../actions";
 
 export const runtime = "nodejs";
@@ -104,13 +107,19 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
     },
   ];
   const profileRole = actor.role === "owner" ? "Main admin" : actor.role === "admin" ? "Admin" : "Sub admin";
+  const welcome = await welcomePending();
 
   return (
-    <section className="bg-background px-4 pt-32 pb-[calc(max(0.5rem,env(safe-area-inset-bottom))+7.5rem)] text-ink sm:px-6 min-[765px]:pb-20">
+    <WelcomeArrival name={admin?.name || "there"} welcome={welcome}>
+    <section className="relative isolate px-4 pt-8 pb-[calc(max(0.5rem,env(safe-area-inset-bottom))+3rem)] text-ink sm:px-6 sm:pt-10 sm:pb-16">
+      <DashboardWash />
       <div className="mx-auto max-w-[96rem]">
-        <h1>
-          <PortalBrand badge="Admin" />
-        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1>
+            <PortalBrand badge="Admin" />
+          </h1>
+          <BackToSite />
+        </div>
         <p className="mt-4 max-w-2xl text-taupe">
           Manage affiliate accounts, content, stats, payouts, and settings.
         </p>
@@ -118,7 +127,7 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
         {affiliateFirebaseConfigured() ? (
           <div className="mt-8 xl:grid xl:grid-cols-[minmax(18rem,max-content)_minmax(0,1fr)] xl:gap-8">
             <div className="z-20 xl:self-stretch">
-              <div className="flex flex-col gap-4 xl:sticky xl:top-28">
+              <div className="flex flex-col gap-4 xl:sticky xl:top-6">
                 {admin ? (
                   <ProfileCard
                     name={admin.name}
@@ -143,5 +152,6 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
         )}
       </div>
     </section>
+    </WelcomeArrival>
   );
 }

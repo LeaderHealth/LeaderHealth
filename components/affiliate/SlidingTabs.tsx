@@ -42,12 +42,22 @@ function motionReduced() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+const EXIT_MS = 150;
+
+function panelKey(href: string) {
+  const url = new URL(href, window.location.origin);
+  const campaign = url.searchParams.get("campaign");
+  return campaign ? `${url.pathname}?campaign=${campaign}` : url.pathname;
+}
+
 export function TabPanel({
   tabKey,
+  exitOnSwitch = false,
   className = "",
   children,
 }: {
   tabKey: string;
+  exitOnSwitch?: boolean;
   sync?: boolean;
   className?: string;
   children: ReactNode;
@@ -57,7 +67,28 @@ export function TabPanel({
   const promoting = useRef(false);
   const [shown, setShown] = useState({ key: tabKey, node: children });
   const [shift, setShift] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const leftAt = useRef(0);
   const arriving = tabKey !== shown.key;
+
+  useEffect(() => {
+    if (!exitOnSwitch) return;
+    function onSwitch(event: Event) {
+      const href = (event as CustomEvent<string>).detail;
+      if (!href || panelKey(href) === shownKey.current) return;
+      leftAt.current = performance.now();
+      setLeaving(true);
+    }
+    window.addEventListener(TAB_SWITCH, onSwitch);
+    return () => window.removeEventListener(TAB_SWITCH, onSwitch);
+  }, [exitOnSwitch]);
+
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(() => setLeaving(false), 8000);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
+
   useLayoutEffect(() => {
     if (promoting.current) return;
     const probe = probeRef.current;
@@ -72,21 +103,28 @@ export function TabPanel({
     const reduce = motionReduced();
     const nextKey = tabKey;
     const nextNode = children;
+    const exitLeft = leftAt.current ? EXIT_MS - (performance.now() - leftAt.current) : 0;
     promoting.current = true;
-    queueMicrotask(() => {
+    const promote = () => {
       promoting.current = false;
+      leftAt.current = 0;
       shownKey.current = nextKey;
       setShown({ key: nextKey, node: nextNode });
+      setLeaving(false);
       if (reduce) return;
       setShift(true);
       requestAnimationFrame(() => {
         requestAnimationFrame(() => setShift(false));
       });
-    });
+    };
+    if (exitLeft > 0 && !reduce) window.setTimeout(promote, exitLeft);
+    else queueMicrotask(promote);
   }, [tabKey, children]);
   const motion = shift
-    ? "translate-y-1 transition-none"
-    : "translate-y-0 transition-transform duration-[120ms] ease-out motion-reduce:transition-none";
+    ? "translate-y-2 opacity-0 transition-none"
+    : leaving
+      ? "-translate-y-1 opacity-0 transition-[opacity,translate] duration-[150ms] ease-out motion-reduce:transition-none"
+      : "translate-y-0 opacity-100 transition-[opacity,translate] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none";
   return (
     <>
       <div className={`${className} ${motion}`.trim()}>{arriving ? shown.node : children}</div>

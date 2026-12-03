@@ -121,6 +121,32 @@ export function agreementForMonth<T extends AgreementForEarning>(agreements: rea
   return matches.find((agreement) => agreement.current) ?? [...matches].sort((left, right) => (right.effectiveOn ?? "").localeCompare(left.effectiveOn ?? ""))[0];
 }
 
+export function agreementOverviewMonth<T extends AgreementForEarning>(
+  agreements: readonly T[],
+  code: string,
+  viewedPeriod: string,
+  currentPeriod: string,
+): { agreement: T | null; period: string; preview: boolean } {
+  const active = agreementForMonth(agreements, code, viewedPeriod);
+  if (active) return { agreement: active, period: viewedPeriod, preview: false };
+  if (viewedPeriod !== currentPeriod) return { agreement: null, period: viewedPeriod, preview: false };
+  const next = upcomingAgreement(agreements, code, viewedPeriod);
+  const first = next ? (agreementMonthPeriods(next.effectiveOn, next.expiresOn)[0] ?? "") : "";
+  if (!next || !first) return { agreement: null, period: viewedPeriod, preview: false };
+  return { agreement: next, period: first, preview: true };
+}
+
+export function upcomingAgreement<T extends AgreementForEarning>(agreements: readonly T[], code: string, period: string): T | null {
+  const later = agreements.filter((agreement) => {
+    if (agreement.code !== code || agreement.status !== "signed" || inForce(agreement, period)) return false;
+    const start = agreement.effectiveOn ?? agreement.signedAt?.slice(0, 10) ?? "";
+    if (!isDate(start)) return false;
+    const first = agreementMonthPeriods(start, termEnd(agreement))[0] ?? "";
+    return first > period || (start.slice(0, 7) === period && start > `${period}-01`);
+  });
+  return later.sort((left, right) => (left.effectiveOn ?? "").localeCompare(right.effectiveOn ?? ""))[0] ?? null;
+}
+
 export function agreementPostMonth(post: { publishedAt: string | null; submittedAt: string | null; postingMonth?: string | null }) {
   const published = post.publishedAt ? eventPeriod(post.publishedAt) : "";
   if (published) return published;

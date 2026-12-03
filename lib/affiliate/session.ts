@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
+import { WELCOME_COOKIE } from "./welcome";
 import { browserLabelFromAgent } from "./browser-label";
 import { normalizeAffiliateCode, normalizeAffiliateEmail } from "./code";
 import { activeDashboardSession, createDashboardSession, type DashboardRole } from "./dashboard-sessions";
@@ -174,7 +175,19 @@ async function remember(name: string, token: string | null, maxAge: number) {
   if (!token) return false;
   const jar = await cookies();
   jar.set(name, token, sessionCookieOptions(maxAge));
+  jar.set(WELCOME_COOKIE, "1", {
+    httpOnly: false,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 30,
+  });
   return true;
+}
+
+export async function welcomePending() {
+  const jar = await cookies();
+  return jar.get(WELCOME_COOKIE)?.value === "1";
 }
 
 export async function adminSessionActor(): Promise<AdminActor | null> {
@@ -220,6 +233,7 @@ export async function setSubAdminSession(id: string, rememberDevice = false) {
 export async function clearAdminSession() {
   const jar = await cookies();
   jar.delete(ADMIN_COOKIE);
+  jar.delete(WELCOME_COOKIE);
 }
 
 export async function portalAffiliateCode() {
@@ -246,4 +260,5 @@ export async function setPortalSession(code: string, rememberDevice = false) {
 export async function clearPortalSession() {
   const jar = await cookies();
   jar.delete(PORTAL_COOKIE);
+  jar.delete(WELCOME_COOKIE);
 }
