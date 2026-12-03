@@ -57,16 +57,17 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
   ]);
   const reviewBadge = waitingPosts > 0 ? waitingPosts : undefined;
   const nav: AreaNavItem[] = [
-    { href: overview, label: "Overview", active: [overview] },
+    { href: overview, label: "Overview", icon: "overview", active: [overview] },
     {
       href: accounts,
       label: "Affiliates",
+      icon: "affiliates",
       active: [accounts, applications, pendingApplications, "/admin/affiliates/add", promoCodes, trackingLinks],
     },
-    { href: submissions, label: "Content", active: [submissions, pending, published, campaigns, campaignNew], badge: reviewBadge },
-    { href: social, label: "Stats", active: [roi, social, website, orders] },
-    { href: payouts, label: "Payouts", active: [payouts] },
-    { href: records, label: "Settings", active: [records, compliance, team, payments] },
+    { href: submissions, label: "Content", icon: "content", active: [submissions, pending, published, campaigns, campaignNew], badge: reviewBadge },
+    { href: social, label: "Stats", icon: "stats", active: [roi, social, website, orders] },
+    { href: payouts, label: "Payouts", icon: "payouts", active: [payouts] },
+    { href: records, label: "Settings", icon: "settings", active: [records, compliance, team, payments] },
   ];
   const groups: DashboardGroup[] = [
     {

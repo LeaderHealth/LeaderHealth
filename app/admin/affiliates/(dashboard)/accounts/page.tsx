@@ -29,6 +29,7 @@ import {
 import { AccountAgreement } from "@/components/affiliate/AccountAgreement";
 import { SlidingTabs, TabPanel } from "@/components/affiliate/SlidingTabs";
 import { AccountReports } from "@/components/affiliate/AccountReports";
+import { MonthStepper } from "@/components/affiliate/MonthStepper";
 import { AccountTracking } from "@/components/affiliate/AccountTracking";
 import { checkoutMonthBounds, countCheckoutsIn } from "@/components/affiliate/UnfinishedCheckoutsTile";
 import { loadAffiliateAgreements, type AffiliateAgreement } from "@/lib/affiliate/agreements";
@@ -157,21 +158,6 @@ function Count({ value, tone = "" }: { value: number | null; tone?: string }) {
     <span role="cell" className={`text-right text-[15px] tabular-nums ${value ? tone : zero}`}>
       {value == null ? "—" : value}
     </span>
-  );
-}
-
-function MonthStep({ href, label, direction }: { href: string | null; label: string; direction: "previous" | "next" }) {
-  const icon = (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={direction === "previous" ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6"} />
-    </svg>
-  );
-  const className = `flex size-8 items-center justify-center rounded-full ${focusRing}`;
-  if (!href) return <span aria-hidden="true" className={`${className} text-[#CDBDBA]`}>{icon}</span>;
-  return (
-    <Link href={href} aria-label={label} className={`${className} text-ink hover:bg-[#F7F3F2]`}>
-      {icon}
-    </Link>
   );
 }
 
@@ -1006,16 +992,19 @@ export default async function AffiliateAccountsPage({
         ) : null}
 
         <section aria-labelledby="month-title" className="flex flex-col gap-3.5 rounded-[24px] bg-white px-6 py-[22px]">
-          <div className="flex items-baseline gap-2.5">
-            <h3 id="month-title" className="flex-1 text-lg font-semibold">
-              {selectedPeriod === currentPeriod ? "This month" : "Past month"}
-            </h3>
-            <div className="flex items-center gap-1 text-sm text-[#4A3A37]">
-              <MonthStep href={olderMonth ? monthPage(olderMonth) : null} label={olderMonth ? `Show ${formatPayoutMonth(olderMonth)}` : "No earlier month"} direction="previous" />
-              <span className="min-w-[8.5rem] text-center">{formatPayoutMonth(selectedPeriod)}</span>
-              <MonthStep href={newerMonth ? monthPage(newerMonth) : null} label={newerMonth ? `Show ${formatPayoutMonth(newerMonth)}` : "Already on the current month"} direction="next" />
-            </div>
-          </div>
+          <MonthStepper
+            period={selectedPeriod}
+            month={formatPayoutMonth(selectedPeriod)}
+            older={olderMonth ? { href: monthPage(olderMonth), month: formatPayoutMonth(olderMonth) } : null}
+            newer={newerMonth ? { href: monthPage(newerMonth), month: formatPayoutMonth(newerMonth) } : null}
+            olderEmpty="No earlier month"
+            newerEmpty="Already on the current month"
+            heading={
+              <h3 id="month-title" className="flex-1 text-lg font-semibold">
+                {selectedPeriod === currentPeriod ? "This month" : "Past month"}
+              </h3>
+            }
+          >
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <Tile label="Link visits" value={monthVisits == null ? "—" : String(monthVisits)} note="Tracking and promo links. Not the verified link clicks used for pay." />
             <Tile
@@ -1037,6 +1026,7 @@ export default async function AffiliateAccountsPage({
             <Tile label="Earned" value={money(thisMonth)} note={earnedNote} />
             <Tile label="Approved, not sent" value={monthApproved == null ? "—" : formatCents(monthApproved)} note={monthApproved ? "Not sent yet" : "Nothing waiting to send"} />
           </div>
+          </MonthStepper>
         </section>
 
         <div className="flex flex-col gap-[18px] lg:flex-row lg:items-start">

@@ -1,11 +1,88 @@
 "use client";
 
+import { motion, useReducedMotion } from "framer-motion";
 import Image from "next/image";
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { createPortal } from "react-dom";
+import { markPortalArrival } from "./portal-arrival";
+import { firstName } from "./WelcomeArrival";
 import { PasswordInput } from "@/components/affiliate/PasswordInput";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import type { PasswordChangeState } from "@/app/affiliates/actions";
+
+const leaveEase = [0.22, 1, 0.36, 1] as const;
+
+function SignOutForm({ name, signOut }: { name: string; signOut: () => Promise<void> }) {
+  const reduce = useReducedMotion();
+  const [leaving, setLeaving] = useState(false);
+  const [, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (!leaving) return;
+    const run = window.setTimeout(() => startTransition(() => signOut()), reduce ? 1000 : 1500);
+    const recover = window.setTimeout(() => setLeaving(false), 10000);
+    return () => {
+      window.clearTimeout(run);
+      window.clearTimeout(recover);
+    };
+  }, [leaving, reduce, signOut]);
+
+  function leave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (leaving) return;
+    markPortalArrival();
+    setLeaving(true);
+  }
+
+  return (
+    <form action={signOut} onSubmit={leave}>
+      <button
+        type="submit"
+        disabled={leaving}
+        className="inline-flex min-h-11 w-full items-center justify-center rounded-full border border-ink/20 bg-white px-5 text-sm font-medium text-ink hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-default md:w-auto md:px-6 xl:w-full"
+      >
+        {leaving ? "Signing out…" : "Sign out"}
+      </button>
+      {leaving
+        ? createPortal(
+            <motion.div
+              role="status"
+              aria-live="polite"
+              className="fixed inset-0 z-[90] flex items-center justify-center overflow-hidden bg-background px-6"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: reduce ? 0 : 0.42, ease: leaveEase }}
+            >
+              <motion.span
+                aria-hidden="true"
+                className="absolute top-[10%] left-[calc(50%-220px)] h-[440px] w-[440px] rounded-full bg-[#f2c6c3] blur-3xl"
+                initial={{ opacity: 0, scale: 0.85 }}
+                animate={{ opacity: 0.85, scale: 1 }}
+                transition={{ duration: reduce ? 0 : 0.7, ease: leaveEase }}
+              />
+              <motion.div
+                className="relative text-center"
+                initial={reduce ? false : { opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.42, delay: 0.08, ease: leaveEase }}
+              >
+                <p className="text-[22px] font-semibold tracking-[0.16em] text-brown uppercase">See you soon</p>
+                <p className="mt-4 font-serif-italic text-[clamp(5.5rem,11vw,8.5rem)] leading-none text-ink">{firstName(name)}</p>
+                <motion.span
+                  aria-hidden="true"
+                  className="mx-auto mt-5 block h-[3px] w-16 origin-center rounded-full bg-accent"
+                  initial={reduce ? false : { scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{ duration: 0.45, delay: 0.28, ease: leaveEase }}
+                />
+              </motion.div>
+            </motion.div>,
+            document.body,
+          )
+        : null}
+    </form>
+  );
+}
 
 function ChangePasswordForm({
   action,
@@ -184,14 +261,7 @@ export function ProfileCard({
           </div>
         </div>
         <div className="flex flex-col gap-3 md:shrink-0">
-          <form action={signOut}>
-            <button
-              type="submit"
-              className="inline-flex min-h-11 w-full items-center justify-center rounded-full border border-ink/20 bg-white px-5 text-sm font-medium text-ink hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink md:w-auto md:px-6 xl:w-full"
-            >
-              Sign out
-            </button>
-          </form>
+          <SignOutForm name={name} signOut={signOut} />
           {changePassword ? <ChangePasswordForm action={changePassword} /> : null}
         </div>
       </div>

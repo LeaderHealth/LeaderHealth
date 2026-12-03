@@ -100,12 +100,12 @@ export default async function AffiliateDashboardLayout({ children }: { children:
   const createItem: AreaNavItem = { href: createPost, label: "Create post" };
   const submissionsItem: AreaNavItem = { href: submissions, label: "My posts", badge: submissionBadge };
   const nav: AreaNavItem[] = [
-    { href: overview, label: "Overview", active: [overview] },
-    { href: marketingTools, label: "My marketing tools", active: [marketingTools, "/affiliates/tracking-link"] },
-    { href: agreementWaiting ? AFFILIATE_AGREEMENTS_PATH : submissions, label: "Content", active: [submissions, createPost, myCampaigns, agreements], badge: submissionBadge },
-    { href: stats, label: "Stats", active: [stats] },
-    { href: payments, label: "Payouts", active: [payments, orders] },
-    { href: connected, label: "Settings", active: [legacyCompliance, connected] },
+    { href: overview, label: "Overview", icon: "overview", active: [overview] },
+    { href: marketingTools, label: "My marketing tools", icon: "marketing", active: [marketingTools, "/affiliates/tracking-link"] },
+    { href: agreementWaiting ? AFFILIATE_AGREEMENTS_PATH : submissions, label: "Content", icon: "content", active: [submissions, createPost, myCampaigns, agreements], badge: submissionBadge },
+    { href: stats, label: "Stats", icon: "stats", active: [stats] },
+    { href: payments, label: "Payouts", icon: "payouts", active: [payments, orders] },
+    { href: connected, label: "Settings", icon: "settings", active: [legacyCompliance, connected] },
   ];
   const groups: DashboardGroup[] = [
     {

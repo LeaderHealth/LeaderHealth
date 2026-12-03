@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { RecordsBody, RecordsForm, RecordsLink, RecordsSubmit, RecordsSwitchProvider } from "@/components/affiliate/RecordsFilter";
 import { listSubAdmins } from "@/lib/affiliate/admins";
 import { normalizeAffiliateCode } from "@/lib/affiliate/code";
 import { loadComplianceEvents } from "@/lib/affiliate/compliance-log";
@@ -117,13 +118,14 @@ export default async function ComplianceRecordsPage({
   };
 
   return (
+    <RecordsSwitchProvider>
     <div className="space-y-4">
       <section className="rounded-[28px] bg-white p-4 sm:p-8">
         <h2 className="text-2xl font-medium">Compliance records</h2>
         <p className="mt-2 max-w-2xl text-sm text-brown">
           Account changes, payment authorizations, marketing reports, disclosure reviews, and correction requests. Records are kept and are not edited.
         </p>
-        <form action="/admin/affiliates/records" className="mt-6 grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+        <RecordsForm action="/admin/affiliates/records" className="mt-6 grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
           {search ? <input type="hidden" name="q" value={search} /> : null}
           <label className="block text-sm font-medium text-ink">
             Person
@@ -156,10 +158,8 @@ export default async function ComplianceRecordsPage({
               ))}
             </select>
           </label>
-          <button type="submit" className={buttonClass}>
-            Filter
-          </button>
-        </form>
+          <RecordsSubmit className={buttonClass}>Filter</RecordsSubmit>
+        </RecordsForm>
       </section>
       <section className="min-w-0 rounded-[28px] bg-white" aria-labelledby="compliance-events-title">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 pt-4">
@@ -173,7 +173,7 @@ export default async function ComplianceRecordsPage({
               </p>
             ) : null}
           </div>
-          <form action="/admin/affiliates/records" role="search" aria-label="Search history" className="flex w-full min-w-0 gap-2 sm:w-auto">
+          <RecordsForm action="/admin/affiliates/records" role="search" aria-label="Search history" className="flex w-full min-w-0 gap-2 sm:w-auto">
             {query.who && person ? <input type="hidden" name="who" value={query.who} /> : null}
             {action ? <input type="hidden" name="action" value={action} /> : null}
             <input
@@ -186,16 +186,15 @@ export default async function ComplianceRecordsPage({
               placeholder="Search events"
               className="min-h-11 w-full min-w-0 rounded-full border border-ink/15 bg-white px-4 text-sm text-ink placeholder:text-brown focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:w-72"
             />
-            <button type="submit" className={buttonClass}>
-              Search
-            </button>
+            <RecordsSubmit className={buttonClass}>Search</RecordsSubmit>
             {search ? (
-              <Link href={pageHref(1, false)} className="inline-flex min-h-11 items-center px-2 text-sm text-ink underline underline-offset-4">
+              <RecordsLink href={pageHref(1, false)} className="inline-flex min-h-11 items-center px-2 text-sm text-ink underline underline-offset-4">
                 Clear
-              </Link>
+              </RecordsLink>
             ) : null}
-          </form>
+          </RecordsForm>
         </div>
+        <RecordsBody view={pageHref(page)}>
         {loadError ? <p className="px-4 py-6 text-sm text-ink">{loadError}</p> : null}
         {!loadError && events.length === 0 ? <p className="px-4 py-6 text-sm text-brown">No records yet.</p> : null}
         {!loadError && events.length > 0 && matches.length === 0 ? (
@@ -265,7 +264,9 @@ export default async function ComplianceRecordsPage({
             )}
           </nav>
         ) : null}
+        </RecordsBody>
       </section>
     </div>
+    </RecordsSwitchProvider>
   );
 }

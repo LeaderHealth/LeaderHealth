@@ -4,11 +4,13 @@ import Link from "next/link";
 import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { NavIcon, type NavIconName } from "./NavIcon";
 import { beginSectionSwitch } from "./SlidingTabs";
 
 export type AreaNavItem = {
   href: string;
   label: string;
+  icon?: NavIconName;
   badge?: number;
   disabled?: boolean;
   hint?: string;
@@ -84,6 +86,7 @@ function NavLink({
   }`;
   const content = (
     <span className="flex min-w-0 items-center gap-2">
+      {item.icon ? <NavIcon name={item.icon} className="mr-1" /> : null}
       <span>{item.label}</span>
       {item.badge ? <span className="rounded-full bg-rose px-2 py-0.5 text-[11px] font-semibold text-ink">{item.badge}</span> : null}
     </span>
@@ -152,7 +155,10 @@ function MenuSwitch({
         aria-label={label}
         onClick={() => setOpen((value) => !value)}
       >
-        <span className="truncate">{current.label}</span>
+        <span className="flex min-w-0 items-center gap-3">
+          {current.icon ? <NavIcon name={current.icon} /> : null}
+          <span className="truncate">{current.label}</span>
+        </span>
         <svg
           width="14"
           height="14"
@@ -172,7 +178,10 @@ function MenuSwitch({
             }`;
             const content = (
               <>
-                <span className="truncate">{item.label}</span>
+                <span className="flex min-w-0 items-center gap-3">
+                  {item.icon ? <NavIcon name={item.icon} /> : null}
+                  <span className="truncate">{item.label}</span>
+                </span>
                 {item.badge ? <span className="rounded-full bg-rose px-2 py-0.5 text-[11px] font-semibold text-ink">{item.badge}</span> : null}
               </>
             );

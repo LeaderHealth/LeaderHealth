@@ -48,7 +48,9 @@ export type OverviewAgreement = {
   initials: string;
   name: string;
   terms: string;
+  platforms: { name: string; count: number; detail: string }[];
   pips: string[];
+  segments: { label: string; color: string; count: number }[];
   progress: string;
   label: string;
   pillClass: string;
@@ -356,10 +358,35 @@ export function AdminOverviewBoard({
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="text-[15px] font-semibold">{item.name}</span>
                     <span className="text-[13px] text-[#4A3A37]">{item.terms}</span>
+                    {item.platforms.length ? (
+                      <span className="mt-1 flex flex-wrap gap-1">
+                        {item.platforms.map((platform) => (
+                          <span key={platform.name} title={platform.detail} className="rounded-full bg-[#F7F3F2] px-2 py-0.5 text-xs text-[#4A3A37]">
+                            {platform.name} <b className="font-semibold text-[#2A1714] tabular-nums">{platform.count}</b>
+                          </span>
+                        ))}
+                      </span>
+                    ) : null}
                   </span>
                 </span>
-                <span className="flex flex-col gap-1.5">
-                  {item.pips.length ? (
+                <span className="flex min-w-0 flex-col gap-1.5">
+                  {item.pips.length > 10 ? (
+                    <>
+                      <span className="flex h-2.5 gap-0.5 overflow-hidden rounded-full">
+                        {item.segments.map((segment) => (
+                          <span key={segment.label} title={`${segment.label} · ${segment.count}`} className="h-full first:rounded-l-full last:rounded-r-full" style={{ flexGrow: segment.count, background: segment.color }} />
+                        ))}
+                      </span>
+                      <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#4A3A37]">
+                        {item.segments.map((segment) => (
+                          <span key={segment.label} className="inline-flex items-center gap-1.5">
+                            <span className="size-2 shrink-0 rounded-full" style={{ background: segment.color }} />
+                            {segment.label} <b className="font-semibold text-[#2A1714] tabular-nums">{segment.count}</b>
+                          </span>
+                        ))}
+                      </span>
+                    </>
+                  ) : item.pips.length ? (
                     <span className="grid gap-1" style={{ gridTemplateColumns: `repeat(${item.pips.length}, minmax(0, 1fr))` }}>
                       {item.pips.map((color, index) => (
                         <span key={`${item.name}-${index}`} className="h-2.5 rounded-full" style={{ background: color }} />

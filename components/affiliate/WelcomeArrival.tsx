@@ -11,7 +11,7 @@ function clearWelcomeCookie() {
   document.cookie = `${WELCOME_COOKIE}=; Max-Age=0; path=/; SameSite=Lax${secure}`;
 }
 
-function firstName(name: string) {
+export function firstName(name: string) {
   return name.trim().split(/\s+/)[0] || "there";
 }
 
@@ -30,7 +30,7 @@ export function WelcomeArrival({
   useEffect(() => {
     if (!welcome) return;
     clearWelcomeCookie();
-    const backup = window.setTimeout(() => setCover(false), reduced ? 900 : 2400);
+    const backup = window.setTimeout(() => setCover(false), reduced ? 1700 : 3600);
     return () => window.clearTimeout(backup);
   }, [welcome, reduced]);
 
@@ -46,7 +46,7 @@ export function WelcomeArrival({
           className="fixed inset-0 z-[80] flex items-center justify-center overflow-hidden bg-background px-6"
           initial={{ opacity: 1 }}
           animate={{ opacity: 0 }}
-          transition={reduced ? { duration: 0.25, delay: 0.55 } : { delay: 1.15, duration: 0.65, ease }}
+          transition={reduced ? { duration: 0.25, delay: 1.2 } : { delay: 2.2, duration: 0.7, ease }}
           onAnimationComplete={() => setCover(false)}
         >
           <motion.span

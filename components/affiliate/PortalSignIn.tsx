@@ -2,10 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { motion, useReducedMotion, type Variants } from "framer-motion";
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion, type Variants } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { BackToSite } from "./BackToSite";
+import { clearPortalArrival, markPortalArrival, portalArrivalPending } from "./portal-arrival";
 
 type Role = "affiliate" | "admin";
 type Method = "password" | "link" | "reset";
@@ -21,6 +22,7 @@ function fieldClass(invalid: boolean) {
 
 const primaryButtonClass = `inline-flex h-14 w-full items-center justify-center rounded-full bg-[#33130F] px-5 text-base font-medium text-white hover:bg-[#4A1E19] ${focusRing}`;
 const secondaryButtonClass = `inline-flex h-14 w-full items-center justify-center rounded-full border border-[#CDBDBA] bg-white px-5 text-base font-medium text-[#33130F] hover:bg-[#F5F0EF] ${focusRing}`;
+const forgotLinkClass = `text-sm text-[#B0303A] underline decoration-[#B0303A]/40 underline-offset-2 transition-[color,text-decoration-color,text-underline-offset] duration-200 ease-out hover:text-[#8E222B] hover:decoration-current hover:underline-offset-4 ${focusRing}`;
 const textLinkClass = `font-medium text-[#33130F] underline underline-offset-4 hover:text-[#5A2A24] ${focusRing}`;
 
 const swapEase = [0.22, 1, 0.36, 1] as const;
@@ -30,13 +32,13 @@ const swap: Variants = {
   leaving: { opacity: 0, y: -10, filter: "blur(4px)", transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } },
 };
 
-let switchedPortal = false;
+const VIEW_DEPTH: Record<View, number> = { signin: 0, forgot: 1, sent: 2 };
+const viewSlide: Variants = {
+  enter: (dir: number) => ({ opacity: 0, x: dir * 24, filter: "blur(3px)" }),
+  center: { opacity: 1, x: 0, filter: "blur(0px)", transition: { duration: 0.32, ease: swapEase } },
+  exit: (dir: number) => ({ opacity: 0, x: dir * -16, filter: "blur(3px)", transition: { duration: 0.16, ease: [0.4, 0, 1, 1] } }),
+};
 
-function takeSwitchedPortal() {
-  const switched = switchedPortal;
-  switchedPortal = false;
-  return switched;
-}
 
 function emailLooksValid(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
@@ -85,7 +87,12 @@ export function PortalSignIn({
   const canReset = emailLinks && Boolean(resetAction);
   const recovery = canLink || canReset;
   const startingChoice: Choice = initialMethod === "reset" && canReset ? "reset" : "link";
-  const [view, setView] = useState<View>(sent && recovery ? "sent" : !sent && recovery && invalid && initialMethod !== "password" ? "forgot" : "signin");
+  const [view, setViewState] = useState<View>(sent && recovery ? "sent" : !sent && recovery && invalid && initialMethod !== "password" ? "forgot" : "signin");
+  const [viewDir, setViewDir] = useState(1);
+  function setView(next: View) {
+    setViewDir(VIEW_DEPTH[next] >= VIEW_DEPTH[view] ? 1 : -1);
+    setViewState(next);
+  }
   const [choice, setChoice] = useState<Choice>(startingChoice);
   const [showPassword, setShowPassword] = useState(false);
   const [note, setNote] = useState("");
@@ -106,10 +113,14 @@ export function PortalSignIn({
     : { href: "/affiliates", prompt: "Affiliate?", label: "Affiliate sign in" };
   const router = useRouter();
   const reduceMotion = useReducedMotion();
-  const [arrived] = useState(takeSwitchedPortal);
+  const [arrived] = useState(portalArrivalPending);
   const [leaving, setLeaving] = useState(false);
   const swapState = leaving ? "leaving" : "shown";
   const swapStart = arrived && !reduceMotion ? "hidden" : false;
+
+  useEffect(() => {
+    clearPortalArrival();
+  }, []);
 
   useEffect(() => {
     router.prefetch(other.href);
@@ -124,7 +135,7 @@ export function PortalSignIn({
   function switchPortal(event: MouseEvent<HTMLAnchorElement>) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    switchedPortal = true;
+    markPortalArrival();
     setLeaving(true);
   }
 
@@ -173,9 +184,20 @@ export function PortalSignIn({
       </section>
 
       <section aria-label={affiliate ? "Welcome back, partner" : "Admin sign in"} className="flex flex-1 items-start justify-center bg-white px-6 pt-6 pb-10 min-[765px]:px-12 min-[765px]:py-12 min-[1100px]:basis-[560px] min-[1100px]:items-center min-[1100px]:p-12">
+        <LayoutGroup>
         <motion.div variants={swap} custom={0.07} initial={swapStart} animate={swapState} className="flex w-full max-w-[400px] flex-col gap-8">
           {ready ? (
-            view === "sent" && recoveryAction ? (
+            <AnimatePresence mode="wait" initial={false} custom={viewDir}>
+            <motion.div
+              key={view === "sent" && recoveryAction ? "sent" : view === "forgot" && recoveryAction ? "forgot" : "signin"}
+              custom={viewDir}
+              variants={reduceMotion ? undefined : viewSlide}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              layout={reduceMotion ? false : "position"}
+            >
+            {view === "sent" && recoveryAction ? (
               <SentView
                 affiliate={affiliate}
                 email={email}
@@ -235,7 +257,9 @@ export function PortalSignIn({
                   setView("forgot");
                 }}
               />
-            )
+            )}
+            </motion.div>
+            </AnimatePresence>
           ) : (
             <div className="flex flex-col gap-2">
               <h1 className="text-3xl leading-tight font-medium tracking-[-0.01em] min-[765px]:text-4xl">{affiliate ? "Welcome back, partner" : "Admin sign in"}</h1>
@@ -243,7 +267,11 @@ export function PortalSignIn({
             </div>
           )}
 
-          <div className="flex flex-col gap-2 border-t border-[#F0E8E6] pt-6 text-sm text-[#4A3A37]">
+          <motion.div
+            layout={reduceMotion ? false : "position"}
+            transition={{ duration: 0.32, ease: swapEase }}
+            className="flex flex-col gap-2 border-t border-[#F0E8E6] pt-6 text-sm text-[#4A3A37]"
+          >
             <span>
               {other.prompt}{" "}
               <Link href={other.href} onClick={switchPortal} className={textLinkClass}>
@@ -261,8 +289,9 @@ export function PortalSignIn({
                 Contact support
               </Link>
             </span>
-          </div>
+          </motion.div>
         </motion.div>
+        </LayoutGroup>
       </section>
     </div>
   );
@@ -377,11 +406,11 @@ function SignInView({
               Password
             </label>
             {canReset || linkAction ? (
-              <button type="button" onClick={onForgot} className={`text-sm text-[#B0303A] underline ${focusRing}`}>
+              <button type="button" onClick={onForgot} className={forgotLinkClass}>
                 Forgot password?
               </button>
             ) : (
-              <Link href="/contact-us" className={`text-sm text-[#B0303A] underline ${focusRing}`}>
+              <Link href="/contact-us" className={forgotLinkClass}>
                 Forgot password?
               </Link>
             )}
