@@ -17,6 +17,8 @@ import { BackToSite } from "@/components/affiliate/BackToSite";
 import { DashboardWash } from "@/components/affiliate/DashboardWash";
 import { WelcomeArrival } from "@/components/affiliate/WelcomeArrival";
 import { welcomePending } from "@/lib/affiliate/session";
+import { supportNeedsAffiliate } from "@/lib/affiliate/support-rules";
+import { listSupportTickets } from "@/lib/affiliate/support-store";
 import { changeAffiliatePassword, logoutAffiliatePortal } from "../actions";
 import { currentAffiliate } from "../current";
 
@@ -34,6 +36,7 @@ const orders = "/affiliates/orders";
 const agreements = "/affiliates/contracts";
 const legacyCompliance = "/affiliates/compliance";
 const connected = "/affiliates/connect";
+const support = "/affiliates/support";
 
 function needsPostAction(post: { contentStatus: string; publicationStatus: string | null; liveFixNote?: string }) {
   if (post.liveFixNote && post.publicationStatus !== "verification_pending") return true;
@@ -64,9 +67,12 @@ function approvedMessage(posts: { format: PostFormat | null; agreementPlatform: 
 export default async function AffiliateDashboardLayout({ children }: { children: ReactNode }) {
   const affiliate = await currentAffiliate();
   if (!affiliate) redirect("/affiliates");
-  const [ownAgreements, records] = await Promise.all([
+  const [ownAgreements, records, supportReplies] = await Promise.all([
     memo(`agreements:${affiliate.code}`, () => loadAffiliateAgreements(affiliate.code)).catch(() => null),
     memo("campaign-records", () => loadMarketingCampaignRecords()).catch(() => null),
+    memo(`support:${affiliate.code}`, () => listSupportTickets({ code: affiliate.code }))
+      .then((tickets) => tickets.filter(supportNeedsAffiliate).length)
+      .catch(() => 0),
   ]);
   const postsOpen = ownAgreements ? hasAcceptedAgreement(ownAgreements) : false;
   let approvedPosts: { id: string; format: PostFormat | null; agreementPlatform: string }[] = [];
@@ -105,6 +111,7 @@ export default async function AffiliateDashboardLayout({ children }: { children:
     { href: agreementWaiting ? AFFILIATE_AGREEMENTS_PATH : submissions, label: "Content", icon: "content", active: [submissions, createPost, myCampaigns, agreements], badge: submissionBadge },
     { href: stats, label: "Stats", icon: "stats", active: [stats] },
     { href: payments, label: "Payouts", icon: "payouts", active: [payments, orders] },
+    { href: support, label: "Support", icon: "support", active: [support], badge: supportReplies > 0 ? supportReplies : undefined },
     { href: connected, label: "Settings", icon: "settings", active: [legacyCompliance, connected] },
   ];
   const groups: DashboardGroup[] = [
@@ -120,7 +127,7 @@ export default async function AffiliateDashboardLayout({ children }: { children:
     <WelcomeArrival name={affiliate.name} welcome={welcome}>
     <section className="relative isolate px-4 pt-8 pb-[calc(max(0.5rem,env(safe-area-inset-bottom))+3rem)] text-ink sm:px-6 sm:pt-10 sm:pb-16">
       <DashboardWash />
-      <div className="mx-auto max-w-[96rem]">
+      <div className="mx-auto max-w-[112rem]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1>
             <PortalBrand badge="Affiliates" />
@@ -128,7 +135,7 @@ export default async function AffiliateDashboardLayout({ children }: { children:
           <BackToSite />
         </div>
         <p className="mt-4 max-w-2xl text-taupe">
-          See your posts, campaigns, stats, payouts, and settings.
+          See your posts, campaigns, stats, payouts, support, and settings.
         </p>
         <PortalLegalLinks className="mt-3" />
         {approvedPosts.length > 0 ? (

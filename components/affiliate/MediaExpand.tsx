@@ -20,12 +20,14 @@ export function MediaExpand({
   media,
   label,
   className,
+  missing = "This file was not saved with the post.",
   children,
 }: {
   src: string;
   media: "photo" | "video";
   label: string;
   className?: string;
+  missing?: string;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -69,7 +71,7 @@ export function MediaExpand({
                   </svg>
                 </button>
                 {broken ? (
-                  <p className="rounded-2xl bg-white px-6 py-8 text-sm text-ink">This file was not saved with the post.</p>
+                  <p className="rounded-2xl bg-white px-6 py-8 text-sm text-ink">{missing}</p>
                 ) : media === "video" ? (
                   <video src={src} controls autoPlay playsInline onError={() => setBroken(true)} className="max-h-[85dvh] max-w-full rounded-2xl bg-black" />
                 ) : (

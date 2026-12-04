@@ -11,6 +11,8 @@ import { memo } from "@/lib/affiliate/memo";
 import { affiliateFirebaseConfigured } from "@/lib/affiliate/firebase";
 import { loadContentSubmissions } from "@/lib/affiliate/post-review";
 import { adminHasFullAccess, adminSessionActor, welcomePending } from "@/lib/affiliate/session";
+import { supportNeedsAdmin } from "@/lib/affiliate/support-rules";
+import { listSupportTickets } from "@/lib/affiliate/support-store";
 import { BackToSite } from "@/components/affiliate/BackToSite";
 import { DashboardWash } from "@/components/affiliate/DashboardWash";
 import { WelcomeArrival } from "@/components/affiliate/WelcomeArrival";
@@ -39,12 +41,13 @@ const team = "/admin/affiliates/team";
 const payments = "/admin/affiliates/settings/payments";
 const records = "/admin/affiliates/records";
 const compliance = "/admin/affiliates/compliance";
+const support = "/admin/affiliates/support";
 
 export default async function AdminDashboardLayout({ children }: { children: ReactNode }) {
   const actor = await adminSessionActor();
   if (!actor) redirect("/admin/affiliates");
   const fullAccess = adminHasFullAccess(actor);
-  const [waitingPosts, openApplications, admin] = await Promise.all([
+  const [waitingPosts, openApplications, admin, waitingTickets] = await Promise.all([
     memo("submissions:all", () => loadContentSubmissions())
       .then((posts) => posts.filter((post) => post.contentStatus === "submitted").length)
       .catch(() => 0),
@@ -54,6 +57,9 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
           .catch(() => 0)
       : Promise.resolve(0),
     adminAccountProfile(),
+    memo("support:all", () => listSupportTickets())
+      .then((tickets) => tickets.filter(supportNeedsAdmin).length)
+      .catch(() => 0),
   ]);
   const reviewBadge = waitingPosts > 0 ? waitingPosts : undefined;
   const nav: AreaNavItem[] = [
@@ -67,6 +73,7 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
     { href: submissions, label: "Content", icon: "content", active: [submissions, pending, published, campaigns, campaignNew], badge: reviewBadge },
     { href: social, label: "Stats", icon: "stats", active: [roi, social, website, orders] },
     { href: payouts, label: "Payouts", icon: "payouts", active: [payouts] },
+    { href: support, label: "Support", icon: "support", active: [support], badge: waitingTickets > 0 ? waitingTickets : undefined },
     { href: records, label: "Settings", icon: "settings", active: [records, compliance, team, payments] },
   ];
   const groups: DashboardGroup[] = [
@@ -114,7 +121,7 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
     <WelcomeArrival name={admin?.name || "there"} welcome={welcome}>
     <section className="relative isolate px-4 pt-8 pb-[calc(max(0.5rem,env(safe-area-inset-bottom))+3rem)] text-ink sm:px-6 sm:pt-10 sm:pb-16">
       <DashboardWash />
-      <div className="mx-auto max-w-[96rem]">
+      <div className="mx-auto max-w-[112rem]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1>
             <PortalBrand badge="Admin" />
@@ -122,7 +129,7 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
           <BackToSite />
         </div>
         <p className="mt-4 max-w-2xl text-taupe">
-          Manage affiliate accounts, content, stats, payouts, and settings.
+          Manage affiliate accounts, content, stats, payouts, support, and settings.
         </p>
         <PortalLegalLinks className="mt-3" />
         {affiliateFirebaseConfigured() ? (
