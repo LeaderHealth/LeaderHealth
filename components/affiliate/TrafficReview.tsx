@@ -31,7 +31,7 @@ type Day = {
 
 const STATUS: Record<TrafficRowStatus, [string, string, string]> = {
   clear: ["No spike", "#EFEAE9", "#4A3A37"],
-  flagged: ["Needs review", "#FBE3DF", "#9B2C1F"],
+  flagged: ["Needs review", "#FAE3DB", "#9B2C1F"],
 };
 
 function count(value: number) {
@@ -132,7 +132,7 @@ export function TrafficReview({
                   ];
                   return (
                     <div key={bar.date} title={`${bar.label}: ${count(bar.clicks)} counted${bar.excluded ? `, ${count(bar.excluded)} not counted` : ""}`} className="relative flex h-full min-w-0 flex-1 flex-col justify-end">
-                      {bar.flagCount > 0 ? <span className="absolute left-1/2 z-10 -translate-x-1/2 rounded-full bg-[#FBE3DF] px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-[#9B2C1F]" style={{ bottom: height(bar.clicks + bar.excluded) + 6 }}>{count(bar.flagCount)} in 1 hour</span> : null}
+                      {bar.flagCount > 0 ? <span className="absolute left-1/2 z-10 -translate-x-1/2 rounded-full bg-[#FAE3DB] px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-[#9B2C1F]" style={{ bottom: height(bar.clicks + bar.excluded) + 6 }}>{count(bar.flagCount)} in 1 hour</span> : null}
                       {segments.map((segment, index) => (
                         <div key={segment.key} className={index === segments.length - 1 ? "rounded-t" : ""} style={{ height: segment.height, background: segment.hatch ? "repeating-linear-gradient(45deg, #E8DEDC 0 4px, #F7F3F2 4px 8px)" : segment.color }} />
                       ))}
@@ -161,7 +161,7 @@ export function TrafficReview({
               return (
                 <li key={row.code} className="border-b border-[#F0E8E6] py-4">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="flex size-[34px] shrink-0 items-center justify-center rounded-full bg-[#F3CFCB] text-xs font-semibold">{row.initials}</span>
+                    <span className="flex size-[34px] shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-white">{row.initials}</span>
                     <span className="min-w-0 flex-1 text-base font-semibold">{row.name}</span>
                     {month ? <span className="rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap" style={{ background, color }}>{label}</span> : null}
                   </div>
@@ -212,7 +212,7 @@ export function TrafficReview({
                     <tr className="border-b border-[#F0E8E6]">
                       <th scope="row" className="px-2 py-3.5 text-left font-semibold">
                         <span className="flex items-center gap-2.5">
-                          <span className="flex size-[34px] items-center justify-center rounded-full bg-[#F3CFCB] text-xs font-semibold">{row.initials}</span>
+                          <span className="flex size-[34px] items-center justify-center rounded-full bg-accent text-xs font-semibold text-white">{row.initials}</span>
                           <span className="text-base">{row.name}</span>
                         </span>
                       </th>

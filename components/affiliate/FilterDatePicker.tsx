@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { usePopupMotion } from "./usePopupMotion";
 
-const focusRing = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#E39A93]";
+const focusRing = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#D27660]";
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
 function pad(value: number) {
@@ -68,6 +69,8 @@ export function FilterDatePicker({ label, placeholder, value: controlled, defaul
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const mounted = usePopupMotion(open, panelRef, { kind: "menu" });
   const dialogId = useId();
   const selected = fromKey(value);
   const todayKey = toKey(new Date());
@@ -140,7 +143,7 @@ export function FilterDatePicker({ label, placeholder, value: controlled, defaul
         aria-label={`${label}: ${selected ? shown : "any date"}`}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-controls={dialogId}
+        aria-controls={open ? dialogId : undefined}
         onClick={() => (open ? setOpen(false) : show())}
         className={`flex items-center justify-between gap-3 border text-left transition-colors duration-[140ms] ${
           composer
@@ -175,22 +178,21 @@ export function FilterDatePicker({ label, placeholder, value: controlled, defaul
           className="pointer-events-none absolute bottom-0 left-1/2 h-px w-px opacity-0"
         />
       ) : null}
+      {mounted ? (
       <div
+        ref={panelRef}
         id={dialogId}
         role="dialog"
         aria-label={label}
-        aria-hidden={open ? undefined : true}
         inert={open ? undefined : true}
-        className={`absolute left-0 top-[calc(100%+6px)] z-30 w-[18.5rem] rounded-[20px] border border-[#E8DEDC] bg-white p-3 shadow-[0_12px_32px_-12px_rgba(51,19,15,0.28)] transition-[opacity,transform] duration-[140ms] ease-out ${
-          open ? "translate-y-0 opacity-100" : "pointer-events-none invisible -translate-y-1 opacity-0"
-        }`}
+        className={`absolute left-0 top-[calc(100%+8px)] z-50 w-[18.5rem] origin-top-left rounded-2xl bg-white p-3 shadow-[0_14px_36px_-8px_rgba(43,24,21,0.28)] ring-1 ring-ink/10 ${open ? "" : "pointer-events-none"}`}
       >
         <div className="flex items-center justify-between px-1 pb-2">
-          <button type="button" aria-label="Previous month" onClick={() => setFocusDay(addMonths(focusDay, -1))} className={`grid size-8 place-items-center rounded-full text-ink hover:bg-[#F7F3F2] ${focusRing}`}>
+          <button type="button" aria-label="Previous month" onClick={() => setFocusDay(addMonths(focusDay, -1))} className={`grid size-8 place-items-center rounded-full text-ink hover:bg-background ${focusRing}`}>
             <Chevron direction="left" />
           </button>
           <p aria-live="polite" className="text-sm font-semibold text-ink">{monthLabel}</p>
-          <button type="button" aria-label="Next month" onClick={() => setFocusDay(addMonths(focusDay, 1))} className={`grid size-8 place-items-center rounded-full text-ink hover:bg-[#F7F3F2] ${focusRing}`}>
+          <button type="button" aria-label="Next month" onClick={() => setFocusDay(addMonths(focusDay, 1))} className={`grid size-8 place-items-center rounded-full text-ink hover:bg-background ${focusRing}`}>
             <Chevron direction="right" />
           </button>
         </div>
@@ -225,10 +227,10 @@ export function FilterDatePicker({ label, placeholder, value: controlled, defaul
                     : isSelected
                     ? "bg-ink font-semibold text-white"
                     : isToday
-                      ? "font-semibold text-ink ring-1 ring-inset ring-[#E39A93] hover:bg-[#F7F3F2]"
+                      ? "font-semibold text-ink ring-1 ring-inset ring-[#D27660] hover:bg-background"
                       : inMonth
-                        ? "text-ink hover:bg-[#F7F3F2]"
-                        : "text-[#B8A9A6] hover:bg-[#F7F3F2]"
+                        ? "text-ink hover:bg-background"
+                        : "text-[#B8A9A6] hover:bg-background"
                 }`}
               >
                 {date.getDate()}
@@ -237,14 +239,15 @@ export function FilterDatePicker({ label, placeholder, value: controlled, defaul
           })}
         </div>
         <div className="mt-2 flex items-center justify-between border-t border-[#F0E8E6] px-1 pt-2">
-          <button type="button" onClick={() => choose("")} disabled={value === ""} className={`rounded-full px-3 py-1.5 text-sm font-medium text-[#6B5A57] hover:bg-[#F7F3F2] disabled:opacity-40 disabled:hover:bg-transparent ${focusRing}`}>
+          <button type="button" onClick={() => choose("")} disabled={value === ""} className={`rounded-full px-3 py-1.5 text-sm font-medium text-[#6B5A57] hover:bg-background disabled:opacity-40 disabled:hover:bg-transparent ${focusRing}`}>
             Clear
           </button>
-          <button type="button" onClick={() => choose(todayKey)} disabled={blockedDay(todayKey)} className={`rounded-full px-3 py-1.5 text-sm font-medium text-ink underline underline-offset-4 hover:bg-[#F7F3F2] disabled:opacity-40 disabled:no-underline ${focusRing}`}>
+          <button type="button" onClick={() => choose(todayKey)} disabled={blockedDay(todayKey)} className={`rounded-full px-3 py-1.5 text-sm font-medium text-ink underline underline-offset-4 hover:bg-background disabled:opacity-40 disabled:no-underline ${focusRing}`}>
             Today
           </button>
         </div>
       </div>
+      ) : null}
     </div>
   );
 }

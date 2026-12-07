@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { usePopupMotion } from "./usePopupMotion";
 import { MarketingAccountSections, ReportPromoCodes, reportPromos, WebsiteReportSection, type ReportPromo } from "@/components/affiliate/MarketingSections";
 import type { SocialNetwork } from "@/lib/affiliate/marketing";
 import type { WebsiteMonthReport } from "@/lib/affiliate/website-report";
@@ -72,6 +73,8 @@ export function ManageAffiliate({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const backdropRef = useRef<HTMLButtonElement>(null);
+  const mounted = usePopupMotion(open, dialogRef, { backdropRef });
 
   useEffect(() => {
     if (!open) return;
@@ -119,10 +122,10 @@ export function ManageAffiliate({
       >
         Manage
       </button>
-      {open
+      {mounted
         ? createPortal(
             <div className="fixed inset-0 z-[80] flex items-end justify-center p-4 sm:items-center">
-              <button type="button" aria-label={`Close ${name}`} className="absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
+              <button ref={backdropRef} type="button" aria-label={`Close ${name}`} className="absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
               <div
                 ref={dialogRef}
                 role="dialog"
@@ -142,7 +145,7 @@ export function ManageAffiliate({
                 <p className="mt-6 text-sm text-brown">
                   Payouts are usually recorded around the 3rd, after the prior month has closed. These months match the Payouts page. Allotment is still your check of these numbers.
                 </p>
-                <section className="mt-6 border-t border-rose/60 pt-6">
+                <section className="mt-6 border-t border-clay/60 pt-6">
                   <h3 className="text-lg">Marketing reports</h3>
                   <p className="mt-1 text-sm text-brown">These figures do not change commission or payouts.</p>
                   <ReportPromoCodes promos={reportPromos(reports.promos ?? [], reports.months)} />

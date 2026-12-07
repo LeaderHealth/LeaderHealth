@@ -48,7 +48,7 @@ export function TrackingLinks({ links }: { links: TrackingLinkRow[] }) {
       {links.length === 0 ? (
         <p className="mt-6 text-sm text-brown">No tracking links yet. Create an affiliate to generate one.</p>
       ) : (
-        <ul className="mt-6 divide-y divide-rose/60">
+        <ul className="mt-6 divide-y divide-clay/60">
           {links.map((link) => (
             <li key={link.code} className="grid grid-cols-1 gap-3 py-4 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] md:items-end">
               <div>

@@ -1,6 +1,7 @@
 import { agreementMonthPeriods, agreementPostMonth } from "./agreement-earnings";
 import { agreementPostTotal, type AgreementPostCount } from "./agreement-partnership";
 import type { PostFormat } from "./post-format";
+import { PROGRESS_ACTION, PROGRESS_LABEL, postProgress, progressAdminNote, progressNote, type PostProgress } from "./post-progress";
 
 export type AgreementForPost = {
   id: string;
@@ -41,9 +42,11 @@ export function agreementKindFormat(platform: string, type: string): PostFormat 
   if (platform === "TikTok" && type === "Video") return "tiktok";
   if (platform === "Instagram" && type === "Reel") return "instagram_reel";
   if (platform === "Instagram" && (type === "Image post" || type === "Carousel")) return "instagram_post";
+  if (platform === "Instagram" && type === "Story") return "instagram_story";
   if (platform === "Facebook" && type === "Post") return "facebook_post";
   if (platform === "Facebook" && type === "Reel") return "facebook_reel";
   if (platform === "Facebook" && type === "Video") return "facebook_video";
+  if (platform === "Facebook" && type === "Story") return "facebook_story";
   if (platform === "YouTube" && type === "Short") return "youtube_short";
   if (platform === "YouTube" && type === "Video") return "youtube_video";
   return null;
@@ -58,6 +61,8 @@ export function postMatchesKind(post: Pick<AgreementKindUse, "format" | "fileCou
   if (platform === "Facebook" && type === "Post") return post.format === "facebook_post";
   if (platform === "Facebook" && type === "Reel") return post.format === "facebook_reel";
   if (platform === "Facebook" && type === "Video") return post.format === "facebook_video";
+  if (platform === "Instagram" && type === "Story") return post.format === "instagram_story";
+  if (platform === "Facebook" && type === "Story") return post.format === "facebook_story";
   if (platform === "YouTube" && type === "Short") return post.format === "youtube_short";
   if (platform === "YouTube" && type === "Video") return post.format === "youtube_video";
   return false;
@@ -83,6 +88,8 @@ export function postTypeLabel(post: { agreementPlatform: string; agreementPostTy
   if (post.format === "facebook_post") return "Facebook post";
   if (post.format === "facebook_reel") return "Facebook reel";
   if (post.format === "facebook_video") return "Facebook video";
+  if (post.format === "instagram_story") return "Instagram story";
+  if (post.format === "facebook_story") return "Facebook story";
   if (post.format === "youtube_short") return "YouTube Short";
   if (post.format === "youtube_video") return "YouTube video";
   return post.fileCount > 1 ? `Carousel · ${post.fileCount}` : "";
@@ -256,66 +263,40 @@ export function agreementBoardPeriod(periods: readonly string[], today: string) 
   return periods.find((period) => period > month) ?? periods.at(-1) ?? "";
 }
 
-function boardState(post: AgreementBoardPost): "review" | "changes" | "approved" | "published" | "verified" | "liveChanges" | "checkingFix" | "fix" {
-  if (post.contentStatus === "revision_requested") return "changes";
-  if (post.contentStatus === "submitted") return "review";
-  if (post.publicationStatus === "tracking_active" && post.liveFixNote) return "liveChanges";
-  if (post.publicationStatus === "tracking_active") return "verified";
-  if (post.publicationStatus === "verification_failed") return "fix";
-  if (post.publicationStatus === "verification_pending" && post.liveFixNote) return "checkingFix";
-  if (post.publicationStatus === "verification_pending") return "published";
-  if (post.contentStatus === "approved") return "approved";
-  return "review";
-}
-
-const BOARD_COPY = {
-  review: ["In review", "#FBEFD6", "#7A4E00", "Leader Health is checking it. Don’t publish yet.", "", "#E9C98A"],
-  changes: ["Changes requested", "#FBE3DF", "#9B2C1F", "Update it and send it again.", "Edit and resend", "#E9C98A"],
-  approved: ["Ready to publish", "#33130F", "#FFFFFF", "Publish it now, then add the live link.", "Add live link", "#E9C98A"],
-  published: ["Checking the link", "#F3E6E3", "#5A2A24", "We’re confirming the post, disclosure and tracking link.", "", "#E9C98A"],
-  checkingFix: ["Checking the update", "#F3E6E3", "#5A2A24", "An admin is confirming the change. It counts toward this month after that check. If more changes are needed, you’ll paste the link again.", "", "#E9C98A"],
-  verified: ["Verified", "#DDF0E4", "#1D6340", "Done. This post counts toward this month.", "", "#1D6340"],
-  liveChanges: ["Live but changes requested", "#FBE3DF", "#9B2C1F", "Update the live post, then paste the link. It counts toward this month after an admin verifies that link.", "", "#9B2C1F"],
-  fix: ["Needs a fix", "#FBE3DF", "#9B2C1F", "The live post check needs a fix.", "Fix and check again", "#E9C98A"],
-} as const;
+const BOARD_COLORS: Record<PostProgress, [bg: string, fg: string, pip: string]> = {
+  todo: ["#EFEAE9", "#4A3A37", "#E8DEDC"],
+  review: ["#FBEFD6", "#7A4E00", "#E9C98A"],
+  changes: ["#FBE3DF", "#9B2C1F", "#E9C98A"],
+  ready: ["#33130F", "#FFFFFF", "#E9C98A"],
+  checking: ["#EFECE1", "#5A2A24", "#E9C98A"],
+  checkingFix: ["#EFECE1", "#5A2A24", "#E9C98A"],
+  verified: ["#DDF0E4", "#1D6340", "#1D6340"],
+  liveChanges: ["#FBE3DF", "#9B2C1F", "#9B2C1F"],
+  pasteUpdate: ["#FBE3DF", "#9B2C1F", "#9B2C1F"],
+  fix: ["#FBE3DF", "#9B2C1F", "#E9C98A"],
+};
 
 export function agreementMonthBoard(input: { agreementId: string; postTotal: number; period: string; monthLabel: string; posts: readonly AgreementBoardPost[]; kinds?: readonly { platform: string; type: string; count: number }[] }): AgreementBoardSlot[] {
   return agreementSlotRows(input.posts, input.agreementId, input.period, input.postTotal, input.kinds ?? []).map((row) => {
-    if (!row.post) {
-      return {
-        id: `empty-${row.number}`,
-        number: row.number,
-        title: `Post ${row.number}`,
-        note: "Fill it in and send it for approval.",
-        label: "Not started",
-        bg: "#EFEAE9",
-        fg: "#4A3A37",
-        actionLabel: "Create post",
-        href: "/affiliates/posts?compose=1",
-        adminNote: "",
-        pip: "#E8DEDC",
-      };
-    }
-    const state = boardState(row.post);
-    const [label, bg, fg, note, actionLabel, pip] = BOARD_COPY[state];
-    return {
-      id: row.post.id,
+    const progress = postProgress(row.post);
+    const [bg, fg, pip] = BOARD_COLORS[progress];
+    const actionLabel = PROGRESS_ACTION[progress];
+    const shared = {
       number: row.number,
-      title: row.post.title || `Post ${row.number}`,
-      note: state === "verified" && input.monthLabel
-        ? `Done. This post counts toward ${input.monthLabel}.`
-        : state === "liveChanges" && input.monthLabel
-          ? `Update the live post, then paste the link. It counts toward ${input.monthLabel} after an admin verifies that link.`
-          : state === "checkingFix" && input.monthLabel
-            ? `An admin is confirming the change. It counts toward ${input.monthLabel} after that check. If more changes are needed, you’ll paste the link again.`
-            : note,
-      label,
+      note: progressNote(progress, input.monthLabel || "this month"),
+      label: PROGRESS_LABEL[progress],
       bg,
       fg,
       actionLabel,
-      href: actionLabel ? `/affiliates/posts?post=${encodeURIComponent(row.post.id)}` : "",
-      adminNote: state === "changes" ? row.post.reviewNote : "",
+      adminNote: progressAdminNote(progress, row.post),
       pip,
+    };
+    if (!row.post) return { ...shared, id: `empty-${row.number}`, title: `Post ${row.number}`, href: "/affiliates/posts?compose=1" };
+    return {
+      ...shared,
+      id: row.post.id,
+      title: row.post.title || `Post ${row.number}`,
+      href: actionLabel ? `/affiliates/posts?post=${encodeURIComponent(row.post.id)}` : "",
     };
   });
 }

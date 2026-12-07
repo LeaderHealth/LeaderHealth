@@ -53,7 +53,7 @@ export function CopyTrackingLink({
 
   const appearance = quiet ? "quiet" : tone;
   const buttonClass = {
-    quiet: "inline-flex h-9 items-center justify-center rounded-full border border-ink/15 bg-white px-3 text-sm font-medium text-ink hover:bg-rose focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
+    quiet: "inline-flex h-9 items-center justify-center rounded-full border border-ink/15 bg-white px-3 text-sm font-medium text-ink hover:bg-clay focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
     ink: "inline-flex min-h-11 items-center justify-center rounded-full bg-ink px-5 text-sm font-medium text-white hover:bg-brown focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
     brand: "inline-flex h-11 items-center justify-center rounded-full bg-[#D64545] px-5 text-sm font-medium text-white hover:bg-[#C13B3B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
     dark: "inline-flex h-10 items-center justify-center rounded-full bg-ink px-4 text-sm font-medium text-white hover:bg-brown focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",

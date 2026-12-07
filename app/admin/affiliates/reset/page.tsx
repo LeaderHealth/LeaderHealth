@@ -52,7 +52,7 @@ export default async function ResetSubAdminPasswordPage({
         <h1 className="text-4xl">Choose a new password</h1>
         <p className="mt-4 text-sm text-brown">This link works once. You can still sign in with an email link from the admin sign-in page.</p>
         {weak ? (
-          <p role="alert" className="mt-6 rounded-2xl bg-rose px-4 py-3 text-sm text-ink">
+          <p role="alert" className="mt-6 rounded-2xl bg-clay px-4 py-3 text-sm text-ink">
             Use a password of 8–128 characters.
           </p>
         ) : null}
@@ -62,7 +62,7 @@ export default async function ResetSubAdminPasswordPage({
           </p>
         ) : null}
         {problem ? (
-          <p role="alert" className="mt-6 rounded-2xl bg-rose px-4 py-3 text-sm text-ink">
+          <p role="alert" className="mt-6 rounded-2xl bg-clay px-4 py-3 text-sm text-ink">
             {problem}
           </p>
         ) : null}

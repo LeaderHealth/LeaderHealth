@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { usePopupMotion } from "./usePopupMotion";
 import { createPortal } from "react-dom";
 import { unassignPromoCodeAction } from "@/app/admin/affiliates/actions";
 
@@ -14,6 +15,8 @@ export function RemovePromoAffiliate({ code, affiliate, name }: { code: string; 
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const backdropRef = useRef<HTMLButtonElement>(null);
+  const mounted = usePopupMotion(open, dialogRef, { backdropRef });
 
   function closeDialog() {
     setOpen(false);
@@ -69,10 +72,10 @@ export function RemovePromoAffiliate({ code, affiliate, name }: { code: string; 
           <path d="M3 3l6 6M9 3 3 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       </button>
-      {open
+      {mounted
         ? createPortal(
             <div className="fixed inset-0 z-[80] flex items-end justify-center p-4 sm:items-center">
-              <button type="button" aria-label="Close remove dialog" className="absolute inset-0 bg-ink/40" onClick={closeDialog} />
+              <button ref={backdropRef} type="button" aria-label="Close remove dialog" className="absolute inset-0 bg-ink/40" onClick={closeDialog} />
               <div
                 ref={dialogRef}
                 role="dialog"

@@ -52,7 +52,7 @@ export default async function AffiliateApplyPage({
           </p>
         ) : null}
         {error ? (
-          <p role="alert" className="mt-6 rounded-2xl bg-rose px-4 py-3 text-sm text-ink">
+          <p role="alert" className="mt-6 rounded-2xl bg-clay px-4 py-3 text-sm text-ink">
             {error}
           </p>
         ) : null}
@@ -86,7 +86,7 @@ export default async function AffiliateApplyPage({
             </div>
           </form>
         ) : error ? null : (
-          <p role="alert" className="mt-6 rounded-2xl bg-rose px-4 py-3 text-sm text-ink">
+          <p role="alert" className="mt-6 rounded-2xl bg-clay px-4 py-3 text-sm text-ink">
             {ERRORS.missing}
           </p>
         )}

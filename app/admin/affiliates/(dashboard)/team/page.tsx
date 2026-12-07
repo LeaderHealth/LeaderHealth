@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { environmentAdminProfile } from "@/lib/affiliate/admin-profile";
+import { Dropdown } from "@/components/affiliate/Dropdown";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { listSubAdmins, type SubAdminRecord } from "@/lib/affiliate/admins";
 import { browserLabelFromAgent } from "@/lib/affiliate/browser-label";
@@ -34,7 +35,7 @@ function statusLabel(admin: SubAdminRecord) {
 }
 
 function statusClass(admin: SubAdminRecord) {
-  return admin.active && !admin.invitePending ? "bg-rose text-ink" : "border border-ink/20 text-brown";
+  return admin.active && !admin.invitePending ? "bg-accent text-white" : "border border-ink/20 text-brown";
 }
 
 function roleLabel(role: DashboardSessionRecord["role"]) {
@@ -154,7 +155,7 @@ function BrowserGroup({
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-medium text-ink">{person.name}</p>
                     <span className="inline-flex rounded-full border border-ink/20 px-2.5 py-1 text-xs text-brown">{roleLabel(session.role)}</span>
-                    {current ? <span className="inline-flex rounded-full bg-rose px-2.5 py-1 text-xs text-ink">This browser</span> : null}
+                    {current ? <span className="inline-flex rounded-full bg-accent px-2.5 py-1 text-xs text-white">This browser</span> : null}
                   </div>
                   <p className="mt-1 break-all text-sm text-brown">{person.detail}</p>
                   <p className="mt-1 text-sm text-brown">{browserLabelFromAgent(session.userAgent)}</p>
@@ -263,13 +264,22 @@ export default async function AdminTeamPage({
               className={fieldClass}
             />
           </label>
-          <label className="block text-sm font-medium text-ink" htmlFor="team-role">
-            Access
-            <select id="team-role" name="role" defaultValue="sub" className={fieldClass}>
-              <option value="admin">Admin</option>
-              <option value="sub">Sub admin</option>
-            </select>
-          </label>
+          <div className="flex flex-col">
+            <span id="team-role-label" className="text-sm font-medium text-ink">
+              Access
+            </span>
+            <Dropdown
+              labelledBy="team-role-label"
+              name="role"
+              defaultValue="sub"
+              className="mt-2 flex w-full"
+              triggerClassName="flex w-full min-h-12 items-center gap-3 rounded-2xl border border-ink/15 bg-white px-4 py-3 text-left text-sm font-normal text-ink transition-colors hover:bg-background/60"
+              options={[
+                { value: "admin", label: "Admin" },
+                { value: "sub", label: "Sub admin" },
+              ]}
+            />
+          </div>
           <button type="submit" className={`${buttonClass} w-fit`}>
             Send invitation
           </button>

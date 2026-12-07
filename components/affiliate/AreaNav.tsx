@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { NavIcon, type NavIconName } from "./NavIcon";
 import { beginSectionSwitch } from "./SlidingTabs";
+import { usePopupMotion } from "./usePopupMotion";
 
 export type AreaNavItem = {
   href: string;
@@ -72,6 +74,10 @@ export function AreaNav({
 
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
+function subscribeNothing() {
+  return () => {};
+}
+
 function NavLink({
   item,
   current,
@@ -88,7 +94,7 @@ function NavLink({
     <span className="flex min-w-0 items-center gap-2">
       {item.icon ? <NavIcon name={item.icon} className="mr-1" /> : null}
       <span>{item.label}</span>
-      {item.badge ? <span className="rounded-full bg-rose px-2 py-0.5 text-[11px] font-semibold text-ink">{item.badge}</span> : null}
+      {item.badge ? <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-white">{item.badge}</span> : null}
     </span>
   );
   if (item.disabled) {
@@ -118,22 +124,45 @@ function MenuSwitch({
   pathname: string;
   onFollow: (event: MouseEvent<HTMLAnchorElement>, item: AreaNavItem) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState<"inline" | "float" | null>(null);
   const [openPath, setOpenPath] = useState(pathname);
+  const [away, setAway] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const floatRef = useRef<HTMLButtonElement>(null);
+  const floatWrapRef = useRef<HTMLDivElement>(null);
+  const mounted = useSyncExternalStore(subscribeNothing, () => true, () => false);
   const current = items.find((item) => item.href === shown) ?? items[0];
+  const open = menu === "inline";
+  const inlineMenuRef = useRef<HTMLDivElement>(null);
+  const floatMenuRef = useRef<HTMLDivElement>(null);
+  const inlineShown = usePopupMotion(open, inlineMenuRef, { kind: "menu" });
+  const floatShown = usePopupMotion(menu === "float", floatMenuRef, { kind: "menuUp" });
+  const badges = items.reduce((sum, item) => sum + (item.badge ?? 0), 0);
   if (openPath !== pathname) {
     setOpenPath(pathname);
-    setOpen(false);
+    setMenu(null);
   }
+  if (!away && menu === "float") setMenu(null);
 
   useEffect(() => {
-    if (!open) return;
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const observer = new IntersectionObserver(([entry]) => setAway(!entry.isIntersecting && entry.boundingClientRect.top < 0));
+    observer.observe(trigger);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!menu) return;
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      setMenu(null);
+      (menu === "float" ? floatRef : triggerRef).current?.focus();
     }
     function onPointer(event: PointerEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !floatWrapRef.current?.contains(target)) setMenu(null);
     }
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onPointer);
@@ -141,19 +170,57 @@ function MenuSwitch({
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerdown", onPointer);
     };
-  }, [open]);
+  }, [menu]);
 
   if (!current) return null;
+
+  const floating = (
+    <div
+      ref={floatWrapRef}
+      inert={!away}
+      className={`fixed right-4 z-[66] max-[764px]:bottom-[max(0.5rem,env(safe-area-inset-bottom))] transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none min-[765px]:bottom-[max(1rem,env(safe-area-inset-bottom))] xl:hidden ${
+        away ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0"
+      }`}
+    >
+      {floatShown ? (
+        <MenuList
+          ref={floatMenuRef}
+          label={label}
+          items={items}
+          currentHref={current.href}
+          onFollow={onFollow}
+          onClose={() => setMenu(null)}
+          className={`absolute right-0 bottom-[calc(100%+0.75rem)] max-h-[calc(100dvh-7rem)] w-[calc(100vw-2rem)] origin-bottom-right overflow-y-auto sm:w-80 ${menu === "float" ? "" : "pointer-events-none"}`}
+        />
+      ) : null}
+      <button
+        ref={floatRef}
+        type="button"
+        className={`flex h-12 items-center gap-2.5 rounded-full bg-ink pr-5 pl-4 text-[15px] font-medium text-white shadow-[0_10px_28px_rgba(51,19,15,0.28)] ${focusRing}`}
+        aria-haspopup="listbox"
+        aria-expanded={menu === "float"}
+        onClick={() => setMenu((value) => (value === "float" ? null : "float"))}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          {menu === "float" ? <path d="M6 9l6 6 6-6" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+        </svg>
+        Menu
+        <span className="sr-only">({current.label})</span>
+        {badges ? <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-white">{badges}</span> : null}
+      </button>
+    </div>
+  );
 
   return (
     <div ref={rootRef} className="relative xl:hidden">
       <button
+        ref={triggerRef}
         type="button"
         className={`flex h-12 w-full items-center justify-between rounded-full bg-white pr-5 pl-5 text-base font-medium text-ink shadow-[0_1px_2px_rgba(51,19,15,0.06)] ${focusRing}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={label}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setMenu((value) => (value === "inline" ? null : "inline"))}
       >
         <span className="flex min-w-0 items-center gap-3">
           {current.icon ? <NavIcon name={current.icon} /> : null}
@@ -169,48 +236,79 @@ function MenuSwitch({
           <path d="M2.5 5.25 7 9.75l4.5-4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
-      {open ? (
-        <div role="listbox" aria-label={label} className="absolute top-[calc(100%+8px)] right-0 left-0 z-30 flex flex-col gap-1 rounded-[24px] bg-white p-2 shadow-[0_16px_40px_rgba(51,19,15,0.16)]">
-          {items.map((item) => {
-            const selected = item.href === current.href;
-            const className = `flex h-11 items-center justify-between gap-3 rounded-full px-4 text-sm font-medium ${focusRing} ${
-              item.disabled ? "cursor-not-allowed text-brown" : selected ? "bg-ink text-white" : "text-ink hover:bg-background"
-            }`;
-            const content = (
-              <>
-                <span className="flex min-w-0 items-center gap-3">
-                  {item.icon ? <NavIcon name={item.icon} /> : null}
-                  <span className="truncate">{item.label}</span>
-                </span>
-                {item.badge ? <span className="rounded-full bg-rose px-2 py-0.5 text-[11px] font-semibold text-ink">{item.badge}</span> : null}
-              </>
-            );
-            if (item.disabled) {
-              return (
-                <span key={item.href} role="option" aria-selected={selected} aria-disabled="true" title={item.hint} className={className}>
-                  {content}
-                </span>
-              );
-            }
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                prefetch
-                role="option"
-                aria-selected={selected}
-                className={className}
-                onClick={(event) => {
-                  onFollow(event, item);
-                  setOpen(false);
-                }}
-              >
-                {content}
-              </Link>
-            );
-          })}
-        </div>
+      {inlineShown ? (
+        <MenuList
+          ref={inlineMenuRef}
+          label={label}
+          items={items}
+          currentHref={current.href}
+          onFollow={onFollow}
+          onClose={() => setMenu(null)}
+          className={`absolute top-[calc(100%+8px)] right-0 left-0 z-30 origin-top ${open ? "" : "pointer-events-none"}`}
+        />
       ) : null}
+      {mounted ? createPortal(floating, document.body) : null}
+    </div>
+  );
+}
+
+function MenuList({
+  ref,
+  label,
+  items,
+  currentHref,
+  onFollow,
+  onClose,
+  className,
+}: {
+  ref: RefObject<HTMLDivElement | null>;
+  label: string;
+  items: AreaNavItem[];
+  currentHref: string;
+  onFollow: (event: MouseEvent<HTMLAnchorElement>, item: AreaNavItem) => void;
+  onClose: () => void;
+  className: string;
+}) {
+  return (
+    <div ref={ref} role="listbox" aria-label={label} className={`flex flex-col gap-1 rounded-[24px] bg-white p-2 shadow-[0_14px_36px_-8px_rgba(43,24,21,0.28)] ring-1 ring-ink/10 ${className}`}>
+      {items.map((item) => {
+        const selected = item.href === currentHref;
+        const itemClass = `flex h-11 shrink-0 items-center justify-between gap-3 rounded-full px-4 text-sm font-medium ${focusRing} ${
+          item.disabled ? "cursor-not-allowed text-brown" : selected ? "bg-ink text-white" : "text-ink hover:bg-background"
+        }`;
+        const content = (
+          <>
+            <span className="flex min-w-0 items-center gap-3">
+              {item.icon ? <NavIcon name={item.icon} /> : null}
+              <span className="truncate">{item.label}</span>
+            </span>
+            {item.badge ? <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-white">{item.badge}</span> : null}
+          </>
+        );
+        if (item.disabled) {
+          return (
+            <span key={item.href} role="option" aria-selected={selected} aria-disabled="true" title={item.hint} className={itemClass}>
+              {content}
+            </span>
+          );
+        }
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            prefetch
+            role="option"
+            aria-selected={selected}
+            className={itemClass}
+            onClick={(event) => {
+              onFollow(event, item);
+              onClose();
+            }}
+          >
+            {content}
+          </Link>
+        );
+      })}
     </div>
   );
 }

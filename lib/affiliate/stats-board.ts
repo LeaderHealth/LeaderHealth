@@ -193,8 +193,8 @@ export function postEngagement(post: Pick<StatsBoardPost, "likes" | "comments" |
 
 export function boardPlatform(format: string | null, postUrl: string | null): StatsBoardPost["platform"] {
   if (format === "tiktok") return "tiktok";
-  if (format === "instagram_post" || format === "instagram_reel") return "instagram";
-  if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video") return "facebook";
+  if (format === "instagram_post" || format === "instagram_reel" || format === "instagram_story") return "instagram";
+  if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "facebook_story") return "facebook";
   if (format === "youtube_short" || format === "youtube_video") return "youtube";
   const host = (() => {
     try {
@@ -214,6 +214,7 @@ export function boardKind(format: string | null, fileCount: number, platform: St
   if (format === "youtube_short") return "Short";
   if (format === "youtube_video" || format === "facebook_video" || format === "tiktok") return "Video";
   if (format === "facebook_reel" || format === "instagram_reel") return "Reel";
+  if (format === "instagram_story" || format === "facebook_story") return "Story";
   if (fileCount > 1) return "Carousel";
   if (platform === "tiktok" || platform === "youtube") return "Video";
   return "Post";

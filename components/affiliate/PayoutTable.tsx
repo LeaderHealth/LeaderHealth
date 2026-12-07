@@ -28,7 +28,7 @@ const KINDS = [
   { key: "agreement", label: "Agreement", color: "#33130F" },
   { key: "campaign", label: "Campaign", color: "#6B4F4A" },
   { key: "social", label: "Social", color: "#A8706A" },
-  { key: "website", label: "Website", color: "#E39A93" },
+  { key: "website", label: "Website", color: "#E33D4D" },
   { key: "lab", label: "Lab", color: "#C9A27E" },
 ] as const;
 
@@ -42,7 +42,7 @@ const statusLabel: Record<PayoutTableStatus, string> = {
 
 const statusClass: Record<PayoutTableStatus, string> = {
   needs: "bg-[#DBD4BD] text-[#331110]",
-  approved: "bg-[#F3E6E3] text-[#5A2A24]",
+  approved: "bg-[#EFECE1] text-[#5A2A24]",
   hold: "bg-[#FBE3DF] text-[#9B2C1F]",
   paid: "bg-[#DDF0E4] text-[#1D6340]",
   waiting: "bg-[#EFEAE9] text-[#4A3A37]",
@@ -159,7 +159,7 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
             return (
               <div key={row.key} className="border-b border-[#F0E8E6] py-4">
                 <NameToggle row={row} open={open} onToggle={() => setOpenKey(open ? null : row.key)} className="flex w-full min-w-0 items-center gap-2.5">
-                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F3CFCB] text-xs font-semibold text-ink">{initials(row.name)}</span>
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-white">{initials(row.name)}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-base font-semibold">{row.name}</span>
                     <span role="img" aria-label={`Split of ${formatCents(row.totalCents)}`} className="mt-2 flex h-1.5 w-full max-w-[140px] overflow-hidden rounded-[3px] bg-[#F0E8E6]">
@@ -249,7 +249,7 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
                 <div key={row.key} className="border-b border-[#F0E8E6]">
                   <div className="grid items-center gap-3.5 px-2 py-4 tabular-nums" style={{ gridTemplateColumns: COLUMNS }}>
                     <NameToggle row={row} open={open} onToggle={() => setOpenKey(open ? null : row.key)} className="flex min-w-0 items-center gap-2.5">
-                      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F3CFCB] text-xs font-semibold text-ink">{initials(row.name)}</span>
+                      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-white">{initials(row.name)}</span>
                       <span className="min-w-0">
                         <span className="block truncate text-base font-semibold">{row.name}</span>
                         <span role="img" aria-label={`Split of ${formatCents(row.totalCents)}`} className="mt-2 flex h-1.5 w-[120px] overflow-hidden rounded-[3px] bg-[#F0E8E6]">

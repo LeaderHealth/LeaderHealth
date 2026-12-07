@@ -141,7 +141,7 @@ export default async function AffiliateOrdersPage({ searchParams }: { searchPara
         <>
           <ul className="xl:hidden" aria-labelledby="recent-orders-title">
             {orders.map((order) => (
-              <li key={order.orderId} className="border-t border-rose/60 px-4 py-4">
+              <li key={order.orderId} className="border-t border-ink/10 px-4 py-4">
                 <OrderFacts order={order} name={names.get(order.code) || order.code} />
                 {order.promoCode ? <p className="mt-2 text-xs text-brown">Promo {order.promoCode}</p> : null}
               </li>
@@ -170,7 +170,7 @@ export default async function AffiliateOrdersPage({ searchParams }: { searchPara
           </thead>
           <tbody>
             {orders.map((order) => (
-              <tr key={order.orderId} className="border-t border-rose/60">
+              <tr key={order.orderId} className="border-t border-ink/10">
                 <td className="px-3 py-4 align-top">
                   <div>{orderDate(order.createdAt)}</div>
                   <div className="text-xs text-brown">{formatPayoutMonth(order.period)}</div>

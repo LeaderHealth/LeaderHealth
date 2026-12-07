@@ -166,11 +166,11 @@ function hubPost(post: ContentSubmission, accounts: SocialAccountView[], payment
   const connected = networkConnectedForPost(post.format, accounts);
   const connectHref = post.format === "tiktok"
     ? (tiktokConfigured() ? "/api/affiliate/social/tiktok/start" : null)
-    : post.format === "facebook_post" || post.format === "facebook_reel" || post.format === "facebook_video"
+    : post.format === "facebook_post" || post.format === "facebook_reel" || post.format === "facebook_video" || post.format === "facebook_story"
       ? (metaConfigured() ? "/api/affiliate/social/meta/start" : null)
       : post.format === "youtube_short" || post.format === "youtube_video"
         ? (youtubeConfigured() ? "/api/affiliate/social/youtube/start" : null)
-        : post.format === "instagram_post" || post.format === "instagram_reel" || post.format == null
+        : post.format === "instagram_post" || post.format === "instagram_reel" || post.format === "instagram_story" || post.format == null
           ? (instagramConfigured() ? "/api/affiliate/social/instagram/start" : null)
           : null;
   return {

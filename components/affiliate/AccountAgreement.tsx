@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { usePopupEnter } from "./usePopupMotion";
 import {
   acceptAgreementAction,
   endAgreementAction,
@@ -234,7 +235,7 @@ function HiddenTerms({ code, draft, seed, copy = false }: { code: string; draft:
 
 function PdfBadge() {
   return (
-    <span aria-hidden="true" className="flex h-11 w-9 flex-none items-center justify-center rounded-md bg-[#F3CFCB] text-[11px] font-bold text-[#9B2C1F]">
+    <span aria-hidden="true" className="flex h-11 w-9 flex-none items-center justify-center rounded-md bg-accent text-[11px] font-bold text-white">
       PDF
     </span>
   );
@@ -1052,7 +1053,7 @@ export function AccountAgreement({
 
           <aside className="flex w-full flex-none flex-col gap-3.5 lg:w-[330px]">
             <div className="flex flex-col gap-2.5 rounded-[24px] bg-ink p-[22px] text-white">
-              <span className="text-[13px] font-semibold tracking-[0.06em] text-[#F3CFCB] uppercase">In one sentence</span>
+              <span className="text-[13px] font-semibold tracking-[0.06em] text-[#DBD4BD] uppercase">In one sentence</span>
               <span className="text-[34px] font-medium leading-tight">{headline}</span>
               <span className="text-base leading-normal text-[#F7EDEB]">{sentence}</span>
             </div>
@@ -1317,6 +1318,8 @@ function ReadAgreement({
   replyNotice?: string;
   error: string;
 }) {
+  const confirmRef = useRef<HTMLFormElement>(null);
+  usePopupEnter(confirmEnd && canEnd, confirmRef);
   const total = agreement.postTotal;
   const kinds = joinAnd(agreement.posts.map((post) => `${post.count} ${post.type.toLowerCase()}${post.count === 1 ? "" : "s"}`)) || "—";
   const banner =
@@ -1457,7 +1460,7 @@ function ReadAgreement({
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#F0E8E6] pt-3 text-sm">
         <span className="flex min-w-0 items-center gap-2">
-          <span aria-hidden="true" className="rounded bg-[#F3CFCB] px-1.5 py-0.5 text-[11px] font-bold text-[#9B2C1F]">PDF</span>
+          <span aria-hidden="true" className="rounded bg-accent px-1.5 py-0.5 text-[11px] font-bold text-white">PDF</span>
           <span className="min-w-0 truncate font-medium">{agreement.file ? agreement.fileName : "No PDF stored"}</span>
           {agreement.file ? (
             <a href={`/admin/affiliates/agreement-file?agreement=${encodeURIComponent(agreement.id)}`} target="_blank" rel="noreferrer" className={`text-ink underline ${focusRing}`}>
@@ -1525,7 +1528,7 @@ function ReadAgreement({
                 </div>
 
       {confirmEnd && canEnd ? (
-        <form action={endAgreementAction} role="alertdialog" aria-label="End this agreement" className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#F0CFC9] bg-[#FBF1EF] px-4 py-3.5">
+        <form ref={confirmRef} action={endAgreementAction} role="alertdialog" aria-label="End this agreement" className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#F0CFC9] bg-[#FBF1EF] px-4 py-3.5">
           <input type="hidden" name="code" value={code} />
           <input type="hidden" name="note" value="Ended early by an admin." />
           <span className="flex-[1_1_300px] text-[15px]">End this agreement today? It stops now and can’t be restarted.</span>

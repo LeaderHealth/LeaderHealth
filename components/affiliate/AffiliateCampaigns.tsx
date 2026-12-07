@@ -1,24 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
+import { usePageTurn } from "@/components/affiliate/usePageTurn";
 import { respondToCampaignAction } from "@/app/affiliates/campaign-actions";
-import { submitLiveLinkAction } from "@/app/affiliates/post-actions";
 import type { AffiliateActiveCampaign, AffiliateCampaignInvite, AffiliateCampaignSlot, AffiliatePastCampaign } from "@/lib/affiliate/affiliate-campaigns";
-import type { CampaignPostState } from "@/lib/affiliate/campaign-list";
-import type { PostFormat } from "@/lib/affiliate/post-format";
-import { liveLinkFor } from "@/lib/affiliate/post-format";
+import type { PostProgress } from "@/lib/affiliate/post-progress";
 
-const TONE: Record<CampaignPostState, string> = {
+const TONE: Record<PostProgress, string> = {
   todo: "bg-[#EFEAE9] text-[#4A3A37]",
-  pending: "bg-[#FBEFD6] text-[#7A4E00]",
-  changes: "bg-[#FBE3DF] text-[#9B2C1F]",
+  review: "bg-[#FBEFD6] text-[#7A4E00]",
+  changes: "bg-[#FAE3DB] text-[#9B2C1F]",
   ready: "bg-ink text-white",
-  published: "bg-[#F3E6E3] text-[#5A2A24]",
+  checking: "bg-[#F3E7E1] text-[#5A2A24]",
+  checkingFix: "bg-[#F3E7E1] text-[#5A2A24]",
   verified: "bg-[#DDF0E4] text-[#1D6340]",
-  rejected: "bg-[#FBE3DF] text-[#9B2C1F]",
-  failed: "bg-[#FBE3DF] text-[#9B2C1F]",
+  liveChanges: "bg-[#FAE3DB] text-[#9B2C1F]",
+  pasteUpdate: "bg-[#FAE3DB] text-[#9B2C1F]",
+  fix: "bg-[#FAE3DB] text-[#9B2C1F]",
 };
 
 const PAST: Record<AffiliatePastCampaign["tone"], string> = {
@@ -30,22 +30,6 @@ function contentHref(campaign: string, slot: AffiliateCampaignSlot) {
   if (slot.postId) return `/affiliates/posts?post=${encodeURIComponent(slot.postId)}&return=campaigns`;
   const params = new URLSearchParams({ compose: "1", campaign, return: "campaigns", slot: slot.number.replace(/^#/, "") });
   return `/affiliates/posts?${params.toString()}`;
-}
-
-function linkPlaceholder(format: PostFormat | null) {
-  if (format === "tiktok") return "tiktok.com/@you/video/…";
-  if (format === "instagram_post") return "instagram.com/p/…";
-  if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video") return "facebook.com/… or fb.watch/…";
-  if (format === "youtube_short") return "youtube.com/shorts/…";
-  if (format === "youtube_video") return "youtube.com/watch?v=…";
-  return "instagram.com/reel/…";
-}
-
-function httpsLink(value: string) {
-  const trimmed = value.trim();
-  if (/^https:\/\//i.test(trimmed)) return trimmed;
-  if (/^http:\/\//i.test(trimmed)) return trimmed.replace(/^http:/i, "https:");
-  return `https://${trimmed.replace(/^\/\//, "")}`;
 }
 
 export function AffiliateCampaigns({
@@ -64,13 +48,6 @@ export function AffiliateCampaigns({
   error: string;
 }) {
   const [declining, setDeclining] = useState("");
-  const [open, setOpen] = useState("");
-  const [problem, setProblem] = useState("");
-
-  function openSlot(slot: AffiliateCampaignSlot) {
-    setOpen(slot.key);
-    setProblem("");
-  }
 
   return (
     <div className="flex flex-col gap-7 rounded-[28px] bg-white p-4 sm:p-8">
@@ -109,12 +86,12 @@ export function AffiliateCampaigns({
               <p className="text-[13px] text-[#6B5A57]">Every caption needs @myleaderhealth so the post can track. “{disclosure}” and your tracking link are optional.</p>
             </div>
             {declining === invite.name ? (
-              <div className="flex flex-wrap items-center gap-3 rounded-[14px] bg-[#FBF1EF] px-4 py-3.5">
+              <div className="flex flex-wrap items-center gap-3 rounded-[14px] bg-[#FBF1EC] px-4 py-3.5">
                 <span className="min-w-[16rem] flex-1 text-[15px]">Decline this campaign? It can’t be undone.</span>
                 <form action={respondToCampaignAction}>
                   <input type="hidden" name="name" value={invite.name} />
                   <input type="hidden" name="decision" value="decline" />
-                  <button type="submit" className="inline-flex h-[46px] items-center rounded-full border border-[#F0CFC9] bg-white px-5 text-[15px] font-medium text-[#9B2C1F]">Decline campaign</button>
+                  <button type="submit" className="inline-flex h-[46px] items-center rounded-full border border-[#EDCFC4] bg-white px-5 text-[15px] font-medium text-[#9B2C1F]">Decline campaign</button>
                 </form>
                 <button type="button" onClick={() => setDeclining("")} className="inline-flex h-11 items-center text-sm text-ink underline">Keep it</button>
               </div>
@@ -143,7 +120,7 @@ export function AffiliateCampaigns({
                 <p className="text-sm text-[#4A3A37]">{campaign.content} · due {campaign.due} · {campaign.terms}</p>
                 {campaign.performance ? <p className="text-[13px] text-[#6B5A57]">{campaign.performance}</p> : null}
               </div>
-              <span className="rounded-full bg-[#F3E6E3] px-3 py-1 text-[13px] font-semibold text-[#5A2A24]">{campaign.status}</span>
+              <span className="rounded-full bg-[#F3E7E1] px-3 py-1 text-[13px] font-semibold text-[#5A2A24]">{campaign.status}</span>
             </div>
             <div className="flex flex-col gap-1.5">
               <div className="flex justify-between text-sm">
@@ -154,59 +131,35 @@ export function AffiliateCampaigns({
                 <div className="h-2 bg-[#1D6340]" style={{ width: `${campaign.progressPct}%` }} />
               </div>
             </div>
-            {campaign.posts.map((slot) => {
-              const linking = open === slot.key && slot.action === "link";
-              const viewOnly = Boolean(slot.postId && !slot.action);
-              const row = (
-                <>
-                  <span className="grid size-11 flex-none place-items-center rounded-xl bg-[#F7F3F2] text-sm font-semibold">{slot.number}</span>
-                  <span className="flex min-w-[200px] flex-1 flex-col gap-0.5">
-                    <span className={`text-base font-semibold text-ink ${viewOnly ? "underline-offset-2 group-hover:underline" : ""}`}>{slot.title}</span>
-                    <span className="text-sm text-[#4A3A37]">{slot.note}</span>
-                  </span>
-                  <span className={`whitespace-nowrap rounded-full px-3 py-1 text-[13px] font-semibold ${TONE[slot.tone]}`}>{slot.label}</span>
-                  {slot.action === "submit" ? (
-                    <Link href={contentHref(campaign.name, slot)} className="inline-flex h-[42px] items-center rounded-full bg-ink px-[18px] text-sm font-medium text-white transition-colors duration-200 hover:bg-brown motion-reduce:transition-none">{slot.actionLabel}</Link>
-                  ) : null}
-                  {slot.action === "link" && !linking ? (
-                    <button type="button" onClick={() => openSlot(slot)} className="inline-flex h-[42px] items-center rounded-full bg-ink px-[18px] text-sm font-medium text-white transition-colors duration-200 hover:bg-brown motion-reduce:transition-none">{slot.actionLabel}</button>
-                  ) : null}
-                </>
-              );
-              const rowClass = `group flex flex-wrap items-center gap-3.5 rounded-2xl px-3 py-3.5 transition-colors duration-200 motion-reduce:transition-none ${viewOnly || slot.action ? "hover:bg-[#EFEAE9]" : ""}`;
-              return (
-                <div key={slot.key} className="flex flex-col gap-3 border-t border-[#F0E8E6]">
-                  {viewOnly ? (
-                    <Link href={contentHref(campaign.name, slot)} className={rowClass}>{row}</Link>
-                  ) : (
-                    <div className={rowClass}>{row}</div>
-                  )}
-                  {linking ? (
-                    <form
-                      action={submitLiveLinkAction}
-                      className="flex flex-col gap-2.5 rounded-2xl bg-[#F7F3F2] p-4"
-                      onSubmit={(event) => {
-                        const url = String(new FormData(event.currentTarget).get("postUrl") ?? "").trim();
-                        if (!liveLinkFor(slot.format, httpsLink(url))) {
-                          event.preventDefault();
-                          setProblem("Paste the link to the live post.");
-                        }
-                      }}
-                    >
-                      <input type="hidden" name="returnTo" value="campaigns" />
-                      <input type="hidden" name="id" value={slot.postId} />
-                      <label className="text-sm font-semibold" htmlFor={`url-${slot.key}`}>Paste the live post link</label>
-                      <div className="flex flex-wrap gap-2.5">
-                        <input id={`url-${slot.key}`} name="postUrl" type="url" placeholder={linkPlaceholder(slot.format)} onChange={() => setProblem("")} className="h-[46px] min-w-[16rem] flex-1 rounded-xl border border-[#CDBDBA] bg-white px-3.5 text-[15px]" />
-                        <button type="submit" className="inline-flex h-[46px] items-center rounded-full bg-ink px-[22px] text-[15px] font-medium text-white">Submit link</button>
-                      </div>
-                      {problem ? <p role="alert" className="text-sm text-[#9B2C1F]">{problem}</p> : null}
-                      <button type="button" onClick={() => { setOpen(""); setProblem(""); }} className="w-fit text-sm text-ink underline">Cancel</button>
-                    </form>
-                  ) : null}
-                </div>
-              );
-            })}
+            <PagedSlots name={campaign.name} slots={campaign.posts}>
+              {(slot) => {
+                const viewOnly = Boolean(slot.postId && !slot.actionLabel);
+                const row = (
+                  <>
+                    <span className="grid size-11 flex-none place-items-center rounded-xl bg-[#F7F3F2] text-sm font-semibold">{slot.number}</span>
+                    <span className="flex min-w-[200px] flex-1 flex-col gap-0.5">
+                      <span className={`text-base font-semibold text-ink ${viewOnly ? "underline-offset-2 group-hover:underline" : ""}`}>{slot.title}</span>
+                      <span className="text-sm text-[#4A3A37]">{slot.note}</span>
+                    </span>
+                    <span className={`whitespace-nowrap rounded-full px-3 py-1 text-[13px] font-semibold ${TONE[slot.tone]}`}>{slot.label}</span>
+                    {slot.actionLabel ? (
+                      <Link href={contentHref(campaign.name, slot)} className="inline-flex h-[42px] items-center rounded-full bg-ink px-[18px] text-sm font-medium text-white transition-colors duration-200 hover:bg-brown motion-reduce:transition-none">{slot.actionLabel}</Link>
+                    ) : null}
+                  </>
+                );
+                const rowClass = `group flex flex-wrap items-center gap-3.5 rounded-2xl px-3 py-3.5 transition-colors duration-200 motion-reduce:transition-none ${viewOnly || slot.actionLabel ? "hover:bg-[#EFEAE9]" : ""}`;
+                return (
+                  <div key={slot.key} className="flex flex-col gap-3 border-t border-[#F0E8E6]">
+                    {viewOnly ? (
+                      <Link href={contentHref(campaign.name, slot)} className={rowClass}>{row}</Link>
+                    ) : (
+                      <div className={rowClass}>{row}</div>
+                    )}
+                    {slot.adminNote ? <div className="mb-3 ml-0 rounded-[14px] bg-[#FBF1EF] px-3.5 py-3 text-[15px] text-[#5C1F17] sm:ml-[58px]"><b>Leader Health:</b> {slot.adminNote}</div> : null}
+                  </div>
+                );
+              }}
+            </PagedSlots>
           </article>
         ))}
       </section>
@@ -225,6 +178,39 @@ export function AffiliateCampaigns({
         ))}
       </section>
     </div>
+  );
+}
+
+const SLOTS_PER_PAGE = 5;
+const pagerButton = "inline-flex h-[42px] items-center rounded-full border border-[#CDBDBA] bg-white px-[18px] text-sm font-medium text-ink transition-colors duration-200 hover:bg-background disabled:cursor-default disabled:text-[#CDBDBA] disabled:hover:bg-white motion-reduce:transition-none";
+
+function PagedSlots({ name, slots, children }: { name: string; slots: AffiliateCampaignSlot[]; children: (slot: AffiliateCampaignSlot) => ReactNode }) {
+  const pages = Math.max(1, Math.ceil(slots.length / SLOTS_PER_PAGE));
+  const [page, setPage] = useState(() => {
+    const open = slots.findIndex((slot) => slot.actionLabel);
+    return open < 0 ? 0 : Math.floor(open / SLOTS_PER_PAGE);
+  });
+  const current = Math.min(page, pages - 1);
+  const { rowsRef, markTurn } = usePageTurn(String(current));
+  const first = current * SLOTS_PER_PAGE;
+  const shown = slots.slice(first, first + SLOTS_PER_PAGE);
+  const go = (next: number) => {
+    markTurn(next > current ? 1 : -1);
+    setPage(next);
+  };
+  return (
+    <>
+      <div ref={rowsRef} className="flex flex-col">
+        {shown.map((slot) => <Fragment key={slot.key}>{children(slot)}</Fragment>)}
+      </div>
+      {pages > 1 ? (
+        <nav aria-label={`${name} post pages`} className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F0E8E6] pt-3.5">
+          <button type="button" onClick={() => go(current - 1)} disabled={current === 0} className={pagerButton}>Previous</button>
+          <span className="text-sm text-[#4A3A37]" aria-live="polite">Posts {first + 1}–{first + shown.length} of {slots.length}</span>
+          <button type="button" onClick={() => go(current + 1)} disabled={current >= pages - 1} className={pagerButton}>Next</button>
+        </nav>
+      ) : null}
+    </>
   );
 }
 

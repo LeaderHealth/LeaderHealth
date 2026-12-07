@@ -21,7 +21,7 @@ export type SlidingTabItem = {
 
 const ease = "duration-[140ms] ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none";
 const fluidEase = "duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] min-[1100px]:duration-[140ms] min-[1100px]:ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none";
-const tabFocus = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#E39A93]";
+const tabFocus = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#E33D4D]";
 const TAB_SWITCH = "lh-tab-switch";
 
 function markTabSwitch() {
@@ -235,7 +235,7 @@ export function SlidingTabs({
               : "border-[#CDBDBA] bg-white"
             : variant === "pills"
               ? raised
-                ? "bg-rose"
+                ? "bg-background"
                 : "bg-white"
               : ready
                 ? "bg-transparent"
@@ -251,7 +251,7 @@ export function SlidingTabs({
           <span className="relative z-20 inline-flex items-center gap-2">
             <span>{item.label}</span>
             {item.note ? <span className="opacity-75">{item.note}</span> : null}
-            {item.badge ? <span className="rounded-full bg-rose px-2 py-0.5 text-[11px] font-semibold text-ink">{item.badge}</span> : null}
+            {item.badge ? <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-white">{item.badge}</span> : null}
           </span>
         );
         const ref = (node: HTMLElement | null) => {

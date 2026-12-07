@@ -188,12 +188,12 @@ export function WebsiteReportSection({ months }: { months: WebsiteMonthReport[] 
           visits
             ? [
                 { id: "tracking", label: "Tracking link", color: "#33130F", values: shown.map((month) => month.trackingVisits) },
-                { id: "promo", label: "Promo link", color: "#E39A93", values: shown.map((month) => month.promoVisits) },
+                { id: "promo", label: "Promo link", color: "#D27660", values: shown.map((month) => month.promoVisits) },
               ]
             : [
                 { id: "tracking", label: "Tracking link", color: "#33130F", values: shown.map((month) => month.trackingOrders) },
-                { id: "promo-code", label: "Promo code", color: "#A8706A", values: shown.map((month) => month.promoOrders) },
-                { id: "promo-link", label: "Promo tracking link", color: "#E39A93", values: shown.map((month) => month.promoLinkOrders) },
+                { id: "promo-code", label: "Promo code", color: "#8F5A4A", values: shown.map((month) => month.promoOrders) },
+                { id: "promo-link", label: "Promo tracking link", color: "#D27660", values: shown.map((month) => month.promoLinkOrders) },
               ]
         }
       />
@@ -272,7 +272,7 @@ function ReportPromoRow({ promo }: { promo: ReportPromo }) {
     <div className="flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-full bg-background px-3 py-2">
       <div className="flex flex-wrap items-center gap-2.5">
         <span className="pl-1 text-sm text-brown">Promo code</span>
-        <span className="inline-flex items-center rounded-full bg-rose px-3 py-1 text-sm font-semibold text-ink">{promo.code}</span>
+        <span className="inline-flex items-center rounded-full bg-clay px-3 py-1 text-sm font-semibold text-ink">{promo.code}</span>
         <button
           type="button"
           onClick={copy}
@@ -317,7 +317,7 @@ export function MarketingAccountSections({
   return (
     <div className="mt-4 space-y-6">
       {sections.map((section) => (
-        <section key={`${section.network}-${section.accountId}`} className="border-t border-rose/60 pt-4">
+        <section key={`${section.network}-${section.accountId}`} className="border-t border-clay/60 pt-4">
           <h3 className="text-lg">
             {networkLabel(section.network)} · {section.accountName}
           </h3>

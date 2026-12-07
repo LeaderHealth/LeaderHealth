@@ -24,7 +24,7 @@ const STATUS_CHIP: Record<CampaignListStatus, string> = {
 
 const AFFILIATE_CHIP: Record<CampaignAffiliateState, string> = {
   invited: "bg-[#FBEFD6] text-[#7A4E00]",
-  progress: "bg-[#F3E6E3] text-[#5A2A24]",
+  progress: "bg-[#EFECE1] text-[#5A2A24]",
   completed: "bg-[#DDF0E4] text-[#1D6340]",
   declined: "bg-[#EFEAE9] text-[#4A3A37]",
 };
@@ -34,7 +34,7 @@ const POST_CHIP: Record<CampaignPostState, string> = {
   pending: "bg-[#FBEFD6] text-[#7A4E00]",
   changes: "bg-[#FBE3DF] text-[#9B2C1F]",
   ready: "bg-ink text-white",
-  published: "bg-[#F3E6E3] text-[#5A2A24]",
+  published: "bg-[#EFECE1] text-[#5A2A24]",
   verified: "bg-[#DDF0E4] text-[#1D6340]",
   rejected: "bg-[#FBE3DF] text-[#9B2C1F]",
   failed: "bg-[#FBE3DF] text-[#9B2C1F]",
@@ -211,7 +211,7 @@ export function CampaignList({ rows, status = "all" }: { rows: CampaignListModel
                 <div key={affiliate.code} className="grid grid-cols-2 items-center gap-x-4 gap-y-3 border-t border-[#F0E8E6] py-3.5 sm:grid-cols-3 xl:grid-cols-[1.3fr_1fr_2fr_1.2fr_0.9fr_0.8fr] xl:gap-4 xl:px-2">
                   <span className="col-span-2 flex min-w-0 flex-wrap items-center justify-between gap-2.5 sm:col-span-3 xl:col-span-1">
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex size-[34px] shrink-0 items-center justify-center rounded-full bg-[#F3CFCB] text-xs font-semibold">{affiliate.initials}</span>
+                      <span className="flex size-[34px] shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-white">{affiliate.initials}</span>
                       <span className="text-base font-semibold">{affiliate.name}</span>
                     </span>
                     <span className={`w-fit rounded-full px-2.5 py-1 text-[13px] font-semibold xl:hidden ${AFFILIATE_CHIP[affiliate.state]}`}>{affiliateStateLabel(affiliate.state)}</span>

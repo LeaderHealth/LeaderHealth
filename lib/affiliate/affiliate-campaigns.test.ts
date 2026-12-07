@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { affiliateCampaignBoard, campaignContentKinds, campaignPostIssue } from "./affiliate-campaigns";
 import { blankCampaignRecord } from "./campaign-record";
+import { agreementMonthBoard } from "./post-agreement";
 
 function record(patch: Partial<ReturnType<typeof blankCampaignRecord>>) {
   return {
@@ -105,8 +106,9 @@ test("a note on a live post keeps it published and asks for the updated link", (
   });
   const slot = board.active[0]?.posts.find((post) => post.postId === "post-1");
   assert.equal(slot?.label, "Live but changes requested");
-  assert.equal(slot?.action, "link");
-  assert.equal(slot?.note, "Please tag @myleaderhealth.");
+  assert.equal(slot?.actionLabel, "Paste the updated link");
+  assert.equal(slot?.note, "Update the live post, then paste the link. It counts toward this campaign after an admin verifies that link.");
+  assert.equal(slot?.adminNote, "Please tag @myleaderhealth.");
   const checking = affiliateCampaignBoard({
     today: "2026-11-16",
     code: "aa",
@@ -125,9 +127,50 @@ test("a note on a live post keeps it published and asks for the updated link", (
     }],
   });
   const waiting = checking.active[0]?.posts.find((post) => post.postId === "post-2");
-  assert.equal(waiting?.label, "Waiting for a check");
-  assert.equal(waiting?.action, "");
-  assert.equal(waiting?.note, "An admin is confirming the change. If more changes are needed, you’ll paste the link again.");
+  assert.equal(waiting?.label, "Checking the update");
+  assert.equal(waiting?.actionLabel, "");
+  assert.equal(waiting?.note, "An admin is confirming the change. It counts toward this campaign after that check. If more changes are needed, you’ll paste the link again.");
+});
+
+test("campaign and agreement posts share one approval workflow", () => {
+  const statuses = [
+    { contentStatus: "submitted", publicationStatus: null },
+    { contentStatus: "revision_requested", publicationStatus: null, reviewNote: "Remove the claim." },
+    { contentStatus: "approved", publicationStatus: "awaiting_publication" },
+    { contentStatus: "approved", publicationStatus: "verification_pending" },
+    { contentStatus: "approved", publicationStatus: "verification_failed" },
+    { contentStatus: "approved", publicationStatus: "tracking_active" },
+  ];
+  for (const status of statuses) {
+    const campaign = affiliateCampaignBoard({
+      today: "2026-11-16",
+      code: "aa",
+      records: [record({ postsRequired: 1, responses: [{ code: "aa", status: "accepted" }] })],
+      posts: [{ id: "c1", campaign: "Holiday TRT push", caption: "Post", format: "instagram_reel", reviewNote: "", liveFixNote: "", hasFile: true, createdAt: "2026-11-10T00:00:00.000Z", slot: 1, ...status }],
+    }).active[0]?.posts[0];
+    const agreement = agreementMonthBoard({
+      agreementId: "agree1",
+      postTotal: 1,
+      period: "2026-11",
+      monthLabel: "November",
+      posts: [{ id: "a1", agreementId: "agree1", offerId: "", postingMonth: "2026-11", publishedAt: null, submittedAt: "2026-11-10T00:00:00.000Z", title: "Post", reviewNote: "", ...status }],
+    })[0];
+    assert.ok(campaign && agreement);
+    assert.equal(campaign?.label, agreement?.label, status.publicationStatus ?? status.contentStatus);
+    assert.equal(campaign?.actionLabel, agreement?.actionLabel);
+    assert.equal(campaign?.adminNote, agreement?.adminNote);
+  }
+});
+
+test("a declined campaign post frees its slot like a declined agreement post", () => {
+  const board = affiliateCampaignBoard({
+    today: "2026-11-16",
+    code: "aa",
+    records: [record({ postsRequired: 1, responses: [{ code: "aa", status: "accepted" }] })],
+    posts: [{ id: "c1", campaign: "Holiday TRT push", caption: "Post", contentStatus: "rejected", publicationStatus: null, format: "instagram_reel", reviewNote: "No", liveFixNote: "", hasFile: true, createdAt: "2026-11-10T00:00:00.000Z", slot: 1 }],
+  });
+  assert.equal(board.active[0]?.posts[0]?.label, "Not started");
+  assert.equal(board.active[0]?.posts[0]?.actionLabel, "Create post");
 });
 
 function livePost(id: string, patch: Partial<{ publicationStatus: string | null; liveFixNote: string; publishedAt: string }> = {}) {
@@ -247,4 +290,9 @@ test("the campaign amount is paid only after every required post is verified", (
   });
   assert.equal(both.active[0]?.status, "Completed");
   assert.equal(both.active[0]?.earned, "$150 of $150 earned");
+});
+
+test("campaign stories upload as their own story type", () => {
+  assert.deepEqual(campaignContentKinds({ platforms: ["Instagram"], contentTypes: ["Story"] }), [{ platform: "Instagram", type: "Story", format: "instagram_story" }]);
+  assert.deepEqual(campaignContentKinds({ platforms: ["Facebook"], contentTypes: ["Story"] }), [{ platform: "Facebook", type: "Story", format: "facebook_story" }]);
 });

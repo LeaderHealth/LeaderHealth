@@ -34,7 +34,7 @@ const PAY_COLORS = [
   ["Agreements (fixed monthly)", "#33130F"],
   ["Campaign", "#6B4F4A"],
   ["Social performance", "#A8706A"],
-  ["Website performance", "#E39A93"],
+  ["Website performance", "#E33D4D"],
   ["Lab commission", "#C9A27E"],
 ] as const;
 

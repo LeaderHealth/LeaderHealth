@@ -392,7 +392,7 @@ const NEVER_STORED: Record<string, readonly (typeof SHOWN_METRIC_KEYS)[number][]
 
 function metricNetwork(format: PostFormat | null) {
   if (format === "tiktok") return "tiktok";
-  if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video") return "facebook";
+  if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "facebook_story") return "facebook";
   if (format === "youtube_short" || format === "youtube_video") return "youtube";
   return "instagram";
 }

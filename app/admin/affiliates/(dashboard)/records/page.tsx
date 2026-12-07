@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Dropdown } from "@/components/affiliate/Dropdown";
 import { QueryBody, QueryForm, QueryLink, QuerySubmit, QuerySwitchProvider } from "@/components/affiliate/QuerySwitch";
 import { listSubAdmins } from "@/lib/affiliate/admins";
 import { normalizeAffiliateCode } from "@/lib/affiliate/code";
@@ -16,8 +17,8 @@ export const metadata: Metadata = {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const fieldClass =
-  "mt-2 w-full min-h-12 rounded-2xl border border-ink/15 bg-white px-4 py-3 text-sm text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
+const selectClass =
+  "flex w-full min-h-12 items-center gap-3 rounded-2xl border border-ink/15 bg-white px-4 py-3 text-left text-sm text-ink transition-colors hover:bg-background/60";
 const buttonClass =
   "inline-flex min-h-11 items-center justify-center rounded-full bg-ink px-5 text-sm font-medium text-white hover:bg-brown focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
@@ -127,37 +128,38 @@ export default async function ComplianceRecordsPage({
         </p>
         <QueryForm action="/admin/affiliates/records" className="mt-6 grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
           {search ? <input type="hidden" name="q" value={search} /> : null}
-          <label className="block text-sm font-medium text-ink">
-            Person
-            <select name="who" defaultValue={query.who ?? ""} className={fieldClass}>
-              <option value="">Everyone</option>
-              <optgroup label="Affiliates">
-                {affiliates.map((affiliate) => (
-                  <option key={affiliate.code} value={`affiliate:${affiliate.code}`}>
-                    {affiliate.name}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="Admins">
-                {admins.map((admin) => (
-                  <option key={admin.id} value={`admin:${admin.id}`}>
-                    {admin.label}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-          </label>
-          <label className="block text-sm font-medium text-ink">
-            Action
-            <select name="action" defaultValue={action ?? ""} className={fieldClass}>
-              <option value="">All actions</option>
-              {COMPLIANCE_ACTIONS.map((item) => (
-                <option key={item} value={item}>
-                  {complianceActionLabel(item)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex flex-col">
+            <span id="records-who-label" className="text-sm font-medium text-ink">
+              Person
+            </span>
+            <Dropdown
+              key={query.who ?? ""}
+              labelledBy="records-who-label"
+              name="who"
+              defaultValue={query.who ?? ""}
+              className="mt-2 flex w-full"
+              triggerClassName={selectClass}
+              options={[
+                { value: "", label: "Everyone" },
+                ...affiliates.map((affiliate) => ({ value: `affiliate:${affiliate.code}`, label: affiliate.name, group: "Affiliates" })),
+                ...admins.map((admin) => ({ value: `admin:${admin.id}`, label: admin.label, group: "Admins" })),
+              ]}
+            />
+          </div>
+          <div className="flex flex-col">
+            <span id="records-action-label" className="text-sm font-medium text-ink">
+              Action
+            </span>
+            <Dropdown
+              key={action ?? ""}
+              labelledBy="records-action-label"
+              name="action"
+              defaultValue={action ?? ""}
+              className="mt-2 flex w-full"
+              triggerClassName={selectClass}
+              options={[{ value: "", label: "All actions" }, ...COMPLIANCE_ACTIONS.map((item) => ({ value: item, label: complianceActionLabel(item) }))]}
+            />
+          </div>
           <QuerySubmit className={buttonClass}>Filter</QuerySubmit>
         </QueryForm>
       </section>

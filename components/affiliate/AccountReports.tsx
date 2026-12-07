@@ -78,12 +78,12 @@ export function AccountReports({
     view === "visits"
       ? [
           { id: "tracking", label: "Tracking link visits", color: "#33130F", values: recent.map((month) => month.trackingVisits) },
-          { id: "promo", label: "Promo link visits", color: "#E39A93", values: recent.map((month) => month.promoVisits) },
+          { id: "promo", label: "Promo link visits", color: "#D27660", values: recent.map((month) => month.promoVisits) },
         ]
       : [
           { id: "tracking", label: "Tracking link orders", color: "#33130F", values: recent.map((month) => month.trackingOrders) },
-          { id: "promo-code", label: "Promo code orders", color: "#A8706A", values: recent.map((month) => month.promoOrders) },
-          { id: "promo-link", label: "Promo link orders", color: "#E39A93", values: recent.map((month) => month.promoLinkOrders) },
+          { id: "promo-code", label: "Promo code orders", color: "#8F5A4A", values: recent.map((month) => month.promoOrders) },
+          { id: "promo-link", label: "Promo link orders", color: "#D27660", values: recent.map((month) => month.promoLinkOrders) },
         ];
   const peak = Math.max(1, ...series.flatMap((item) => item.values));
   const total = (values: number[]) => values.reduce((sum, value) => sum + value, 0);

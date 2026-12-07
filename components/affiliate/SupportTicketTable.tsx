@@ -225,7 +225,7 @@ export function SupportTicketTable({ rows, base, now, side = "affiliate" }: { ro
 
   return (
     <section aria-labelledby="support-table-title" className="rounded-[28px] bg-white">
-      <div className="relative z-10 flex flex-col gap-3 rounded-t-[28px] border-b border-ink/10 bg-background/50 p-4 sm:p-5">
+      <div className="relative z-10 flex flex-col gap-3 rounded-t-[28px] border-b border-ink/10 bg-white p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#e33d4d] text-white">

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_COMMISSION_PERCENT, LAB_COMMISSIONS_ENABLED, type CommissionMode } from "@/lib/affiliate/code";
 
 const buttonClass =
@@ -14,6 +15,8 @@ const modes: { id: CommissionMode; title: string; detail: string }[] = [
   { id: "fixed", title: "Flat fee", detail: "Same $ on every lab order" },
 ];
 
+const ease = [0.22, 1, 0.36, 1] as const;
+
 type CreatedLink = {
   url: string;
   token: string;
@@ -25,6 +28,25 @@ function recipientEmail(value: string) {
   if (!email) return "";
   if (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
   return email;
+}
+
+function Reveal({ show, children }: { show: boolean; children: ReactNode }) {
+  const reduce = useReducedMotion();
+  return (
+    <AnimatePresence initial={false}>
+      {show ? (
+        <motion.div
+          className="-mx-1 overflow-hidden"
+          initial={reduce ? false : { height: 0, opacity: 0 }}
+          animate={{ height: "auto", opacity: 1 }}
+          exit={reduce ? undefined : { height: 0, opacity: 0 }}
+          transition={{ height: { duration: 0.3, ease }, opacity: { duration: 0.22, ease } }}
+        >
+          <div className="px-1 pb-1">{children}</div>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
+  );
 }
 
 function StepBadge({ n }: { n: number }) {
@@ -43,6 +65,7 @@ export function ApplicationLinkForm({
   sendLink: (formData: FormData) => Promise<{ sent: true } | { error: string }>;
 }) {
   const emailHintId = useId();
+  const reduce = useReducedMotion();
   const shareTitleRef = useRef<HTMLHeadingElement>(null);
   const [mode, setMode] = useState<CommissionMode>("default");
   const [percent, setPercent] = useState(String(DEFAULT_COMMISSION_PERCENT));
@@ -220,7 +243,7 @@ export function ApplicationLinkForm({
             return (
               <label
                 key={option.id}
-                className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 bg-white px-4 py-4 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${
+                className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 bg-white px-4 py-4 transition-colors duration-200 motion-reduce:transition-none focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${
                   selected ? "border-ink" : "border-ink/10 hover:border-ink/25"
                 }`}
               >
@@ -238,16 +261,26 @@ export function ApplicationLinkForm({
                 </span>
                 <span
                   aria-hidden="true"
-                  className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 ${selected ? "border-accent" : "border-ink/25"}`}
+                  className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 transition-colors duration-200 motion-reduce:transition-none ${selected ? "border-accent" : "border-ink/25"}`}
                 >
-                  {selected ? <span className="size-2.5 rounded-full bg-accent" /> : null}
+                  <AnimatePresence initial={false}>
+                    {selected ? (
+                      <motion.span
+                        className="size-2.5 rounded-full bg-accent"
+                        initial={reduce ? false : { scale: 0 }}
+                        animate={{ scale: 1 }}
+                        exit={reduce ? undefined : { scale: 0 }}
+                        transition={{ duration: 0.2, ease }}
+                      />
+                    ) : null}
+                  </AnimatePresence>
                 </span>
               </label>
             );
           })}
         </div>
-        {mode === "percent" ? (
-          <label className="mt-4 block text-sm font-medium text-ink" htmlFor="application-link-percent">
+        <Reveal show={mode === "percent"}>
+          <label className="block pt-4 text-sm font-medium text-ink" htmlFor="application-link-percent">
             Percent
             <input
               id="application-link-percent"
@@ -263,9 +296,9 @@ export function ApplicationLinkForm({
               className="mt-2 w-full min-h-12 max-w-xs rounded-2xl border border-ink/15 bg-white px-4 py-3 text-sm font-normal text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             />
           </label>
-        ) : null}
-        {mode === "fixed" ? (
-          <label className="mt-4 block text-sm font-medium text-ink" htmlFor="application-link-fixed">
+        </Reveal>
+        <Reveal show={mode === "fixed"}>
+          <label className="block pt-4 text-sm font-medium text-ink" htmlFor="application-link-fixed">
             Amount per order
             <input
               id="application-link-fixed"
@@ -282,7 +315,7 @@ export function ApplicationLinkForm({
               className="mt-2 w-full min-h-12 max-w-xs rounded-2xl border border-ink/15 bg-white px-4 py-3 text-sm font-normal text-ink placeholder:text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             />
           </label>
-        ) : null}
+        </Reveal>
       </div>
       <div className="rounded-[28px] bg-background px-4 py-5 sm:px-6">
         <div className="flex items-center gap-3">
@@ -316,7 +349,7 @@ export function ApplicationLinkForm({
             return (
               <label
                 key={option.id}
-                className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 bg-white px-4 py-4 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${
+                className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 bg-white px-4 py-4 transition-colors duration-200 motion-reduce:transition-none focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${
                   selected ? "border-ink" : "border-ink/10 hover:border-ink/25"
                 }`}
               >
@@ -334,16 +367,26 @@ export function ApplicationLinkForm({
                 </span>
                 <span
                   aria-hidden="true"
-                  className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 ${selected ? "border-accent" : "border-ink/25"}`}
+                  className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 transition-colors duration-200 motion-reduce:transition-none ${selected ? "border-accent" : "border-ink/25"}`}
                 >
-                  {selected ? <span className="size-2.5 rounded-full bg-accent" /> : null}
+                  <AnimatePresence initial={false}>
+                    {selected ? (
+                      <motion.span
+                        className="size-2.5 rounded-full bg-accent"
+                        initial={reduce ? false : { scale: 0 }}
+                        animate={{ scale: 1 }}
+                        exit={reduce ? undefined : { scale: 0 }}
+                        transition={{ duration: 0.2, ease }}
+                      />
+                    ) : null}
+                  </AnimatePresence>
                 </span>
               </label>
             );
           })}
         </div>
-        {promoChoice === "assign" ? (
-          <label className="mt-4 block text-sm font-medium text-ink" htmlFor="application-link-promo">
+        <Reveal show={promoChoice === "assign"}>
+          <label className="block pt-4 text-sm font-medium text-ink" htmlFor="application-link-promo">
             Gen Health promo code
             <input
               id="application-link-promo"
@@ -355,12 +398,9 @@ export function ApplicationLinkForm({
               className="mt-2 w-full min-h-12 max-w-md rounded-2xl border border-ink/15 bg-white px-4 py-3 text-sm font-normal text-ink placeholder:text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             />
           </label>
-        ) : (
-          <input type="hidden" name="promoCode" value="" />
-        )}
-        {promoChoice === "assign" ? (
           <p className="mt-2 text-sm text-taupe">Type it exactly as it is in Gen Health. Only this affiliate will get credit for it.</p>
-        ) : null}
+        </Reveal>
+        {promoChoice === "assign" ? null : <input type="hidden" name="promoCode" value="" />}
       </div>
       <div className="rounded-[28px] bg-background px-4 py-5 sm:px-6">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

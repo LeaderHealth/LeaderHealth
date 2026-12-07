@@ -270,7 +270,7 @@ export function agreementMonthEarning(input: {
 export function agreementOverviewPill(required: number, verified: number, monthOpen: boolean) {
   if (required <= 0) return { label: "No posts required", pillClass: "bg-[#EFEAE9] text-[#4A3A37]" };
   if (verified >= required) return { label: "Complete", pillClass: "bg-[#DDF0E4] text-[#1D6340]" };
-  if (monthOpen) return { label: "In progress", pillClass: "bg-[#F3E6E3] text-[#5A2A24]" };
+  if (monthOpen) return { label: "In progress", pillClass: "bg-[#EFECE1] text-[#5A2A24]" };
   return { label: "Behind", pillClass: "bg-[#FBEFD6] text-[#7A4E00]" };
 }
 

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
+import { TimedNotice } from "@/components/affiliate/TimedNotice";
 
 const changeEvent = "lh-approved-notice";
 
@@ -24,34 +25,21 @@ export function ApprovedPostsNotice({ code, ids, message }: { code: string; ids:
   const dismissed = useSyncExternalStore(
     subscribe,
     () => window.localStorage.getItem(key),
-    () => null,
+    () => signature,
   );
   if (dismissed === signature) return null;
 
-  function deleteNotice() {
+  function dismiss() {
     window.localStorage.setItem(key, signature);
     window.dispatchEvent(new Event(changeEvent));
   }
 
   return (
-    <p role="status" className="mt-4 flex max-w-2xl items-start gap-3 rounded-2xl bg-white px-4 py-3 text-sm text-ink">
-      <span className="min-w-0 flex-1">
-        {message}{" "}
-        <Link href="/affiliates/posts" className="font-medium underline underline-offset-4">
-          Open posts
-        </Link>
-      </span>
-      <button
-        type="button"
-        onClick={deleteNotice}
-        aria-label="Delete notification"
-        className="grid size-8 shrink-0 place-items-center rounded-full text-brown hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <path d="M6 6l12 12" />
-          <path d="M18 6L6 18" />
-        </svg>
-      </button>
-    </p>
+    <TimedNotice message={message} tone="plain" ms={10000} onDismiss={dismiss} className="mt-4 max-w-2xl">
+      {message}{" "}
+      <Link href="/affiliates/posts" className="font-medium underline underline-offset-4">
+        Open posts
+      </Link>
+    </TimedNotice>
   );
 }

@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { Dropdown } from "./Dropdown";
+import { usePopupMotion } from "./usePopupMotion";
 import { createPortal } from "react-dom";
 import { assignPromoCodeAction, unassignPromoCodeAction } from "@/app/admin/affiliates/actions";
 import type { PromoAffiliate, PromoCodeRow } from "@/lib/genhealth/promocodes";
 
 const fieldClass =
-  "mt-2 w-full min-h-11 rounded-full border border-ink/40 bg-background px-4 py-3 text-sm text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
+  "flex w-full min-h-11 items-center gap-3 rounded-full border border-ink/40 bg-background px-4 py-3 text-left text-sm text-ink transition-colors hover:border-ink/60";
 const buttonClass =
   "inline-flex min-h-11 items-center justify-center rounded-full bg-ink px-5 text-sm font-medium text-white hover:bg-brown focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
@@ -37,8 +39,9 @@ export function AssignPromoCode({
   const selectId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const selectRef = useRef<HTMLSelectElement>(null);
   const [open, setOpen] = useState(false);
+  const backdropRef = useRef<HTMLButtonElement>(null);
+  const mounted = usePopupMotion(open, dialogRef, { backdropRef });
   const [affiliate, setAffiliate] = useState("");
   const [confirmRemove, setConfirmRemove] = useState(false);
 
@@ -59,10 +62,11 @@ export function AssignPromoCode({
     if (!open) return;
     (confirmRemove
       ? dialogRef.current?.querySelector<HTMLElement>("[data-confirm-cancel]")
-      : (selectRef.current ?? dialogRef.current?.querySelector<HTMLElement>("button")))?.focus();
+      : (dialogRef.current?.querySelector<HTMLElement>("[aria-haspopup=listbox]") ?? dialogRef.current?.querySelector<HTMLElement>("button")))?.focus();
     const root = dialogRef.current;
     const previousOverflow = document.body.style.overflow;
     function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented) return;
       if (event.key === "Escape") {
         event.preventDefault();
         setOpen(false);
@@ -114,10 +118,10 @@ export function AssignPromoCode({
       >
         Assign
       </button>
-      {open
+      {mounted
         ? createPortal(
             <div className="fixed inset-0 z-[80] flex items-end justify-center p-4 sm:items-center">
-              <button type="button" aria-label="Close assign dialog" className="absolute inset-0 bg-ink/40" onClick={closeDialog} />
+              <button ref={backdropRef} type="button" aria-label="Close assign dialog" className="absolute inset-0 bg-ink/40" onClick={closeDialog} />
               <div
                 ref={dialogRef}
                 role="dialog"
@@ -145,24 +149,23 @@ export function AssignPromoCode({
                 {confirmRemove ? null : accounts.length === 0 ? (
                   <p className="mt-6 text-sm text-ink">No affiliates yet.</p>
                 ) : (
-                  <label className="mt-6 block text-sm font-medium text-ink" htmlFor={selectId}>
-                    Affiliate
-                    <select
-                      ref={selectRef}
-                      id={selectId}
+                  <div className="mt-6 flex flex-col">
+                    <span id={selectId} className="text-sm font-medium text-ink">
+                      Affiliate
+                    </span>
+                    <Dropdown
+                      labelledBy={selectId}
+                      className="mt-2 flex w-full"
+                      placeholder="Choose an affiliate"
                       value={affiliate}
-                      onChange={(event) => setAffiliate(event.target.value)}
-                      className={fieldClass}
-                    >
-                      <option value="">Choose an affiliate</option>
-                      {accounts.map((account) => (
-                        <option key={account.code} value={account.code}>
-                          {account.name} ({account.code})
-                          {account.promoCode ? ` — ${account.promoCode}` : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      onChange={setAffiliate}
+                      options={accounts.map((account) => ({
+                        value: account.code,
+                        label: `${account.name} (${account.code})${account.promoCode ? ` — ${account.promoCode}` : ""}`,
+                      }))}
+                      triggerClassName={fieldClass}
+                    />
+                  </div>
                 )}
                 {!confirmRemove && (holders.length > 1 || replaces || otherCode) ? (
                   <div className="mt-4 space-y-2 text-sm text-ink">

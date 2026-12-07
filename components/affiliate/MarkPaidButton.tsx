@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { usePopupMotion } from "./usePopupMotion";
 import { createPortal } from "react-dom";
 import { markPayoutPaidAction } from "@/app/admin/affiliates/actions";
 
@@ -39,6 +40,8 @@ export function MarkPaidButton({
   const dialogRef = useRef<HTMLDivElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
+  const backdropRef = useRef<HTMLButtonElement>(null);
+  const mounted = usePopupMotion(open, dialogRef, { backdropRef });
 
   useEffect(() => {
     if (!open) return;
@@ -79,10 +82,10 @@ export function MarkPaidButton({
       <button ref={triggerRef} type="button" onClick={() => setOpen(true)} className={triggerClass ?? actionClass}>
         {label}
       </button>
-      {open
+      {mounted
         ? createPortal(
             <div className="fixed inset-0 z-[80] flex items-end justify-center p-4 sm:items-center">
-              <button type="button" aria-label="Close payment dialog" className="absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
+              <button ref={backdropRef} type="button" aria-label="Close payment dialog" className="absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
               <div
                 ref={dialogRef}
                 role="dialog"

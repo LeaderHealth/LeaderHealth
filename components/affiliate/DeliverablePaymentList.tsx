@@ -12,12 +12,12 @@ function amountOf(line: DeliverableLine) {
 export function DeliverablePaymentList({ lines, showAffiliate = false }: { lines: DeliverableLine[]; showAffiliate?: boolean }) {
   if (lines.length === 0) return <p className="mt-6 text-sm text-brown">No marketing payments are on file yet.</p>;
   return (
-    <ul className="mt-4 divide-y divide-rose/60">
+    <ul className="mt-4 divide-y divide-clay/60">
       {lines.map((line) => (
         <li key={line.postId} className="py-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="min-w-0 font-medium">{showAffiliate ? line.name : line.label}</p>
-            <span className="inline-flex rounded-full bg-rose px-3 py-1 text-xs font-medium text-ink">
+            <span className="inline-flex rounded-full bg-clay px-3 py-1 text-xs font-medium text-ink">
               {deliverableStatusLabel(line.status, line.adjustmentCents != null)}
             </span>
           </div>

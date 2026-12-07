@@ -269,7 +269,7 @@ export default async function AffiliateRoiPage({
                     {row.href ? (
                       <Link
                         href={row.href}
-                        className={`${rowClass} -mx-2 rounded-xl px-2 hover:bg-[#FBF8F7] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#E39A93]`}
+                        className={`${rowClass} -mx-2 rounded-xl px-2 hover:bg-[#FBF8F7] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#E33D4D]`}
                       >
                         {body}
                       </Link>
@@ -307,7 +307,7 @@ export default async function AffiliateRoiPage({
                 <li key={row.code} className="border-t border-[#F0E8E6] pb-3">
                   <Link
                     href={`/admin/affiliates/accounts?code=${encodeURIComponent(row.code)}&from=roi`}
-                    className={`${affiliateColumns} -mx-2 grid grid-cols-1 gap-2 rounded-xl px-2 py-4 hover:bg-[#FBF8F7] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#E39A93] sm:grid-cols-2 sm:gap-x-6 lg:min-h-16 lg:items-center lg:gap-3 lg:py-3.5`}
+                    className={`${affiliateColumns} -mx-2 grid grid-cols-1 gap-2 rounded-xl px-2 py-4 hover:bg-[#FBF8F7] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#E33D4D] sm:grid-cols-2 sm:gap-x-6 lg:min-h-16 lg:items-center lg:gap-3 lg:py-3.5`}
                   >
                     <span className="flex min-w-0 flex-col gap-0.5 sm:col-span-2 lg:col-span-1">
                       <span className="break-words text-[15px] font-semibold">{row.name}</span>

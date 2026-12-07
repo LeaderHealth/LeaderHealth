@@ -6,7 +6,7 @@ import { formatCents } from "@/lib/affiliate/format";
 import { campaignAdvice, campaignDates, campaignDay, campaignIncompleteLine, campaignPhaseLabel, formatRoi, type CampaignRoiDetail as Detail } from "@/lib/affiliate/roi-detail";
 
 const summaryClass =
-  "inline-flex min-h-9 cursor-pointer list-none items-center text-sm font-medium text-ink underline underline-offset-4 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#E39A93] [&::-webkit-details-marker]:hidden";
+  "inline-flex min-h-9 cursor-pointer list-none items-center text-sm font-medium text-ink underline underline-offset-4 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#E33D4D] [&::-webkit-details-marker]:hidden";
 const GOOD = "#1D6340";
 const BAD = "#9B2C1F";
 
@@ -258,7 +258,7 @@ export function CampaignRoiDetail({
           <h3 id="roi-report-title" className="text-lg font-semibold">Next step</h3>
           <p className="mt-1 text-[15px] leading-relaxed text-[#4A3A37]">{campaignAdvice(detail)}</p>
         </div>
-        <a href={exportHref} className="inline-flex h-12 items-center rounded-full border border-[#CDBDBA] bg-white px-[22px] text-[15px] font-medium text-[#33130F] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#E39A93]">
+        <a href={exportHref} className="inline-flex h-12 items-center rounded-full border border-[#CDBDBA] bg-white px-[22px] text-[15px] font-medium text-[#33130F] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#E33D4D]">
           Export report
         </a>
       </section>

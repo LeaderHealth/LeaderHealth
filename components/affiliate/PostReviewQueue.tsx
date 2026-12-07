@@ -145,7 +145,7 @@ function captionPieces(caption: string): CaptionPiece[] {
   return pieces.filter((piece) => piece.kind === "link" || piece.value.trim());
 }
 
-const filterFocus = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#E39A93]";
+const filterFocus = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#E33D4D]";
 
 export function PostReviewQueue({ posts, initialId, notice, view }: { posts: ReviewPost[]; initialId: string; notice: string; view: "all" | "pending" | "published" }) {
   const [affiliate, setAffiliate] = useState("");
@@ -265,7 +265,7 @@ export function PostReviewQueue({ posts, initialId, notice, view }: { posts: Rev
                       <span className="mt-1 flex flex-wrap gap-1">
                         <span className="rounded-full bg-[#EFEAE9] px-2 py-0.5 text-[11px] text-[#4A3A37]">{post.queue === "live" && post.fixNote ? "Live but changes requested" : post.queue === "checking" && post.fixNote ? "Checking the update" : STATUS_LABEL[post.queue]}</span>
                         <span className="rounded-full bg-[#EFEAE9] px-2 py-0.5 text-[11px] text-[#4A3A37]">{post.kindShort}</span>
-                        <span className="rounded-full bg-[#F3E6E3] px-2 py-0.5 text-[11px] text-[#4A3A37]">{post.source}</span>
+                        <span className="rounded-full bg-[#EFECE1] px-2 py-0.5 text-[11px] text-[#4A3A37]">{post.source}</span>
                         {post.campaign ? <span className="rounded-full bg-[#EFEAE9] px-2 py-0.5 text-[11px] text-[#4A3A37]">{post.campaign}</span> : null}
                         {post.agreement && post.source !== "Agreement" ? <span className="rounded-full bg-[#EFEAE9] px-2 py-0.5 text-[11px] text-[#4A3A37]">Agreement</span> : null}
                         {post.flagCount ? <span className="rounded-full bg-[#FBEFD6] px-2 py-0.5 text-[11px] font-medium text-[#7A4E00]">{post.flagCount} flag{post.flagCount === 1 ? "" : "s"}</span> : null}
@@ -288,13 +288,13 @@ export function PostReviewQueue({ posts, initialId, notice, view }: { posts: Rev
             <header className="flex flex-col gap-4 border-b border-[#F0E8E6] pb-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#F3E4E1] text-xs font-semibold text-ink">{initials(selected.name)}</span>
+                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-white">{initials(selected.name)}</span>
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     <h3 className="text-lg font-semibold">{selected.name} · {selected.kind}</h3>
                     <span className="rounded-full bg-[#EFEAE9] px-2 py-0.5 text-[11px] font-semibold text-[#4A3A37]">{selected.source}</span>
                   </div>
                 </div>
-                <a href={selected.pastHref} className="text-sm underline underline-offset-4">Affiliate’s past posts</a>
+                <a href={selected.pastHref} className="inline-flex items-center py-1 text-sm underline underline-offset-4">Affiliate’s past posts</a>
               </div>
               <dl className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-x-6 gap-y-3">
                 {[
@@ -347,7 +347,7 @@ export function PostReviewQueue({ posts, initialId, notice, view }: { posts: Rev
                       {selected.queue === "link" ? (
                         <span className="self-start rounded-full bg-[#FBEFD6] px-2.5 py-1 text-[11px] font-medium text-[#7A4E00]">Needs a fix</span>
                       ) : selected.queue === "checking" ? (
-                        <span className="self-start rounded-full bg-[#F3E6E3] px-2.5 py-1 text-[11px] font-medium text-[#5A2A24]">{selected.fixNote ? "Checking the update" : "Checking the link"}</span>
+                        <span className="self-start rounded-full bg-[#EFECE1] px-2.5 py-1 text-[11px] font-medium text-[#5A2A24]">{selected.fixNote ? "Checking the update" : "Checking the link"}</span>
                       ) : selected.queue === "live" ? (
                         <span className={`self-start rounded-full px-2.5 py-1 text-[11px] font-medium ${selected.fixNote ? "bg-[#FBE3DF] text-[#9B2C1F]" : "bg-[#DDF0E4] text-[#1D6340]"}`}>{selected.fixNote ? "Live but changes requested" : "Verified"}</span>
                       ) : null}

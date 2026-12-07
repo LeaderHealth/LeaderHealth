@@ -82,7 +82,7 @@ export function EarningsMonth({
                       <td className="px-3 py-4 pl-8">
                         {status ? (
                           <span className="inline-flex flex-wrap items-center gap-2">
-                            <span className={`inline-flex min-h-7 items-center rounded-full px-3 text-xs font-medium ${status.paid ? "bg-rose text-ink" : "border border-ink/20 text-brown"}`}>
+                            <span className={`inline-flex min-h-7 items-center rounded-full px-3 text-xs font-medium ${status.paid ? "bg-clay text-ink" : "border border-ink/20 text-brown"}`}>
                               {status.label}
                             </span>
                             {status.detail ? <span className="text-brown">{status.detail}</span> : null}

@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 export type DropdownOption = {
@@ -10,6 +10,8 @@ export type DropdownOption = {
   /** Richer content for the menu row. The plain label is still used for type-ahead. */
   content?: ReactNode;
   count?: number;
+  /** Options sharing a group sit under one heading; keep them next to each other. */
+  group?: string;
 };
 
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -234,9 +236,15 @@ export function Dropdown({
           >
             {options.map((option, index) => {
               const isSelected = option.value === current;
+              const heading = option.group && option.group !== options[index - 1]?.group ? option.group : "";
               return (
+                <Fragment key={option.value}>
+                {heading ? (
+                  <li role="presentation" className={`px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-[0.08em] text-brown uppercase ${index > 0 ? "mt-1 border-t border-ink/10" : ""}`}>
+                    {heading}
+                  </li>
+                ) : null}
                 <li
-                  key={option.value}
                   id={`${id}-option-${index}`}
                   data-index={index}
                   role="option"
@@ -253,6 +261,7 @@ export function Dropdown({
                     <span className={`ml-3 rounded-full px-2 py-0.5 text-xs tabular-nums ${isSelected ? "bg-ink text-white" : "bg-background text-brown"} ${index === active && !isSelected ? "bg-white" : ""}`}>{option.count}</span>
                   ) : null}
                 </li>
+                </Fragment>
               );
             })}
           </motion.ul>

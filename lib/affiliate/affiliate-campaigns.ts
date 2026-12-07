@@ -1,7 +1,8 @@
 import { campaignAnswer, type MarketingCampaignRecord } from "./campaign-record";
-import { campaignFeeCents, campaignPayTerms, campaignPostState, campaignVerifiedCount, type CampaignPostState } from "./campaign-list";
-import { awaitsManualLinkCheck, type PostFormat } from "./post-format";
+import { campaignFeeCents, campaignPayTerms, campaignVerifiedCount } from "./campaign-list";
+import type { PostFormat } from "./post-format";
 import { postKindTitle } from "./post-agreement";
+import { PROGRESS_ACTION, PROGRESS_LABEL, postProgress, progressAdminNote, progressNote, type PostProgress } from "./post-progress";
 import { DISCLOSURE_LINE } from "./post-review";
 
 export type AffiliateCampaignPost = {
@@ -32,9 +33,9 @@ export type AffiliateCampaignSlot = {
   number: string;
   title: string;
   note: string;
+  adminNote: string;
   label: string;
-  tone: CampaignPostState;
-  action: "submit" | "link" | "";
+  tone: PostProgress;
   actionLabel: string;
   hasFile: boolean;
   format: PostFormat | null;
@@ -80,6 +81,8 @@ const FORMAT_LABEL: Record<PostFormat, string> = {
   facebook_post: "Facebook post",
   facebook_reel: "Facebook reel",
   facebook_video: "Facebook video",
+  instagram_story: "Instagram story",
+  facebook_story: "Facebook story",
   youtube_short: "YouTube Short",
   youtube_video: "YouTube video",
 };
@@ -167,7 +170,10 @@ export function campaignContentKinds(record: Pick<MarketingCampaignRecord, "plat
     if (platforms.includes("Facebook")) add("Facebook", "Image post", "facebook_post");
   }
   if (types.includes("Carousel")) add("Instagram", "Carousel", "instagram_post");
-  if (types.includes("Story")) add(platforms.includes("Facebook") && !platforms.includes("Instagram") ? "Facebook" : "Instagram", "Story", "instagram_post");
+  if (types.includes("Story")) {
+    const facebook = platforms.includes("Facebook") && !platforms.includes("Instagram");
+    add(facebook ? "Facebook" : "Instagram", "Story", facebook ? "facebook_story" : "instagram_story");
+  }
   if (kinds.length === 0) {
     const format = campaignUploadFormats(record)[0] ?? "instagram_reel";
     add(platforms[0] || "Instagram", types[0] || "Reel", format);
@@ -217,7 +223,8 @@ export function campaignUploadFormats(record: Pick<MarketingCampaignRecord, "pla
   }
   if (types.includes("Short") && (platforms.includes("YouTube") || platforms.length === 0)) add("youtube_short");
   if (types.includes("Post") && (platforms.includes("Facebook") || platforms.length === 0)) add("facebook_post");
-  if (types.includes("Image post") || types.includes("Carousel") || types.includes("Story")) add("instagram_post");
+  if (types.includes("Image post") || types.includes("Carousel")) add("instagram_post");
+  if (types.includes("Story")) add(platforms.includes("Facebook") && !platforms.includes("Instagram") ? "facebook_story" : "instagram_story");
   if (formats.length === 0) {
     if (platforms.length === 1 && platforms[0] === "TikTok") add("tiktok");
     else if (platforms.length === 1 && platforms[0] === "Facebook") add("facebook_post");
@@ -239,59 +246,17 @@ function slotTitle(post: AffiliateCampaignPost | null, index: number, kind?: Cam
 }
 
 function slotFor(post: AffiliateCampaignPost | null, index: number, campaign: string, kind?: CampaignContentKind): AffiliateCampaignSlot {
-  const state = post ? campaignPostState(post) : "todo";
-  const fixing = Boolean(post?.liveFixNote) && (state === "verified" || state === "published" || state === "failed");
-  const waitingOnCheck = fixing && state === "published";
-  const note = fixing
-    ? waitingOnCheck
-      ? "An admin is confirming the change. If more changes are needed, you’ll paste the link again."
-      : post?.liveFixNote || "Update the live post, then paste the link."
-    :
-    state === "pending"
-      ? "Leader Health is checking it. Don’t publish yet."
-      : state === "changes"
-        ? post?.reviewNote || "See the note, then resubmit"
-        : state === "ready"
-          ? "Publish it with the disclosure and link, then add the URL"
-          : state === "published"
-            ? "We’re checking the live post"
-            : state === "verified"
-              ? "Counts toward payment"
-              : state === "rejected"
-                ? post?.reviewNote || "This post was not approved"
-                : state === "failed"
-                  ? post?.reviewNote || "Needs a fix"
-                  : "Fill it in and send it for approval.";
-  const action: AffiliateCampaignSlot["action"] = fixing
-    ? waitingOnCheck ? "" : "link"
-    : state === "todo" || state === "changes" ? "submit" : state === "ready" || state === "failed" || (state === "published" && awaitsManualLinkCheck(post?.format ?? null)) ? "link" : "";
-  const actionLabel = fixing ? (waitingOnCheck ? "" : "Paste the updated link") : state === "changes" ? "Resubmit" : state === "ready" || state === "failed" || action === "link" ? "Add live link" : "Create post";
+  const progress = postProgress(post);
   return {
     key: post?.id || `${campaign}-${index}`,
     postId: post?.id ?? "",
     number: `#${index + 1}`,
     title: slotTitle(post, index, kind),
-    note,
-    label: fixing
-      ? state === "published" ? "Waiting for a check" : state === "verified" ? "Live but changes requested" : "Paste the updated link"
-      : state === "todo"
-        ? "Not started"
-        : state === "pending"
-          ? "In review"
-          : state === "changes"
-            ? "Changes requested"
-            : state === "ready"
-              ? "Ready to publish"
-              : state === "published"
-                ? "Checking the link"
-                : state === "verified"
-                  ? "Verified"
-                  : state === "rejected"
-                    ? "Rejected"
-                    : "Needs a fix",
-    tone: fixing ? "failed" : state,
-    action,
-    actionLabel,
+    note: progressNote(progress, "this campaign"),
+    adminNote: progressAdminNote(progress, post),
+    label: PROGRESS_LABEL[progress],
+    tone: progress,
+    actionLabel: PROGRESS_ACTION[progress],
     hasFile: Boolean(post?.hasFile),
     format: post?.format ?? null,
   };
@@ -374,7 +339,7 @@ export function affiliateCampaignBoard(input: { records: MarketingCampaignRecord
       continue;
     }
     const plan = campaignSlotPlan(record);
-    const slots = orderedCampaignPosts(own, plan).map((post, index) => slotFor(post, index, record.name, plan[index]));
+    const slots = orderedCampaignPosts(own.filter((post) => post.contentStatus !== "rejected"), plan).map((post, index) => slotFor(post, index, record.name, plan[index]));
     const earned = campaignFeeCents(required, verified, rate);
     active.push({
       name: record.name,

@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const badgeClass = "inline-flex max-w-full items-center rounded-full bg-rose px-3 py-1 text-xs font-medium leading-5 text-ink";
+const badgeClass = "inline-flex max-w-full items-center rounded-full bg-accent px-3 py-1 text-xs font-medium leading-5 text-white";
 const linkErrors: Record<string, string> = {
   unavailable: "That could not be saved right now.",
 };
@@ -106,7 +106,7 @@ export default async function TrackingLinkPage({
           <CopyTrackingLink url={url} label="Copy" quiet accessibleName="Copy link" />
         </div>
         <p className="mt-2 text-sm text-brown">Stores the visitor for 30 days.</p>
-        <p className="mt-4 border-t border-rose/70 pt-4 text-sm text-brown">
+        <p className="mt-4 border-t border-ink/10 pt-4 text-sm text-brown">
           A paid order is counted once, even if the customer uses your code and a link.{" "}
           {LAB_COMMISSIONS_ENABLED ? "Lab commission applies to lab orders." : "Lab commission is not active."}
         </p>

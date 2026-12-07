@@ -124,7 +124,7 @@ function Avatar({ name, large = false }: { name: string; large?: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className={`flex flex-none items-center justify-center rounded-full bg-[#F3CFCB] font-semibold text-ink ${large ? "size-13 text-base" : "size-9.5 text-[13px]"}`}
+      className={`flex flex-none items-center justify-center rounded-full bg-accent font-semibold text-white ${large ? "size-13 text-base" : "size-9.5 text-[13px]"}`}
     >
       {initials(name)}
     </span>
@@ -269,7 +269,8 @@ const complianceNotices: Record<string, string> = {
 
 function postPlatform(post: ContentSubmission): AgreementPlatform | null {
   if (post.format === "tiktok") return "TikTok";
-  if (post.format === "instagram_post" || post.format === "instagram_reel") return "Instagram";
+  if (post.format === "instagram_post" || post.format === "instagram_reel" || post.format === "instagram_story") return "Instagram";
+  if (post.format === "facebook_story") return "Facebook";
   let host = "";
   try {
     host = new URL(post.postUrl ?? "").hostname.toLowerCase().replace(/^(www|m)\./, "");
@@ -286,6 +287,7 @@ function postPlatform(post: ContentSubmission): AgreementPlatform | null {
 function postKind(post: ContentSubmission) {
   if (post.format === "tiktok") return "Video";
   if (post.format === "instagram_reel") return "Reel";
+  if (post.format === "instagram_story" || post.format === "facebook_story") return "Story";
   if (post.files.length > 1) return `Carousel · ${post.files.length}`;
   return post.files[0]?.contentType.startsWith("video/") ? "Video" : "Post";
 }

@@ -18,7 +18,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function statusClass(label: PromoCodeRow["statusLabel"]) {
-  if (label === "Active") return "bg-rose text-ink";
+  if (label === "Active") return "bg-accent text-white";
   return "border border-ink/30 text-brown";
 }
 
@@ -38,7 +38,7 @@ function AssignmentStatus({ promo, accounts }: { promo: PromoCodeRow; accounts: 
     <div className="mt-3">
       <span
         className={`inline-flex whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${
-          assigned ? "bg-rose text-ink" : "border border-ink/20 text-brown"
+          assigned ? "bg-accent text-white" : "border border-ink/20 text-brown"
         }`}
       >
         {label}
@@ -152,7 +152,7 @@ export default async function PromoCodesPage({
         </h2>
         {codes.length === 0 ? null : (
           <ul className="mt-4 flex flex-wrap gap-2" aria-label="Promo code totals">
-            <li className="inline-flex items-center gap-2 rounded-full bg-rose px-3 py-1.5 text-sm text-ink">
+            <li className="inline-flex items-center gap-2 rounded-full bg-accent px-3 py-1.5 text-sm text-white">
               <span className="font-semibold tabular-nums">{assignedCount}</span>
               Assigned
             </li>
@@ -266,7 +266,7 @@ export default async function PromoCodesPage({
         </thead>
         <tbody>
           {ordered.map((promo) => (
-              <tr key={promo.code} className="border-t border-rose/60">
+              <tr key={promo.code} className="border-t border-ink/10">
                 <td className="px-4 py-5 align-top">
                   <div className="break-all font-medium">{promo.code}</div>
                   <AssignmentStatus promo={promo} accounts={accounts} />
@@ -397,7 +397,7 @@ function RemovedPromoCodes({ rows, accounts }: { rows: RemovedPromoRow[]; accoun
         </thead>
         <tbody>
           {empty ? (
-            <tr className="border-t border-rose/60">
+            <tr className="border-t border-ink/10">
               <td className="px-4 py-5 align-top">—</td>
               <td className="px-4 py-5 align-top">—</td>
               <td className="px-4 py-5 align-top">—</td>
@@ -407,7 +407,7 @@ function RemovedPromoCodes({ rows, accounts }: { rows: RemovedPromoRow[]; accoun
             </tr>
           ) : (
             rows.map((promo) => (
-              <tr key={promo.code} className="border-t border-rose/60">
+              <tr key={promo.code} className="border-t border-ink/10">
                 <td className="break-all px-4 py-5 align-top font-medium">{promo.code}</td>
                 <td className="px-4 py-5 align-top">{affiliateLabels(promo.affiliateCodes, accounts)}</td>
                 <td className="px-4 py-5 align-top">{promo.orders}</td>
