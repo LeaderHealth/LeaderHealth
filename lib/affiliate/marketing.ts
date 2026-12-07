@@ -69,6 +69,7 @@ export function socialNetwork(value: unknown): SocialNetwork | null {
 export function networkLabel(network: SocialNetwork) {
   if (network === "facebook") return "Facebook";
   if (network === "instagram") return "Instagram";
+  if (network === "youtube") return "YouTube";
   return "TikTok";
 }
 

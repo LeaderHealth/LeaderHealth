@@ -114,8 +114,9 @@ test("each month of a multi-month agreement keeps its own set of posts", () => {
   assert.equal(board[1]?.adminNote, "Please remove the claim.");
   assert.equal(board[2]?.label, "Live but changes requested");
   assert.equal(board[2]?.note, "Update the live post, then paste the link. It counts toward November after an admin verifies that link.");
-  assert.equal(board[2]?.adminNote, "");
-  assert.equal(board[2]?.actionLabel, "");
+  assert.equal(board[2]?.adminNote, "Remove the treatment claim.");
+  assert.equal(board[2]?.actionLabel, "Paste the updated link");
+  assert.equal(board[2]?.href, "/affiliates/posts?post=noted");
   assert.equal(board[3]?.label, "Not started");
   assert.equal(board[3]?.href, "/affiliates/posts?compose=1");
   assert.equal(agreementBoardPeriod(["2026-12", "2027-01"], "2026-11-19"), "2026-12");
@@ -141,11 +142,13 @@ test("a sent post counts toward the agreement type it matches", () => {
   });
   assert.equal(agreementKindFormat("TikTok", "Video"), "tiktok");
   assert.equal(agreementKindFormat("Instagram", "Carousel"), "instagram_post");
-  assert.equal(agreementKindFormat("Instagram", "Story"), null);
+  assert.equal(agreementKindFormat("Instagram", "Story"), "instagram_story");
   assert.equal(agreementKindFormat("Facebook", "Post"), "facebook_post");
   assert.equal(agreementKindFormat("Facebook", "Reel"), "facebook_reel");
   assert.equal(agreementKindFormat("Facebook", "Video"), "facebook_video");
-  assert.equal(agreementKindFormat("Facebook", "Story"), null);
+  assert.equal(agreementKindFormat("Facebook", "Story"), "facebook_story");
+  assert.equal(kindUsedCount([sent({ id: "story", format: "instagram_story" })], "agree1", "2026-11", "Instagram", "Story"), 1);
+  assert.equal(postTypeLabel({ agreementPlatform: "", agreementPostType: "", format: "facebook_story", fileCount: 1 }), "Facebook story");
   assert.equal(agreementKindFormat("YouTube", "Short"), "youtube_short");
   assert.equal(agreementKindFormat("YouTube", "Video"), "youtube_video");
   const posts = [sent({ id: "video" }), sent({ id: "carousel", format: "instagram_post", fileCount: 3 })];
@@ -211,5 +214,5 @@ test("post labels match the agreement slot and mix", () => {
     { platform: "Instagram", type: "Carousel", count: 2 },
     { platform: "TikTok", type: "Video", count: 2 },
     { platform: "Instagram", type: "Story", count: 1 },
-  ]), "2 Instagram carousels and 2 TikTok videos");
+  ]), "2 Instagram carousels, 2 TikTok videos, and 1 Instagram story");
 });

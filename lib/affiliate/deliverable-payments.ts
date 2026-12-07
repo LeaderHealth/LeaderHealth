@@ -126,6 +126,8 @@ function postLabel(format: string | null) {
   if (format === "tiktok") return "TikTok";
   if (format === "instagram_reel") return "Instagram reel";
   if (format === "instagram_post") return "Instagram post";
+  if (format === "instagram_story") return "Instagram story";
+  if (format === "facebook_story") return "Facebook story";
   return "Post";
 }
 

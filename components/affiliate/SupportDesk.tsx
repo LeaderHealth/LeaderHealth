@@ -43,7 +43,7 @@ export type SupportMessageView = {
 };
 
 const TONES: Record<SupportTone, string> = {
-  action: "bg-rose text-ink",
+  action: "bg-white text-accent ring-1 ring-inset ring-accent/60",
   waiting: "bg-[#F4EEDC] text-[#6B4E12]",
   closed: "bg-background text-brown",
 };

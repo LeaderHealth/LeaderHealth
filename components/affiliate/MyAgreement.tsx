@@ -7,6 +7,7 @@ import { SPONSORSHIP_DISCLOSURE_TERMS } from "@/lib/affiliate/agreement-disclosu
 import type { AgreementBoardSlot } from "@/lib/affiliate/post-agreement";
 import { AgreementQuestions } from "./AgreementQuestions";
 import { SlidingTabs } from "./SlidingTabs";
+import { usePageTurn } from "./usePageTurn";
 import type { AgreementQuestionView } from "./agreement-types";
 
 export type MyAgreementCard = {
@@ -154,7 +155,7 @@ function Review({
       </div>
       {card.pdfHref ? (
         <a id="pdf" href={card.pdfHref} className="flex items-center gap-3 rounded-2xl bg-[#F7F3F2] px-4 py-3 text-ink">
-          <span className="grid h-11 w-9 flex-none place-items-center rounded-md bg-[#F3CFCB] text-[11px] font-bold text-[#9B2C1F]">PDF</span>
+          <span className="grid h-11 w-9 flex-none place-items-center rounded-md bg-accent text-[11px] font-bold text-white">PDF</span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="truncate text-[15px] font-semibold">{card.fileName || "Agreement.pdf"}</span>
             <span className="text-[13px] text-[#6B5A57]">Read the full agreement before accepting</span>
@@ -245,8 +246,12 @@ export function AgreementMonthPosts({
   };
   const [paging, setPaging] = useState(() => ({ period, page: startPage() }));
   if (paging.period !== period) setPaging({ period, page: startPage() });
-  const setPage = (page: number) => setPaging({ period, page });
   const current = Math.min(paging.period === period ? paging.page : startPage(), pages - 1);
+  const { rowsRef, markTurn } = usePageTurn(`${period}:${current}`);
+  const setPage = (page: number) => {
+    markTurn(page > current ? 1 : -1);
+    setPaging({ period, page });
+  };
   const first = current * SLOTS_PER_PAGE;
   const shown = slots.slice(first, first + SLOTS_PER_PAGE);
   const switcher = Boolean(onMonth) && months.length > 1;
@@ -276,42 +281,44 @@ export function AgreementMonthPosts({
           </div>
         ) : null}
         {noMonth ? <p className="text-[15px] text-[#4A3A37]">These dates don’t include a full month, so there is no monthly post set.</p> : null}
-        {shown.map((slot) => {
-          const viewOnly = Boolean(onSlot) && !slot.actionLabel;
-          return (
-            <div key={slot.id} className="border-t border-[#F0E8E6]">
-              <div
-                className={`group flex flex-col gap-3 rounded-2xl px-3 py-3.5 transition-colors duration-200 motion-reduce:transition-none ${onSlot ? "hover:bg-[#EFEAE9]" : ""} ${viewOnly ? "cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink" : ""}`}
-                onClick={viewOnly ? () => onSlot?.(slot) : undefined}
-                onKeyDown={viewOnly ? (event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    onSlot?.(slot);
-                  }
-                } : undefined}
-                role={viewOnly ? "link" : undefined}
-                tabIndex={viewOnly ? 0 : undefined}
-              >
-                <div className="flex flex-wrap items-center gap-3.5">
-                  <span className="grid size-11 flex-none place-items-center rounded-xl bg-[#F7F3F2] text-sm font-semibold">#{slot.number}</span>
-                  <span className="flex min-w-[200px] flex-1 flex-col gap-0.5">
-                    <span className={`text-base font-semibold ${viewOnly ? "underline-offset-2 group-hover:underline" : ""}`}>{slot.title}</span>
-                    <span className="text-sm text-[#4A3A37]">{slot.note}</span>
-                  </span>
-                  <span className="rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap" style={{ background: slot.bg, color: slot.fg }}>{slot.label}</span>
-                  {slot.actionLabel && (onSlot || slot.href) ? (
-                    onSlot ? (
-                      <button type="button" onClick={() => onSlot(slot)} className="inline-flex h-[42px] items-center rounded-full bg-ink px-[18px] text-sm font-medium text-white transition-colors duration-200 hover:bg-brown motion-reduce:transition-none">{slot.actionLabel}</button>
-                    ) : (
-                      <Link href={slot.href} className="inline-flex h-[42px] items-center rounded-full bg-ink px-[18px] text-sm font-medium text-white transition-colors duration-200 hover:bg-brown motion-reduce:transition-none">{slot.actionLabel}</Link>
-                    )
-                  ) : null}
+        <div ref={rowsRef} className="flex flex-col">
+          {shown.map((slot) => {
+            const viewOnly = Boolean(onSlot) && !slot.actionLabel;
+            return (
+              <div key={slot.id} className="border-t border-[#F0E8E6]">
+                <div
+                  className={`group flex flex-col gap-3 rounded-2xl px-3 py-3.5 transition-colors duration-200 motion-reduce:transition-none ${onSlot ? "hover:bg-[#EFEAE9]" : ""} ${viewOnly ? "cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink" : ""}`}
+                  onClick={viewOnly ? () => onSlot?.(slot) : undefined}
+                  onKeyDown={viewOnly ? (event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      onSlot?.(slot);
+                    }
+                  } : undefined}
+                  role={viewOnly ? "link" : undefined}
+                  tabIndex={viewOnly ? 0 : undefined}
+                >
+                  <div className="flex flex-wrap items-center gap-3.5">
+                    <span className="grid size-11 flex-none place-items-center rounded-xl bg-[#F7F3F2] text-sm font-semibold">#{slot.number}</span>
+                    <span className="flex min-w-[200px] flex-1 flex-col gap-0.5">
+                      <span className={`text-base font-semibold ${viewOnly ? "underline-offset-2 group-hover:underline" : ""}`}>{slot.title}</span>
+                      <span className="text-sm text-[#4A3A37]">{slot.note}</span>
+                    </span>
+                    <span className="rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap" style={{ background: slot.bg, color: slot.fg }}>{slot.label}</span>
+                    {slot.actionLabel && (onSlot || slot.href) ? (
+                      onSlot ? (
+                        <button type="button" onClick={() => onSlot(slot)} className="inline-flex h-[42px] items-center rounded-full bg-ink px-[18px] text-sm font-medium text-white transition-colors duration-200 hover:bg-brown motion-reduce:transition-none">{slot.actionLabel}</button>
+                      ) : (
+                        <Link href={slot.href} className="inline-flex h-[42px] items-center rounded-full bg-ink px-[18px] text-sm font-medium text-white transition-colors duration-200 hover:bg-brown motion-reduce:transition-none">{slot.actionLabel}</Link>
+                      )
+                    ) : null}
+                  </div>
+                  {slot.adminNote ? <div className="ml-0 rounded-[14px] bg-[#FBF1EF] px-3.5 py-3 text-[15px] text-[#5C1F17] sm:ml-[58px]"><b>Leader Health:</b> {slot.adminNote}</div> : null}
                 </div>
-                {slot.adminNote ? <div className="ml-0 rounded-[14px] bg-[#FBF1EF] px-3.5 py-3 text-[15px] text-[#5C1F17] sm:ml-[58px]"><b>Leader Health:</b> {slot.adminNote}</div> : null}
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
         {pages > 1 ? (
           <nav aria-label={`${monthName} post pages`} className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F0E8E6] pt-3.5">
             <button type="button" onClick={() => setPage(current - 1)} disabled={current === 0} className={pagerButton}>

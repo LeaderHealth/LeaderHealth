@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { usePopupMotion } from "./usePopupMotion";
 import { createPortal } from "react-dom";
 
 const steps = {
@@ -89,6 +90,8 @@ function SocialConnectPrompt({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const backdropRef = useRef<HTMLButtonElement>(null);
+  const mounted = usePopupMotion(open, dialogRef, { backdropRef });
   const copy = steps[network];
 
   function closeDialog() {
@@ -135,10 +138,10 @@ function SocialConnectPrompt({
       <button ref={buttonRef} type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className={className}>
         {children}
       </button>
-      {open
+      {mounted
         ? createPortal(
             <div className="fixed inset-0 z-[80] flex items-end justify-center p-4 sm:items-center">
-              <button type="button" aria-label="Close connect instructions" className="absolute inset-0 bg-ink/40" onClick={closeDialog} />
+              <button ref={backdropRef} type="button" aria-label="Close connect instructions" className="absolute inset-0 bg-ink/40" onClick={closeDialog} />
               <div
                 ref={dialogRef}
                 role="dialog"

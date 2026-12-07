@@ -6,10 +6,9 @@ import { createPortal } from "react-dom";
 import { chartMax, compactCount, linePath } from "@/lib/affiliate/stats-board";
 import { DateRangeBar } from "./DateRangeBar";
 import { SegmentedControl } from "./SegmentedControl";
+import { usePopupMotion } from "./usePopupMotion";
 
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#33130F]";
-const CLOSE_MS = 380;
-const appear = "380ms cubic-bezier(0.22, 1, 0.36, 1)";
 const PLATFORMS = [
   { id: "all", label: "All" },
   { id: "instagram", label: "Instagram" },
@@ -19,10 +18,6 @@ const PLATFORMS = [
 ] as const;
 
 type PlatformId = (typeof PLATFORMS)[number]["id"];
-
-function prefersReducedMotion() {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
 
 export type OverviewTodo = {
   n: string;
@@ -134,9 +129,12 @@ export function AdminOverviewBoard({
   const { activity } = byRange[tiles.activity];
   const [platform, setPlatform] = useState<PlatformId>("all");
   const [compare, setCompare] = useState<string | null>(null);
-  const [entered, setEntered] = useState(false);
-  const closeTimer = useRef<number | null>(null);
-  const shown = compare ? affiliates.find((affiliate) => affiliate.code === compare) ?? null : null;
+  const [lastCompare, setLastCompare] = useState<string | null>(null);
+  if (compare && compare !== lastCompare) setLastCompare(compare);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLButtonElement>(null);
+  const mounted = usePopupMotion(compare != null, panelRef, { backdropRef });
+  const shown = mounted && lastCompare ? affiliates.find((affiliate) => affiliate.code === lastCompare) ?? null : null;
   const filtered = posts.filter((post) => platform === "all" || post.platform === platform);
   const views = days.map((day) => filtered.filter((post) => post.day === day).reduce((sum, post) => sum + post.views, 0));
   const engagements = days.map((day) => filtered.filter((post) => post.day === day).reduce((sum, post) => sum + post.engagements, 0));
@@ -149,30 +147,12 @@ export function AdminOverviewBoard({
   const rate = viewTotal > 0 ? `${((engagementTotal / viewTotal) * 100).toFixed(1)}%` : "0.0%";
 
   function openCompare(code: string) {
-    if (closeTimer.current) window.clearTimeout(closeTimer.current);
-    const opening = compare == null;
     setCompare(code);
-    if (!opening || prefersReducedMotion()) {
-      setEntered(true);
-      return;
-    }
-    setEntered(false);
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => setEntered(true));
-    });
   }
 
   function closeCompare() {
-    setEntered(false);
-    if (closeTimer.current) window.clearTimeout(closeTimer.current);
-    closeTimer.current = window.setTimeout(() => setCompare(null), prefersReducedMotion() ? 0 : CLOSE_MS);
+    setCompare(null);
   }
-
-  useEffect(() => {
-    return () => {
-      if (closeTimer.current) window.clearTimeout(closeTimer.current);
-    };
-  }, []);
 
   function rangeBar(tile: OverviewTile) {
     const view = byRange[tiles[tile]];
@@ -276,7 +256,7 @@ export function AdminOverviewBoard({
             <span className="text-[13px] text-[#6B5A57]">All affiliates combined</span>
           </div>
           <div className="flex min-w-0 flex-col items-start gap-2 @xl:items-end">
-            <Link href="/admin/affiliates/social" className={`text-sm ${focusRing}`}>
+            <Link href="/admin/affiliates/social" className={`inline-flex items-center py-1 text-sm ${focusRing}`}>
               Full stats →
             </Link>
             {rangeBar("marketing")}
@@ -343,7 +323,7 @@ export function AdminOverviewBoard({
             <h3 id="ag-h" className="flex-1 text-lg font-semibold">
               {agreementsTitle}
             </h3>
-            <Link href="/admin/affiliates/accounts" className={`text-sm ${focusRing}`}>
+            <Link href="/admin/affiliates/accounts" className={`inline-flex items-center py-1 text-sm ${focusRing}`}>
               All agreements →
             </Link>
           </div>
@@ -354,7 +334,7 @@ export function AdminOverviewBoard({
             agreements.map((item) => (
               <Link key={item.href + item.name} href={item.href} className={`grid grid-cols-1 items-center gap-3 border-t border-[#F0E8E6] py-3.5 text-[#2A1714] sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_auto] sm:gap-4 ${focusRing}`}>
                 <span className="flex min-w-0 items-center gap-3">
-                  <span className="inline-flex size-[38px] flex-none items-center justify-center rounded-full bg-[#F3CFCB] text-[13px] font-semibold">{item.initials}</span>
+                  <span className="inline-flex size-[38px] flex-none items-center justify-center rounded-full bg-accent text-[13px] font-semibold text-white">{item.initials}</span>
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="text-[15px] font-semibold">{item.name}</span>
                     <span className="text-[13px] text-[#4A3A37]">{item.terms}</span>
@@ -406,7 +386,7 @@ export function AdminOverviewBoard({
             <h3 id="pay-h" className="flex-1 text-lg font-semibold">
               Payouts
             </h3>
-            <Link href="/admin/affiliates/payouts" className={`text-sm ${focusRing}`}>
+            <Link href="/admin/affiliates/payouts" className={`inline-flex items-center py-1 text-sm ${focusRing}`}>
               Go to payouts →
             </Link>
           </div>
@@ -443,7 +423,7 @@ export function AdminOverviewBoard({
               </h3>
               <span className="text-sm text-[#4A3A37]">Select anyone to compare {compareNow.toLowerCase()} with {compareLast.toLowerCase()}.</span>
             </div>
-            <Link href="/admin/affiliates/accounts" className={`whitespace-nowrap text-sm ${focusRing}`}>
+            <Link href="/admin/affiliates/accounts" className={`inline-flex items-center whitespace-nowrap py-1 text-sm ${focusRing}`}>
               All affiliates →
             </Link>
           </div>
@@ -545,29 +525,21 @@ export function AdminOverviewBoard({
         ? createPortal(
         <div className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto p-4 [scrollbar-width:none] sm:p-8 [&::-webkit-scrollbar]:hidden">
           <button
+            ref={backdropRef}
             type="button"
             aria-label="Close comparison"
             onClick={closeCompare}
-            className={`absolute inset-0 bg-[rgba(42,23,20,0.45)] motion-reduce:transition-none ${entered ? "opacity-100" : "opacity-0"}`}
-            style={prefersReducedMotion() ? undefined : { transition: `opacity ${appear}` }}
+            className="absolute inset-0 bg-[rgba(42,23,20,0.45)]"
           />
           <div
+            ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="compare-title"
-            className={`lh-compare-scroll relative z-[1] max-h-[min(90vh,760px)] w-full max-w-[760px] overflow-y-auto overscroll-contain rounded-[28px] bg-white px-7 py-6 shadow-[0_30px_80px_rgba(51,19,15,0.3)] outline-none ${entered ? "" : "pointer-events-none"}`}
-            style={
-              prefersReducedMotion()
-                ? undefined
-                : {
-                    opacity: entered ? 1 : 0,
-                    transform: entered ? "translateY(0) scale(1)" : "translateY(16px) scale(0.98)",
-                    transition: `opacity ${appear}, transform ${appear}`,
-                  }
-            }
+            className="lh-compare-scroll relative z-[1] max-h-[min(90vh,760px)] w-full max-w-[760px] overflow-y-auto overscroll-contain rounded-[28px] bg-white px-7 py-6 shadow-[0_30px_80px_rgba(51,19,15,0.3)] outline-none"
           >
             <div className="flex items-center gap-3.5">
-              <span className="inline-flex size-12 flex-none items-center justify-center rounded-full bg-[#F3CFCB] text-[15px] font-semibold">{shown.initials}</span>
+              <span className="inline-flex size-12 flex-none items-center justify-center rounded-full bg-accent text-[15px] font-semibold text-white">{shown.initials}</span>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <h3 id="compare-title" className="text-[22px] font-semibold">
                   {shown.name}

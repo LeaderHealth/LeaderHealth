@@ -51,7 +51,7 @@ export function SupportGuide({ mail, intro }: { mail: boolean; intro?: string })
                 href={answer.href}
                 className={`group flex h-full items-start gap-3 rounded-[20px] border border-ink/10 p-4 transition-colors duration-200 hover:border-ink/20 hover:bg-background/60 ${focusRing}`}
               >
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-rose/60 text-ink">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-background text-accent">
                   <NavIcon name={answer.icon} />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">

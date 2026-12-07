@@ -6,7 +6,7 @@ import { OverviewTileRange } from "@/components/affiliate/OverviewRange";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { loadAffiliatePayoutBoard } from "@/lib/affiliate/affiliate-payout-load";
 import { affiliateCampaignBoard, type AffiliateActiveCampaign, type AffiliateCampaignSlot } from "@/lib/affiliate/affiliate-campaigns";
-import type { CampaignPostState } from "@/lib/affiliate/campaign-list";
+import type { PostProgress } from "@/lib/affiliate/post-progress";
 import { AFFILIATE_AGREEMENTS_PATH, hasAcceptedAgreement, loadAffiliateAgreements, sentAgreementWaiting, type AffiliateAgreement } from "@/lib/affiliate/agreements";
 import { agreementMonthEarning, agreementOverviewMonth, agreementPostMonth, upcomingAgreement, type AgreementMonthEarning } from "@/lib/affiliate/agreement-earnings";
 import { loadAgreementPayoutsForCode, type AgreementPayoutRow } from "@/lib/affiliate/agreement-payouts";
@@ -173,15 +173,17 @@ function pipGroups(pips: { label: string; color: string }[]) {
   return groups;
 }
 
-const CAMPAIGN_PIP: Record<CampaignPostState, string> = {
+const CAMPAIGN_PIP: Record<PostProgress, string> = {
   todo: "#E8DEDC",
-  pending: "#E9C98A",
+  review: "#E9C98A",
   changes: "#9B2C1F",
   ready: "#33130F",
-  published: "#E39A93",
+  checking: "#E33D4D",
+  checkingFix: "#E33D4D",
   verified: "#1D6340",
-  rejected: "#9B2C1F",
-  failed: "#9B2C1F",
+  liveChanges: "#9B2C1F",
+  pasteUpdate: "#9B2C1F",
+  fix: "#9B2C1F",
 };
 
 function campaignPostHref(name: string, slot: AffiliateCampaignSlot) {
@@ -251,7 +253,7 @@ function postStatus(post: ContentSubmission) {
     return { label: "Ready to publish", className: "bg-ink text-white", href: postHref, action: "Add live link" };
   }
   if (post.publicationStatus === "verification_pending") return { label: "Checking the link", className: "bg-[#FBEFD6] text-[#7A4E00]", href: "", action: "" };
-  if (post.contentStatus === "revision_requested") return { label: "Changes requested", className: "bg-[#FBE3DF] text-[#9B2C1F]", href: postHref, action: "Edit and resubmit" };
+  if (post.contentStatus === "revision_requested") return { label: "Changes requested", className: "bg-[#FBE3DF] text-[#9B2C1F]", href: postHref, action: "Edit and resend" };
   if (post.contentStatus === "submitted") return { label: "In review", className: "bg-[#FBEFD6] text-[#7A4E00]", href: "", action: "" };
   return { label: contentStatusLabel(post.contentStatus), className: "bg-[#EFEAE9] text-[#4A3A37]", href: "", action: "" };
 }
@@ -491,7 +493,7 @@ export default async function AffiliatePortalOverviewPage({
             <h3 id="share-title" className="text-lg font-semibold">Your link and code</h3>
             <p className="mt-0.5 text-sm text-white/75">Share these so visits and orders are credited to you.</p>
           </div>
-          <Link href="/affiliates/marketing" className="whitespace-nowrap text-sm text-white">My marketing tools →</Link>
+          <Link href="/affiliates/marketing" className="inline-flex items-center whitespace-nowrap py-1 text-sm text-white">My marketing tools →</Link>
         </div>
         <div className="grid gap-2.5 md:grid-cols-3">
           <ShareItem
@@ -526,7 +528,7 @@ export default async function AffiliatePortalOverviewPage({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <h3 id="performance-title" className="flex-1 text-lg font-semibold">Performance</h3>
           <div className="order-last w-full @xl:order-none @xl:w-auto">{tileRange("perf")}</div>
-          <Link href="/affiliates/stats" className="whitespace-nowrap text-sm text-ink">View stats →</Link>
+          <Link href="/affiliates/stats" className="inline-flex items-center whitespace-nowrap py-1 text-sm text-ink">View stats →</Link>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {performance.map((item) => (
@@ -604,7 +606,7 @@ export default async function AffiliatePortalOverviewPage({
         <section aria-labelledby="payments-title" className="@container flex flex-col gap-3 rounded-[24px] bg-white px-6 py-[22px]">
           <div className="flex items-baseline gap-3">
             <h3 id="payments-title" className="flex-1 text-lg font-semibold">Payments</h3>
-            <Link href="/affiliates/payouts" className="text-sm text-ink">View payouts →</Link>
+            <Link href="/affiliates/payouts" className="inline-flex items-center py-1 text-sm text-ink">View payouts →</Link>
           </div>
           {tileRange("pay")}
           <div className="flex flex-col gap-0.5 rounded-2xl bg-[#F7F3F2] px-4 py-3.5">
@@ -636,13 +638,13 @@ export default async function AffiliatePortalOverviewPage({
         <section aria-labelledby="campaign-tracker-title" className="flex flex-col gap-[18px] rounded-[24px] bg-white px-6 py-[22px]">
           <div className="flex items-baseline gap-3">
             <h3 id="campaign-tracker-title" className="flex-1 text-lg font-semibold">Campaign posts</h3>
-            <Link href="/affiliates/campaigns" className="text-sm text-ink">View campaigns →</Link>
+            <Link href="/affiliates/campaigns" className="inline-flex items-center py-1 text-sm text-ink">View campaigns →</Link>
           </div>
           {activeCampaigns.map((campaign) => {
             const verified = campaign.posts.filter((slot) => slot.label === "Verified").length;
             const required = campaign.posts.length;
             const left = Math.max(0, required - verified);
-            const next = campaign.posts.find((slot) => slot.action);
+            const next = campaign.posts.find((slot) => slot.actionLabel);
             return (
               <div key={campaign.name} className="flex flex-col gap-2.5">
                 <div className="flex flex-wrap items-start gap-3">
@@ -650,7 +652,7 @@ export default async function AffiliatePortalOverviewPage({
                     <h4 className="text-[22px] font-semibold leading-tight">{campaign.name}</h4>
                     <span className="mt-1 block text-sm text-[#4A3A37]">{campaign.content} · due {campaign.due}</span>
                   </div>
-                  <span className="rounded-full bg-[#F3E6E3] px-3 py-1 text-[13px] font-semibold text-[#5A2A24]">{campaign.status}</span>
+                  <span className="rounded-full bg-[#EFECE1] px-3 py-1 text-[13px] font-semibold text-[#5A2A24]">{campaign.status}</span>
                 </div>
                 {required > 0 ? (
                   <div className="flex flex-col gap-2.5">
@@ -687,7 +689,7 @@ export default async function AffiliatePortalOverviewPage({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-3">
             <h3 id="recent-posts-title" className="flex-1 text-lg font-semibold">Recent posts</h3>
             <div className="order-last w-full @xl:order-none @xl:w-auto">{tileRange("posts")}</div>
-            <Link href="/affiliates/posts" className="whitespace-nowrap text-sm text-ink">View all posts →</Link>
+            <Link href="/affiliates/posts" className="inline-flex items-center whitespace-nowrap py-1 text-sm text-ink">View all posts →</Link>
           </div>
           {recentPosts.length === 0 ? (
             <p className="border-t border-[#F0E8E6] py-3 text-sm text-[#6B5A57]">No posts in this range.</p>
@@ -698,7 +700,7 @@ export default async function AffiliatePortalOverviewPage({
               const kind = recentKind(post, board, agreements);
               return (
                 <div key={post.id} className="flex flex-wrap items-center gap-3.5 border-t border-[#F0E8E6] py-3">
-                  <span aria-hidden="true" className="size-11 shrink-0 rounded-[10px] bg-[linear-gradient(135deg,#E39A93,#8E3B46)]" />
+                  <span aria-hidden="true" className="size-11 shrink-0 rounded-[10px] bg-[linear-gradient(135deg,#E33D4D,#331110)]" />
                   <span className="min-w-[180px] flex-1">
                     <span className="block text-[15px] font-semibold">{postTitle(post)}</span>
                     <span className="mt-0.5 block text-[13px] text-[#6B5A57]">{[kind, when].filter(Boolean).join(" · ")}</span>

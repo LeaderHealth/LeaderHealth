@@ -235,7 +235,7 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
               return (
                 <button key={item.id} ref={(node) => { if (node) filterNodes.current.set(item.id, node); else filterNodes.current.delete(item.id); }} type="button" aria-pressed={on} disabled={item.off} onClick={() => { setStatus(item.id); setOpenPeriod(null); }} className={`relative z-[1] inline-flex h-[38px] items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors ${slide} ${filterFrame ? "bg-transparent" : on ? "bg-ink" : "bg-transparent"} ${on ? "text-white" : "text-ink"} ${item.off ? "opacity-45" : ""}`}>
                   {item.label}
-                  {item.count > 0 ? <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold text-ink transition-colors ${slide} ${on ? "bg-[#F3CFCB]" : "bg-white"}`}>{item.count}</span> : null}
+                  {item.count > 0 ? <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold transition-colors ${slide} ${on ? "bg-accent text-white" : "bg-white text-ink"}`}>{item.count}</span> : null}
                 </button>
               );
             })}

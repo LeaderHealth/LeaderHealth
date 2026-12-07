@@ -1,7 +1,7 @@
 import { youtubeVideoId } from "./compliance-rules";
 import { IMAGE_BYTES, VIDEO_BYTES, postUploadKind } from "./post-files";
 
-export const POST_FORMATS = ["tiktok", "instagram_post", "instagram_reel", "facebook_post", "facebook_reel", "facebook_video", "youtube_short", "youtube_video"] as const;
+export const POST_FORMATS = ["tiktok", "instagram_post", "instagram_reel", "instagram_story", "facebook_post", "facebook_reel", "facebook_video", "facebook_story", "youtube_short", "youtube_video"] as const;
 export type PostFormat = (typeof POST_FORMATS)[number];
 
 export function postFormat(value: unknown): PostFormat | null {
@@ -24,6 +24,51 @@ export function instagramPostUrl(value: unknown) {
   const shortcode = parts[1];
   if ((kind !== "p" && kind !== "reel" && kind !== "tv") || !shortcode || !/^[A-Za-z0-9_-]{5,40}$/.test(shortcode)) return null;
   return `https://www.instagram.com/${kind}/${shortcode}/`;
+}
+
+export function storyFormat(format: PostFormat | null) {
+  return format === "instagram_story" || format === "facebook_story";
+}
+
+export function singleMediaFormat(format: PostFormat | null) {
+  return format === "facebook_post" || storyFormat(format);
+}
+
+function httpsUrl(value: unknown) {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+export function instagramStoryUrl(value: unknown) {
+  const url = httpsUrl(value);
+  if (!url) return null;
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  if (host !== "instagram.com") return null;
+  const parts = url.pathname.split("/").filter(Boolean);
+  if (parts[0] !== "stories" || !/^[A-Za-z0-9._]{1,30}$/.test(parts[1] ?? "") || !/^[0-9]{5,30}$/.test(parts[2] ?? "")) return null;
+  return `https://www.instagram.com/stories/${parts[1]}/${parts[2]}/`;
+}
+
+export function facebookStoryUrl(value: unknown) {
+  const url = httpsUrl(value);
+  if (!url) return null;
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  if (host !== "facebook.com" && host !== "m.facebook.com") return null;
+  const parts = url.pathname.split("/").filter(Boolean);
+  if (parts[0] === "stories" && /^[A-Za-z0-9._-]{3,40}$/.test(parts[1] ?? "")) {
+    const rest = parts.slice(1, 3).filter((part) => /^[A-Za-z0-9._=-]{1,120}$/.test(part));
+    return `https://www.facebook.com/stories/${rest.join("/")}/`;
+  }
+  if (parts[0] === "story.php" && /^[0-9]{5,30}$/.test(url.searchParams.get("story_fbid") ?? "")) {
+    const id = url.searchParams.get("id");
+    return `https://www.facebook.com/story.php?story_fbid=${url.searchParams.get("story_fbid")}${id && /^[0-9]{3,30}$/.test(id) ? `&id=${id}` : ""}`;
+  }
+  return null;
 }
 
 export function tiktokPostUrl(value: unknown) {
@@ -111,6 +156,8 @@ export function youtubeLinkFor(format: "youtube_short" | "youtube_video", value:
 }
 
 export function liveLinkFor(format: PostFormat | null, value: unknown) {
+  if (format === "instagram_story") return instagramStoryUrl(value);
+  if (format === "facebook_story") return facebookStoryUrl(value);
   if (format === "tiktok") return tiktokPostUrl(value);
   if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video") return facebookPostUrl(value);
   if (format === "youtube_short" || format === "youtube_video") return youtubeLinkFor(format, value);
@@ -125,8 +172,8 @@ const NAMED_PLATFORMS = ["TikTok", "Instagram", "Facebook", "YouTube"] as const;
 
 export function formatPlatform(format: PostFormat | null): "TikTok" | "Instagram" | "Facebook" | "YouTube" | "" {
   if (format === "tiktok") return "TikTok";
-  if (format === "instagram_post" || format === "instagram_reel") return "Instagram";
-  if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video") return "Facebook";
+  if (format === "instagram_post" || format === "instagram_reel" || format === "instagram_story") return "Instagram";
+  if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "facebook_story") return "Facebook";
   if (format === "youtube_short" || format === "youtube_video") return "YouTube";
   return "";
 }
@@ -136,7 +183,7 @@ export function namedPlatform(format: PostFormat | null, agreementPlatform: stri
 }
 
 export function awaitsManualLinkCheck(format: PostFormat | null) {
-  return format === "tiktok" || format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "youtube_short" || format === "youtube_video";
+  return format === "tiktok" || format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "youtube_short" || format === "youtube_video" || storyFormat(format);
 }
 
 function videoLabel(format: PostFormat) {
@@ -150,8 +197,8 @@ function videoLabel(format: PostFormat) {
 
 export function formatUploadIssue(format: PostFormat, file: { type: string; name: string; size: number }) {
   const kind = postUploadKind(file);
-  if (format === "instagram_post" || format === "facebook_post") {
-    const name = format === "facebook_post" ? "A Facebook post" : "An Instagram post or carousel";
+  if (format === "instagram_post" || singleMediaFormat(format)) {
+    const name = format === "facebook_post" ? "A Facebook post" : format === "instagram_story" ? "An Instagram story" : format === "facebook_story" ? "A Facebook story" : "An Instagram post or carousel";
     if (!kind) return `${name} uses a PNG, JPEG, or WebP photo under 200 MB, or an MP4, MOV, or WebM video under 200 MB.`;
     if (kind.video && (file.size <= 0 || file.size > VIDEO_BYTES)) return "This video needs to be under 200 MB.";
     if (!kind.video && (file.size <= 0 || file.size > IMAGE_BYTES)) return "This photo needs to be under 200 MB.";
@@ -166,7 +213,7 @@ export function filesMatchFormat(format: PostFormat, files: { contentType: strin
   if (format === "instagram_post") {
     return files.length >= 1 && files.length <= 20 && files.every((file) => file.contentType.startsWith("image/") || file.contentType.startsWith("video/"));
   }
-  if (format === "facebook_post") {
+  if (singleMediaFormat(format)) {
     return files.length === 1 && Boolean(files[0]?.contentType.startsWith("image/") || files[0]?.contentType.startsWith("video/"));
   }
   return files.length === 1 && Boolean(files[0]?.contentType.startsWith("video/"));
@@ -176,6 +223,8 @@ export function formatTitle(format: PostFormat) {
   if (format === "tiktok") return "TikTok";
   if (format === "instagram_reel") return "Instagram reel";
   if (format === "instagram_post") return "Instagram post or carousel";
+  if (format === "instagram_story") return "Instagram story";
+  if (format === "facebook_story") return "Facebook story";
   if (format === "facebook_post") return "Facebook post";
   if (format === "facebook_reel") return "Facebook reel";
   if (format === "facebook_video") return "Facebook video";

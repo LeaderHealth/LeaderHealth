@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filesMatchFormat, formatUploadIssue, liveLinkFor, tiktokPostUrl } from "./post-format";
+import { awaitsManualLinkCheck, filesMatchFormat, formatPlatform, formatTitle, formatUploadIssue, liveLinkFor, tiktokPostUrl } from "./post-format";
 
 test("each content type accepts its own file and published link", () => {
   assert.equal(formatUploadIssue("instagram_post", { type: "image/jpeg", name: "cover.jpg", size: 200_000 }), "");
@@ -33,4 +33,22 @@ test("each content type accepts its own file and published link", () => {
   assert.equal(liveLinkFor("facebook_reel", "https://www.facebook.com/reel/1234567890/"), "https://www.facebook.com/reel/1234567890/");
   assert.equal(liveLinkFor("facebook_post", "https://fb.watch/Ab12Cd/"), "https://fb.watch/Ab12Cd/");
   assert.equal(liveLinkFor("facebook_video", "https://www.instagram.com/p/AbC123_de/"), null);
+});
+
+test("stories take one photo or video and a story link checked by an admin", () => {
+  assert.equal(formatUploadIssue("instagram_story", { type: "image/jpeg", name: "story.jpg", size: 200_000 }), "");
+  assert.equal(formatUploadIssue("facebook_story", { type: "video/mp4", name: "story.mp4", size: 20_000_000 }), "");
+  assert.match(formatUploadIssue("instagram_story", { type: "application/pdf", name: "story.pdf", size: 2_000 }), /Instagram story/);
+  assert.equal(filesMatchFormat("instagram_story", [{ contentType: "image/png" }]), true);
+  assert.equal(filesMatchFormat("facebook_story", [{ contentType: "video/mp4" }]), true);
+  assert.equal(filesMatchFormat("instagram_story", [{ contentType: "image/png" }, { contentType: "image/png" }]), false);
+  assert.equal(liveLinkFor("instagram_story", "https://instagram.com/stories/leader.health/3291234567890123456?igsh=abc"), "https://www.instagram.com/stories/leader.health/3291234567890123456/");
+  assert.equal(liveLinkFor("instagram_story", "https://www.instagram.com/p/AbC123_de/"), null);
+  assert.equal(liveLinkFor("instagram_post", "https://www.instagram.com/stories/leader.health/3291234567890123456/"), null);
+  assert.equal(liveLinkFor("facebook_story", "https://www.facebook.com/stories/1234567890/UzpfSTEyMzQ1/"), "https://www.facebook.com/stories/1234567890/UzpfSTEyMzQ1/");
+  assert.equal(liveLinkFor("facebook_story", "https://m.facebook.com/story.php?story_fbid=123456789&id=987654"), "https://www.facebook.com/story.php?story_fbid=123456789&id=987654");
+  assert.equal(liveLinkFor("facebook_story", "https://fb.watch/Ab12Cd/"), null);
+  assert.equal(awaitsManualLinkCheck("instagram_story"), true);
+  assert.equal(formatPlatform("facebook_story"), "Facebook");
+  assert.equal(formatTitle("instagram_story"), "Instagram story");
 });

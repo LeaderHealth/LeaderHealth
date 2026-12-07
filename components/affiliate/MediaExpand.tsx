@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { usePopupMotion } from "./usePopupMotion";
 
 export function MediaPreview({ src, media, className }: { src: string; media: "photo" | "video"; className: string }) {
   const [failed, setFailed] = useState(false);
@@ -32,6 +33,9 @@ export function MediaExpand({
 }) {
   const [open, setOpen] = useState(false);
   const [broken, setBroken] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLButtonElement>(null);
+  const mounted = usePopupMotion(open, dialogRef, { backdropRef });
 
   function openMedia() {
     document.body.style.overflow = "hidden";
@@ -53,11 +57,11 @@ export function MediaExpand({
       >
         {children}
       </button>
-      {open
+      {mounted
         ? createPortal(
             <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 sm:p-8" onKeyDown={(event) => { if (event.key === "Escape") closeMedia(); }}>
-              <button type="button" aria-label="Close expanded media" className="absolute inset-0 bg-ink/80" onClick={closeMedia} />
-              <div role="dialog" aria-modal="true" aria-label={label} className="relative z-10 flex max-h-[90dvh] max-w-[min(100%,56rem)] items-center justify-center">
+              <button ref={backdropRef} type="button" aria-label="Close expanded media" className="absolute inset-0 bg-ink/80" onClick={closeMedia} />
+              <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={label} className="relative z-10 flex max-h-[90dvh] max-w-[min(100%,56rem)] items-center justify-center">
                 <button
                   type="button"
                   aria-label="Close"

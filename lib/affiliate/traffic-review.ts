@@ -12,7 +12,7 @@ export type TrafficKeep = { code: string; hour: string };
 
 export type TrafficRowStatus = "clear" | "flagged";
 
-const COLORS = ["#33130F", "#A8706A", "#E39A93", "#6B5A57", "#C47B74", "#4A3A37"];
+const COLORS = ["#33130F", "#8F5A4A", "#D27660", "#6B5A57", "#B86F5C", "#4A3A37"];
 
 export function findClickSpike(times: string[]) {
   const counts = new Map<string, number>();

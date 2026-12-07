@@ -3,14 +3,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { usePopupEnter } from "./usePopupMotion";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cancelMetricChangeAction, confirmManualMetricsAction, requestMetricChangeAction, saveManualMetricsAction, submitLiveLinkAction, submitPostsAction, withdrawPostAction } from "@/app/affiliates/post-actions";
 import { MediaExpand, MediaPreview } from "@/components/affiliate/MediaExpand";
 import { SocialConnectLink } from "@/components/affiliate/SocialConnectPrompt";
 import { SlidingTabs } from "@/components/affiliate/SlidingTabs";
 import { POST_FILE_ACCEPT, VIDEO_FILE_ACCEPT, postUploadIssue } from "@/lib/affiliate/post-files";
-import { awaitsManualLinkCheck, formatTitle, formatUploadIssue, liveLinkFor, type PostFormat } from "@/lib/affiliate/post-format";
+import { awaitsManualLinkCheck, formatTitle, formatUploadIssue, liveLinkFor, singleMediaFormat, storyFormat, type PostFormat } from "@/lib/affiliate/post-format";
 import { AgreementMonthPosts } from "@/components/affiliate/MyAgreement";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { agreementKindFormat, kindUsedCount, mixSentence, openPostingMonth, postKindTitle, postPlaceLabel, postTypeLabel, postingMonthDateBounds, postingMonthOption, type AgreementBoardSlot, type PostingAgreement } from "@/lib/affiliate/post-agreement";
@@ -61,9 +62,11 @@ function MetricChangeForm({ post }: { post: HubPost }) {
     note: post.changeRequest?.note ?? "",
   }));
   const [draft, setDraft] = useState<ChangeDraft | null>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
+  usePopupEnter(draft != null, confirmRef);
   if (draft) {
     return (
-      <div className="flex flex-col gap-3 rounded-2xl bg-white p-4" role="dialog" aria-labelledby="confirm-change-title">
+      <div ref={confirmRef} className="flex flex-col gap-3 rounded-2xl bg-white p-4" role="dialog" aria-labelledby="confirm-change-title">
         <h4 id="confirm-change-title" className="text-base font-semibold">Are you sure?</h4>
         <p className="text-sm leading-relaxed text-[#4A3A37]">This sends a change request. The numbers stay as entered until a sub-admin or admin updates them.</p>
         <dl className="grid grid-cols-2 gap-3 text-sm">
@@ -215,9 +218,9 @@ function hasBrandTag(caption: string) {
 
 function networkOfFormat(format: PostFormat | null) {
   if (format === "tiktok") return "tiktok";
-  if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video") return "facebook";
+  if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "facebook_story") return "facebook";
   if (format === "youtube_short" || format === "youtube_video") return "youtube";
-  if (format === "instagram_post" || format === "instagram_reel") return "instagram";
+  if (format === "instagram_post" || format === "instagram_reel" || format === "instagram_story") return "instagram";
   return "";
 }
 
@@ -274,6 +277,32 @@ type CampaignComposeBrief = {
   kinds: { platform: string; type: string; format: PostFormat }[];
   slots: { platform: string; type: string; format: PostFormat }[];
 };
+
+function campaignSlotGroups(brief: CampaignComposeBrief, open: number[]) {
+  const total = Math.max(1, brief.postsRequired);
+  const keyOf = (number: number) => {
+    const slot = brief.slots[number - 1];
+    return slot ? `${slot.platform}:${slot.type}` : "";
+  };
+  const groups: { key: string; title: string; numbers: number[]; total: number }[] = [];
+  for (const number of open) {
+    const key = keyOf(number);
+    const group = groups.find((item) => item.key === key);
+    if (group) {
+      group.numbers.push(number);
+      continue;
+    }
+    const slot = brief.slots[number - 1];
+    groups.push({
+      key,
+      title: slot ? postKindTitle(slot.platform, slot.type) : "Campaign posts",
+      numbers: [number],
+      total: Array.from({ length: total }, (_, index) => index + 1).filter((item) => keyOf(item) === key).length,
+    });
+  }
+  const firstSlot = (key: string) => Array.from({ length: total }, (_, index) => index + 1).find((item) => keyOf(item) === key) ?? total;
+  return groups.sort((left, right) => firstSlot(left.key) - firstSlot(right.key));
+}
 
 function insertLine(caption: string, line: string, gap: "\n" | "\n\n") {
   if (caption.toLowerCase().includes(line.toLowerCase())) return caption;
@@ -455,13 +484,14 @@ function cardProblem(card: Card, kind: string | null = null) {
   if (!card.format) return "needs a type";
   const issue = card.slides.find((slide) => slide.fileIssue)?.fileIssue ?? "";
   if (issue) return issue;
+  if (singleMediaFormat(card.format) && card.slides.length > 1) return "needs to be one photo or video";
   if (card.format !== "instagram_post" && card.slides.length > 1) return "needs to be one video";
   if (kind === "Image post" && card.slides.length > 1) return "needs to be one photo";
   const joined = joinedCaption(card);
   if (joined.length > CAPTION_LIMIT) return "These captions together need to stay under 2,200 characters.";
   const missing: string[] = [];
   if (!hasBrandTag(joined)) missing.push("@myleaderhealth");
-  if (card.slides.length === 0) missing.push(kind === "Carousel" ? "at least two photos or videos" : kind === "Image post" ? "a photo" : card.format === "instagram_post" ? "at least one photo or video" : "a video");
+  if (card.slides.length === 0) missing.push(kind === "Carousel" ? "at least two photos or videos" : kind === "Image post" ? "a photo" : card.format === "instagram_post" ? "at least one photo or video" : singleMediaFormat(card.format) ? "a photo or video" : "a video");
   else if (kind === "Carousel" && card.slides.length < 2) missing.push("at least two photos or videos");
   return missing.length ? `needs ${joinList(missing)}` : "";
 }
@@ -504,12 +534,16 @@ function kindTitle(platform: string, type: string) {
 function kindDetail(platform: string, type: string) {
   if (type === "Carousel") return "Several photos or videos posted together. The first one is the cover.";
   if (type === "Image post") return `One photo you’ll post on ${platform}.`;
-  if (type === "Story") return `A story you’ll post on ${platform}.`;
+  if (type === "Story") return `One photo or video you’ll share to your ${platform} story.`;
   if (platform === "Facebook" && type === "Post") return "One photo or video you’ll post on Facebook.";
   return `One video you’ll post on ${platform}.`;
 }
 
 function agreementKinds(posting: PostingAgreement | null, sent: HubPost[], period: string) {
+  return agreementKindRows(posting, sent, period).filter((kind) => kind.left > 0);
+}
+
+function agreementKindRows(posting: PostingAgreement | null, sent: HubPost[], period: string) {
   if (!posting) return [];
   const uses = sent.map((post) => ({
     id: post.id,
@@ -528,7 +562,6 @@ function agreementKinds(posting: PostingAgreement | null, sent: HubPost[], perio
     const format = agreementKindFormat(item.platform, item.type);
     if (!format) return [];
     const left = Math.max(0, item.count - kindUsedCount(uses, posting.id, period, item.platform, item.type));
-    if (left < 1) return [];
     return [{ platform: item.platform, type: item.type, count: item.count, left, title: kindTitle(item.platform, item.type), detail: kindDetail(item.platform, item.type) }];
   });
 }
@@ -540,6 +573,23 @@ const FORMAT_CHOICES: { id: PostFormat; title: string; detail: string }[] = [
 ];
 
 function publishGuide(format: PostFormat | null) {
+  if (format === "instagram_story" || format === "facebook_story") {
+    const platform = format === "instagram_story" ? "Instagram" : "Facebook";
+    return {
+      step: `Share the story on ${platform}`,
+      href: format === "instagram_story" ? "https://www.instagram.com/" : "https://www.facebook.com/",
+      open: `Open ${platform}`,
+      label: `Paste your ${platform} story link`,
+      hint: "Open your story, tap ···, then Copy link. Stories disappear after 24 hours, so add the link the day you share it.",
+      placeholder: format === "instagram_story" ? "instagram.com/stories/you/…" : "facebook.com/stories/…",
+      error: format === "instagram_story"
+        ? "That doesn’t look like an Instagram story link. It should look like instagram.com/stories/you/…"
+        : "That doesn’t look like a Facebook story link. It should look like facebook.com/stories/…",
+      hold: `Don’t share it on ${platform} yet.`,
+      pending: `An admin confirms the ${platform} story. This stays here until that check is done.`,
+      cta: "Add story link",
+    };
+  }
   if (format === "tiktok") {
     return {
       step: "Publish it on TikTok",
@@ -929,10 +979,12 @@ export function PostsHub({
     setRequirement(null);
   }
 
-  function enterPost(period: string, number: number) {
+  function enterPost(period: string, number: number, kind?: { platform: string; type: string }) {
     if (period) setComposeMonth(period);
     setRequirement(number);
-    const slot = composePlace === "campaign" ? briefFor(composeCampaign)?.slots[number - 1] : null;
+    const campaignSlot = composePlace === "campaign" ? briefFor(composeCampaign)?.slots[number - 1] : null;
+    const kindFormat = kind ? agreementKindFormat(kind.platform, kind.type) : null;
+    const slot = campaignSlot ?? (kind && kindFormat ? { ...kind, format: kindFormat } : null);
     if (slot) {
       setPostKind({ platform: slot.platform, type: slot.type });
       setCards((current) => current.map((card, index) => (index === 0 ? { ...card, format: card.format ?? slot.format } : card)));
@@ -1219,7 +1271,7 @@ function Composer({
   entered?: boolean;
   direct?: boolean;
   campaignPicked?: boolean;
-  onEnter?: (period: string, number: number) => void;
+  onEnter?: (period: string, number: number, kind?: { platform: string; type: string }) => void;
   onLeave?: () => void;
   onShowCampaigns?: () => void;
   onClearPlace?: () => void;
@@ -1271,8 +1323,8 @@ function Composer({
       : `This send is ${cards.length} ${cards.length === 1 ? "post" : "posts"}. ${monthSlot?.label ?? "This month"} can take ${monthRoom} more.`
     : blocked
       ? blocked.problem.startsWith("needs ")
-        ? `Post ${blocked.index + 1} ${blocked.problem}.`
-        : `Post ${blocked.index + 1}: ${blocked.problem}`
+        ? `Post ${requirement && cards.length === 1 ? requirement : blocked.index + 1} ${blocked.problem}.`
+        : `Post ${requirement && cards.length === 1 ? requirement : blocked.index + 1}: ${blocked.problem}`
       : agreementsUnavailable
         ? "Your agreement could not be loaded. Try again before sending."
         : !posting
@@ -1317,7 +1369,7 @@ function Composer({
       if (item.key !== key) return item;
       const keep = item.slides.length > 0
         && (format === "instagram_post" || item.slides.length === 1)
-        && item.slides.every((slide) => (format === "instagram_post" || slideIsVideo(slide)) && !slide.fileIssue);
+        && item.slides.every((slide) => (format === "instagram_post" || singleMediaFormat(format) || slideIsVideo(slide)) && !slide.fileIssue);
       if (!keep) releaseSlides(item.slides);
       return { ...item, format, slides: keep ? item.slides : [] };
     }));
@@ -1335,7 +1387,7 @@ function Composer({
       slide.fileIssue = postKind?.type === "Image post" && slideIsVideo(slide) ? "An image post needs a PNG, JPEG, or WebP photo under 200 MB." : formatUploadIssue(card.format, file);
       releaseSlides(card.slides);
       setCards(cards.map((item) => (item.key === key ? { ...item, slides: [slide] } : item)));
-      setLimitNote(incoming.length > 1 ? `${postKind?.type === "Image post" ? "An image post is one photo" : formatTitle(card.format) + " is one video"}. The first file was kept.` : "");
+      setLimitNote(incoming.length > 1 ? `${postKind?.type === "Image post" ? "An image post is one photo" : formatTitle(card.format) + (singleMediaFormat(card.format) ? " is one photo or video" : " is one video")}. The first file was kept.` : "");
       return;
     }
     const room = SLIDE_LIMIT - card.slides.length;
@@ -1478,7 +1530,10 @@ function Composer({
     const pickMonths = (posting.months ?? []).filter((month) => openNumbers(month.period).length > 0);
     const pickMonth = pickMonths.find((month) => month.period === postingMonth) ?? pickMonths[0] ?? null;
     const pickNumbers = pickMonth ? openNumbers(pickMonth.period) : [];
+    const pickKinds = pickMonth ? agreementKindRows(posting, posts, pickMonth.period) : [];
     const campaignNumbers = campaignBrief ? openCampaignNumbers(campaignBrief.postsRequired, posts, campaign) : [];
+    const campaignGroups = campaignBrief ? campaignSlotGroups(campaignBrief, campaignNumbers) : [];
+    const openIn = (brief: CampaignComposeBrief) => openCampaignNumbers(brief.postsRequired, posts, brief.name).length;
     return (
       <div className="flex flex-col gap-[22px]">
         <BackButton onClick={stepBack} href={step === "place" && campaignBack ? "/affiliates/campaigns" : undefined} label={step === "place" && campaignBack ? "My campaigns" : "Back"} />
@@ -1489,7 +1544,7 @@ function Composer({
               <p className="text-sm leading-normal text-brown">Choose whether this counts toward your agreement or a campaign. That choice opens the posts you can fill in.</p>
             </div>
             {campaignBriefs.length > 0 && onPlace ? (
-              <PlaceChoice place={place} posting={posting} briefs={campaignBriefs} onChoose={onPlace} />
+              <PlaceChoice place={place} posting={posting} briefs={campaignBriefs} campaignOpen={campaignBriefs.reduce((sum, brief) => sum + openIn(brief), 0)} agreementOpen={agreementRows.length} onChoose={onPlace} />
             ) : (
               <button type="button" onClick={() => onPlace?.("agreement")} className={placeClass(false)}>
                 <span className="text-[15px] font-semibold">Agreement</span>
@@ -1505,12 +1560,17 @@ function Composer({
               <p className="text-sm leading-normal text-brown">Each campaign opens its own posts.</p>
             </div>
             <div className="grid gap-3">
-              {campaignBriefs.map((brief) => (
-                <button key={brief.name} type="button" onClick={() => onCampaign?.(brief.name)} className={placeClass(false)}>
-                  <span className="text-[15px] font-semibold">{brief.name}</span>
-                  <span className="text-sm leading-normal text-brown">{[brief.content, campaignWhen(brief.startsOn, brief.endsOn)].filter(Boolean).join(" · ")}</span>
-                </button>
-              ))}
+              {campaignBriefs.map((brief) => {
+                const open = openIn(brief);
+                const total = Math.max(1, brief.postsRequired);
+                return (
+                  <button key={brief.name} type="button" disabled={open === 0} onClick={() => onCampaign?.(brief.name)} className={placeClass(false, open === 0)}>
+                    <span className="text-[15px] font-semibold">{brief.name}</span>
+                    <span className="text-sm leading-normal text-brown">{[brief.content, campaignWhen(brief.startsOn, brief.endsOn)].filter(Boolean).join(" · ")}</span>
+                    <span className="text-[13px] font-medium">{open === 0 ? "Every post is sent" : `${open} of ${total} ${total === 1 ? "post" : "posts"} open`}</span>
+                  </button>
+                );
+              })}
             </div>
           </>
         ) : null}
@@ -1518,19 +1578,35 @@ function Composer({
           <>
             <div className="flex flex-col gap-1.5">
               <h2 className="text-[28px] font-medium tracking-tight">{campaignBrief ? campaignBrief.name : "Agreement posts"}</h2>
-              <p className="text-sm leading-normal text-brown">Choose a post. It opens its own form.</p>
+              <p className="text-sm leading-normal text-brown">
+                {campaignBrief
+                  ? [campaignBrief.content, campaignWhen(campaignBrief.startsOn, campaignBrief.endsOn)].filter(Boolean).join(" · ") || "Choose a post. It opens its own form."
+                  : posting.mix.length
+                    ? "Choose what you’re posting. The next open post opens with that type set."
+                    : "Choose a post. It opens its own form."}
+              </p>
             </div>
             <div className="grid gap-3">
               {campaignBrief ? (
-                campaignNumbers.length ? campaignNumbers.map((number) => {
-                  const slot = campaignBrief.slots[number - 1];
-                  return (
-                  <button key={number} type="button" onClick={() => onEnter?.("", number)} className={placeClass(false)}>
-                    <span className="text-[15px] font-semibold">{slot ? postKindTitle(slot.platform, slot.type) : `Post ${number}`}</span>
-                    <span className="text-sm leading-normal text-brown">{[`Post ${number}`, campaignBrief.content, campaignWhen(campaignBrief.startsOn, campaignBrief.endsOn)].filter(Boolean).join(" · ") || campaignBrief.name}</span>
-                  </button>
-                  );
-                }) : <p className="text-sm text-brown">No open posts in this campaign.</p>
+                campaignGroups.length ? (
+                  <div className="flex flex-col gap-5">
+                    {campaignGroups.map((group) => (
+                      <section key={group.key} aria-label={group.title} className="flex flex-col gap-2.5">
+                        <div className="flex items-baseline justify-between gap-3">
+                          <h3 className="text-[15px] font-semibold">{group.title}</h3>
+                          <span className="text-[13px] text-brown">{group.numbers.length} of {group.total} open</span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+                          {group.numbers.map((number) => (
+                            <button key={number} type="button" aria-label={`Post ${number}, ${group.title}`} onClick={() => onEnter?.("", number)} className={postTileClass}>
+                              Post {number}
+                            </button>
+                          ))}
+                        </div>
+                      </section>
+                    ))}
+                  </div>
+                ) : <p className="rounded-[18px] bg-background px-4 py-3.5 text-sm text-ink">Every post in this campaign is sent. Track them in My posts.</p>
               ) : agreementRows.length ? (
                 <div className="flex flex-col gap-4">
                   {pickMonths.length > 1 ? (
@@ -1548,13 +1624,31 @@ function Composer({
                   {pickMonth ? (
                     <>
                       <p className="text-sm text-brown">{postingMonthOption(pickMonth)}</p>
-                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-                        {pickNumbers.map((number) => (
-                          <button key={`${pickMonth.period}-${number}`} type="button" onClick={() => { setPostingMonth(pickMonth.period); onEnter?.(pickMonth.period, number); }} className={postTileClass}>
-                            Post {number}
-                          </button>
-                        ))}
-                      </div>
+                      {pickKinds.some((kind) => kind.left > 0) ? (
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                          {pickKinds.map((kind) => (
+                            <button
+                              key={`${pickMonth.period}-${kind.platform}-${kind.type}`}
+                              type="button"
+                              disabled={kind.left === 0}
+                              onClick={() => { setPostingMonth(pickMonth.period); onEnter?.(pickMonth.period, pickNumbers[0], { platform: kind.platform, type: kind.type }); }}
+                              className={placeClass(false, kind.left === 0)}
+                            >
+                              <span className="text-[15px] font-semibold">{kind.title}</span>
+                              <span className="text-sm leading-normal text-brown">{kind.detail}</span>
+                              <span className="text-[13px] font-medium">{kind.left === 0 ? `All ${kind.count} sent` : `${kind.left} of ${kind.count} left`}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+                          {pickNumbers.map((number) => (
+                            <button key={`${pickMonth.period}-${number}`} type="button" onClick={() => { setPostingMonth(pickMonth.period); onEnter?.(pickMonth.period, number); }} className={postTileClass}>
+                              Post {number}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </>
                   ) : null}
                 </div>
@@ -1589,17 +1683,18 @@ function Composer({
       {cards.map((card, index) => {
         const carousel = isCarousel(card);
         const ready = cardReady(card, postKind?.type ?? null);
-        const videoPost = card.format != null && card.format !== "instagram_post" && card.format !== "facebook_post";
+        const single = singleMediaFormat(card.format);
+        const videoPost = card.format != null && card.format !== "instagram_post" && !single;
         const fileTitle = postKind ? kindTitle(postKind.platform, postKind.type) : card.format === "tiktok" ? "TikTok video" : card.format === "instagram_reel" ? "Reel" : "Photos or videos";
         const addLabel = !card.slides.length
           ? postKind?.type === "Carousel"
             ? "Add the carousel"
             : postKind?.type === "Image post"
               ? "Add the photo"
-              : card.format === "facebook_post"
+              : single
                 ? "Add the photo or video"
                 : videoPost && card.format
-                  ? `Add the ${formatTitle(card.format).toLowerCase()}`
+                  ? `Add the ${postKind ? kindTitle(postKind.platform, postKind.type) : formatTitle(card.format)}`
                   : "Add photos or videos"
           : postKind?.type === "Image post"
             ? "Replace the photo"
@@ -1610,6 +1705,8 @@ function Composer({
             ? "One PNG, JPEG, or WebP under 200 MB."
           : videoPost
           ? "One MP4, MOV, or WebM, up to 200 MB."
+          : single
+          ? "One PNG, JPEG, or WebP photo, or one MP4, MOV, or WebM video, up to 200 MB."
           : "Select one photo or video, or several for a carousel. The first one is the cover.";
         const limitCopy = videoPost && card.format
           ? `${formatTitle(card.format)} is one MP4, MOV, or WebM, and it can be up to 200 MB.`
@@ -1649,7 +1746,7 @@ function Composer({
             <div className="flex flex-col gap-3">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-sm font-medium">{fileTitle}</span>
-                <span className="text-[13px] text-brown">{videoPost ? (card.slides.length ? "1 video" : "One video") : card.slides.length ? `${card.slides.length} of ${SLIDE_LIMIT}` : `Up to ${SLIDE_LIMIT}`}</span>
+                <span className="text-[13px] text-brown">{videoPost ? (card.slides.length ? "1 video" : "One video") : single ? (card.slides.length ? "1 file" : "One photo or video") : card.slides.length ? `${card.slides.length} of ${SLIDE_LIMIT}` : `Up to ${SLIDE_LIMIT}`}</span>
               </div>
               {carousel ? (
                 <div className="flex flex-col gap-3">
@@ -1717,11 +1814,11 @@ function Composer({
                   </button>
                 </div>
               ) : null}
-              {(videoPost ? card.slides.length === 0 : card.slides.length < SLIDE_LIMIT) ? (
+              {(videoPost || single ? card.slides.length === 0 : card.slides.length < SLIDE_LIMIT) ? (
                 <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-[1.5px] border-dashed border-[#CDBDBA] bg-white px-4 py-4 text-center hover:bg-background">
                   <input
                     type="file"
-                    multiple={!videoPost}
+                    multiple={!videoPost && !single}
                     accept={videoPost ? VIDEO_FILE_ACCEPT : POST_FILE_ACCEPT}
                     className="sr-only"
                     onChange={(event) => {
@@ -1736,7 +1833,7 @@ function Composer({
                   <span className="text-[13px] text-brown">{addHint}</span>
                 </label>
               ) : null}
-              <p className="text-[13px] leading-relaxed text-brown">{limitCopy}</p>
+              {single && !card.slides.length ? null : <p className="text-[13px] leading-relaxed text-brown">{limitCopy}</p>}
               {!carousel && card.slides[0]?.fileIssue ? <p className="text-[13px] text-[#9B2C1F]">{card.slides[0].fileIssue}</p> : null}
               {carousel ? (
                 <p className="text-[13px] leading-relaxed text-brown">{accountConnected(card.format, connectedNetworks) ? "Each slide has its own caption, and every slide caption is reviewed. Tag @myleaderhealth so the post can track. The sponsorship line and tracking link are optional. Slide 1 is best, since the cover is seen first." : `Each slide has its own caption, and every slide caption is reviewed. Tag @myleaderhealth. ${campaignMode ? "This campaign requires this tag." : "Your agreement requires this tag."} The sponsorship line and tracking link are optional. Slide 1 is best, since the cover is seen first.`}</p>
@@ -1744,11 +1841,12 @@ function Composer({
             </div>
             {carousel ? null : (
               <label className="flex flex-col gap-2 text-sm font-medium" htmlFor={`caption-${card.key}`}>
-                Caption
-                <textarea id={`caption-${card.key}`} rows={5} value={card.caption} placeholder="Write your caption…" onChange={(event) => update(card.key, { caption: event.target.value })} className={`${fieldClass} resize-y`} />
+                {storyFormat(card.format) ? "Story text" : "Caption"}
+                <textarea id={`caption-${card.key}`} rows={5} value={card.caption} placeholder={storyFormat(card.format) ? "Write the text and mentions you’ll put on the story…" : "Write your caption…"} onChange={(event) => update(card.key, { caption: event.target.value })} className={`${fieldClass} resize-y`} />
               </label>
             )}
             <CaptionChecker
+              story={storyFormat(card.format)}
               carousel={carousel}
               connected={accountConnected(card.format, connectedNetworks)}
               campaign={campaignMode}
@@ -1791,14 +1889,18 @@ function PlaceChoice({
   place,
   posting,
   briefs,
+  campaignOpen,
+  agreementOpen,
   onChoose,
 }: {
   place: "" | "agreement" | "campaign";
   posting: PostingAgreement | null;
   briefs: CampaignComposeBrief[];
+  campaignOpen: number;
+  agreementOpen: number;
   onChoose: (place: "agreement" | "campaign") => void;
 }) {
-  const campaignDetail = briefs.length === 1 ? [briefs[0]?.name, briefs[0]?.content].filter(Boolean).join(" · ") : briefs.map((brief) => brief.name).join(", ");
+  const campaignNames = briefs.length === 1 ? [briefs[0]?.name, briefs[0]?.content].filter(Boolean).join(" · ") : briefs.map((brief) => brief.name).join(", ");
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-col gap-1">
@@ -1809,10 +1911,12 @@ function PlaceChoice({
         <button type="button" aria-pressed={place === "agreement"} onClick={() => onChoose("agreement")} className={placeClass(place === "agreement")}>
           <span className="text-[15px] font-semibold">Agreement</span>
           <span className="text-sm leading-normal text-brown">{posting?.label || "Your monthly posts"}</span>
+          {posting?.months.length && posting.months.every((month) => month.limit != null) ? <span className="text-[13px] font-medium">{agreementOpen === 0 ? "Every agreement post is sent" : `${agreementOpen} ${agreementOpen === 1 ? "post" : "posts"} open`}</span> : null}
         </button>
-        <button type="button" aria-pressed={place === "campaign"} onClick={() => onChoose("campaign")} className={placeClass(place === "campaign")}>
+        <button type="button" aria-pressed={place === "campaign"} disabled={campaignOpen === 0} onClick={() => onChoose("campaign")} className={placeClass(place === "campaign", campaignOpen === 0)}>
           <span className="text-[15px] font-semibold">Campaign</span>
-          <span className="text-sm leading-normal text-brown">{campaignDetail}</span>
+          <span className="text-sm leading-normal text-brown">{campaignNames}</span>
+          <span className="text-[13px] font-medium">{campaignOpen === 0 ? "Every campaign post is sent" : `${campaignOpen} ${campaignOpen === 1 ? "post" : "posts"} open`}</span>
         </button>
       </div>
     </div>
@@ -1821,8 +1925,8 @@ function PlaceChoice({
 
 const postTileClass = "inline-flex h-12 items-center justify-center rounded-[14px] border border-[#E8DEDC] bg-white text-[15px] font-semibold text-ink transition-colors duration-200 hover:border-ink hover:bg-[#EFEAE9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none";
 
-function placeClass(selected: boolean) {
-  return `flex min-h-28 flex-col gap-1.5 rounded-[18px] border p-4 text-left transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none ${selected ? "border-ink bg-[#EFEAE9]" : "border-[#E8DEDC] bg-white hover:border-ink hover:bg-[#EFEAE9]"}`;
+function placeClass(selected: boolean, disabled = false) {
+  return `flex min-h-28 flex-col gap-1.5 rounded-[18px] border p-4 text-left transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none ${disabled ? "cursor-default border-[#E8DEDC] bg-[#F7F3F2] text-[#6B5A57]" : selected ? "border-ink bg-[#EFEAE9]" : "border-[#E8DEDC] bg-white hover:border-ink hover:bg-[#EFEAE9]"}`;
 }
 
 function AgreementLine({ posting, unavailable }: { posting: PostingAgreement | null; unavailable: boolean }) {
@@ -1909,6 +2013,7 @@ function FormatPicker({ onChoose }: { onChoose: (format: PostFormat) => void }) 
 }
 
 function CaptionChecker({
+  story = false,
   carousel,
   connected,
   campaign = false,
@@ -1918,6 +2023,7 @@ function CaptionChecker({
   code,
   onInsert,
 }: {
+  story?: boolean;
   carousel: boolean;
   connected: boolean;
   campaign?: boolean;
@@ -1932,7 +2038,7 @@ function CaptionChecker({
   const trackingAt = captions.findIndex((text) => hasTracking(text, trackingUrl, code));
   return (
     <div className="flex flex-col gap-1 rounded-[14px] bg-white px-4 py-3">
-      <p className="text-sm font-medium">{brandTagLine(connected, carousel, campaign)}</p>
+      <p className="text-sm font-medium">{story ? `Add an @myleaderhealth mention to the story. ${campaign ? "This campaign requires this tag." : "Your agreement requires this tag."}` : brandTagLine(connected, carousel, campaign)}</p>
       <RequirementRow
         ok={tagAt >= 0}
         label="@myleaderhealth"
@@ -2054,7 +2160,7 @@ function PostDetail({
   const closed = stage === "closed";
   const carousel = post.slides.length > 1;
   const guide = publishGuide(post.format);
-  const fileAccept = post.format === "instagram_post" || post.format === "facebook_post" || !post.format ? POST_FILE_ACCEPT : VIDEO_FILE_ACCEPT;
+  const fileAccept = post.format === "instagram_post" || singleMediaFormat(post.format) || !post.format ? POST_FILE_ACCEPT : VIDEO_FILE_ACCEPT;
   const [editing, setEditing] = useState(false);
   const [editCaption, setEditCaption] = useState(post.caption);
   const [editFile, setEditFile] = useState<File | null>(null);
@@ -2069,6 +2175,8 @@ function PostDetail({
     saves: post.counts.saves == null ? "" : String(post.counts.saves),
   }));
   const [countDraft, setCountDraft] = useState<{ views: string; likes: string; comments: string; shares: string; saves: string } | null>(null);
+  const countConfirmRef = useRef<HTMLDivElement>(null);
+  usePopupEnter(countDraft != null, countConfirmRef);
   const joinedEdit = carousel
     ? editSlides.map((slide) => slide.caption.trim()).filter(Boolean).join("\n\n")
     : editCaption;
@@ -2167,7 +2275,7 @@ function PostDetail({
       <div className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="rounded-full px-2.5 py-1 text-xs font-semibold" style={{ background: mark.bg, color: mark.fg }}>{mark.label}</span>
-          {identity ? <span className="rounded-full bg-[#F3E6E3] px-2.5 py-1 text-xs font-semibold text-ink">{identity}</span> : null}
+          {identity ? <span className="rounded-full bg-[#EFECE1] px-2.5 py-1 text-xs font-semibold text-ink">{identity}</span> : null}
           {post.sent ? <span className="text-[13px] text-brown">Sent {post.sent}</span> : null}
         </div>
         <h2 className="text-2xl font-medium tracking-tight">{post.title}</h2>
@@ -2471,7 +2579,7 @@ function PostDetail({
             ) : (
             <>
               {countDraft ? (
-                <div className="flex flex-col gap-3 rounded-2xl bg-white p-4" role="dialog" aria-labelledby="confirm-counts-title">
+                <div ref={countConfirmRef} className="flex flex-col gap-3 rounded-2xl bg-white p-4" role="dialog" aria-labelledby="confirm-counts-title">
                   <h4 id="confirm-counts-title" className="text-base font-semibold">Are you sure?</h4>
                   <p className="text-sm leading-relaxed text-[#4A3A37]">These counts will be saved on this post. A later change has to be requested.</p>
                   <dl className="grid grid-cols-2 gap-3 text-sm">

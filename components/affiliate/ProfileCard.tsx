@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useActionState, useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { markPortalArrival } from "./portal-arrival";
+import { usePopupMotion } from "./usePopupMotion";
 import { firstName } from "./WelcomeArrival";
 import { PasswordInput } from "@/components/affiliate/PasswordInput";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
@@ -55,7 +56,7 @@ function SignOutForm({ name, signOut }: { name: string; signOut: () => Promise<v
             >
               <motion.span
                 aria-hidden="true"
-                className="absolute top-[10%] left-[calc(50%-220px)] h-[440px] w-[440px] rounded-full bg-[#f2c6c3] blur-3xl"
+                className="absolute top-[10%] left-[calc(50%-220px)] h-[440px] w-[440px] rounded-full bg-[#DBD4BD] blur-3xl"
                 initial={{ opacity: 0, scale: 0.85 }}
                 animate={{ opacity: 0.85, scale: 1 }}
                 transition={{ duration: reduce ? 0 : 0.7, ease: leaveEase }}
@@ -94,6 +95,8 @@ function ChangePasswordForm({
   const dialogRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [result, submitPassword, pending] = useActionState(action, null);
+  const backdropRef = useRef<HTMLButtonElement>(null);
+  const mounted = usePopupMotion(open, dialogRef, { backdropRef });
 
   useEffect(() => {
     if (!open) return;
@@ -141,16 +144,16 @@ function ChangePasswordForm({
       >
         Change password
       </button>
-      {open
+      {mounted
         ? createPortal(
             <div className="fixed inset-0 z-[80] flex items-end justify-center p-4 sm:items-center">
-              <button type="button" aria-label="Close change password" className="lh-popup-backdrop absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
+              <button ref={backdropRef} type="button" aria-label="Close change password" className="absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
               <div
                 ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
-                className="lh-popup-panel relative w-full max-w-sm rounded-[28px] bg-white p-6 text-ink shadow-[0_24px_80px_rgba(51,17,16,0.22)] lg:max-w-lg lg:p-8"
+                className="relative w-full max-w-sm rounded-[28px] bg-white p-6 text-ink shadow-[0_24px_80px_rgba(51,17,16,0.22)] lg:max-w-lg lg:p-8"
               >
                 <h2 id={titleId} className="text-2xl font-medium">
                   Change password
@@ -158,7 +161,7 @@ function ChangePasswordForm({
                 <form key={result?.status === "saved" ? "saved" : "edit"} action={submitPassword} className="mt-6 space-y-3">
                   {result?.status === "saved" ? <TimedNotice message="Your password is saved." tone="ok" /> : null}
                   {result && result.status !== "saved" ? (
-                    <p role="alert" className="rounded-2xl bg-rose px-3 py-2 text-sm text-ink">
+                    <p role="alert" className="rounded-2xl bg-[#FBE3DF] px-3 py-2 text-sm text-[#9B2C1F]">
                       {PASSWORD_MESSAGES[result.status]}
                     </p>
                   ) : null}
@@ -208,7 +211,7 @@ function Avatar({ name, src }: { name: string; src: string | null }) {
   const letters = initials(name);
   if (!src || failed) {
     return (
-      <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-rose text-sm font-medium text-ink" aria-hidden="true">
+      <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-medium text-white" aria-hidden="true">
         {letters}
       </span>
     );
@@ -256,7 +259,7 @@ export function ProfileCard({
             <p className="break-words text-sm font-medium leading-5 text-ink">{name}</p>
             <p className="mt-1 break-all text-sm leading-5 text-brown">{email}</p>
             <p className="mt-2">
-              <span className="inline-flex rounded-full bg-rose px-3 py-1 text-xs font-medium text-ink">{role}</span>
+              <span className="inline-flex rounded-full bg-accent px-3 py-1 text-xs font-medium text-white">{role}</span>
             </p>
           </div>
         </div>

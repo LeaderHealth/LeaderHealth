@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { usePopupMotion } from "./usePopupMotion";
 import { createPortal } from "react-dom";
 import { resendAffiliateInvitationAction, setAffiliateActiveAction, setAffiliatePasswordAction } from "@/app/admin/affiliates/actions";
 import { PasswordInput } from "@/components/affiliate/PasswordInput";
@@ -35,6 +36,8 @@ export function AccountActions({
   const dialogRef = useRef<HTMLDivElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const backdropRef = useRef<HTMLButtonElement>(null);
+  const mounted = usePopupMotion(passwordOpen, dialogRef, { backdropRef });
 
   useEffect(() => {
     if (!passwordOpen) return;
@@ -106,10 +109,10 @@ export function AccountActions({
           </form>
         ) : null}
       </div>
-      {passwordOpen
+      {mounted
         ? createPortal(
             <div className="fixed inset-0 z-[80] flex items-end justify-center p-4 sm:items-center">
-              <button type="button" aria-label="Close password dialog" className="absolute inset-0 bg-ink/40" onClick={closePassword} />
+              <button ref={backdropRef} type="button" aria-label="Close password dialog" className="absolute inset-0 bg-ink/40" onClick={closePassword} />
               <div
                 ref={dialogRef}
                 role="dialog"

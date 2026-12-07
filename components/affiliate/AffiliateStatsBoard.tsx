@@ -283,7 +283,7 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
               <div key={post.id} className="border-b border-[#F0E8E6]">
                 <div className="grid items-center gap-3 px-2 py-3 lg:grid-cols-[2.6fr_1fr_1.4fr_0.8fr_0.9fr_0.9fr]">
                   <span className="flex min-w-0 items-center gap-3">
-                    <span className={`grid h-[52px] w-[52px] shrink-0 place-items-end rounded-xl p-1 ${post.platform === "tiktok" ? "bg-gradient-to-br from-[#4A3A37] to-[#1A0E0C]" : "bg-gradient-to-br from-[#E39A93] to-[#8E3B46]"}`}>
+                    <span className={`grid h-[52px] w-[52px] shrink-0 place-items-end rounded-xl p-1 ${post.platform === "tiktok" ? "bg-gradient-to-br from-[#4A3A37] to-[#1A0E0C]" : "bg-gradient-to-br from-[#E33D4D] to-[#331110]"}`}>
                       <span className="rounded-md bg-black/35 px-1.5 py-px text-[10px] font-bold text-white">{post.kind}</span>
                     </span>
                     <span className="min-w-0">
@@ -292,7 +292,7 @@ export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePerio
                     </span>
                   </span>
                   <span className="text-sm">{platformLabel(post.platform)}</span>
-                  <span><span className={`inline-flex rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${post.campaign ? "bg-[#F3E6E3] text-[#5A2A24]" : "bg-[#EFEAE9] text-[#4A3A37]"}`}>{post.campaign || post.agreementLabel || "Agreement post"}</span></span>
+                  <span><span className={`inline-flex rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${post.campaign ? "bg-[#EFECE1] text-[#5A2A24]" : "bg-[#EFEAE9] text-[#4A3A37]"}`}>{post.campaign || post.agreementLabel || "Agreement post"}</span></span>
                   <span className="text-[15px] font-semibold lg:text-right">{metricFigure(post.views)}</span>
                   <span className="text-[15px] lg:text-right">{compactCount(engagementsForPost)}</span>
                   <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? null : post.id)} className="h-9 justify-self-start rounded-full border border-[#CDBDBA] bg-white px-3.5 text-sm font-medium text-ink lg:justify-self-end">

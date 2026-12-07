@@ -14,7 +14,7 @@ export function TrackedPosts({ posts, connected }: { posts: TrackedPostCard[]; c
       {connected ? null : <p className="mt-4 text-sm text-brown">No connected social account yet.</p>}
       {posts.length === 0 ? <p className="mt-4 text-sm text-brown">No tracked posts yet.</p> : null}
       {posts.length > 0 ? (
-        <ul className="mt-4 divide-y divide-rose/60">
+        <ul className="mt-4 divide-y divide-clay/60">
           {posts.map((post) => (
             <li key={post.id} className="py-4 text-sm">
               <p className="whitespace-pre-wrap break-words">{post.caption}</p>

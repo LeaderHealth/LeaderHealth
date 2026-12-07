@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { usePopupMotion } from "@/components/affiliate/usePopupMotion";
 import { CartButton } from "@/components/cart/CartButton";
 
 const STORAGE_KEY = "lh-a11y";
@@ -231,6 +232,7 @@ export function AccessibilityButton() {
   const lineRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const panelShown = usePopupMotion(open, panelRef, { kind: "menuUp" });
   const [headingsOpen, setHeadingsOpen] = useState(false);
   const [headings, setHeadings] = useState<{ id: string; text: string; level: number }[]>([]);
   const storedPreferences = useSyncExternalStore(subscribePreferences, readStoredPreferences, () => "");
@@ -497,7 +499,8 @@ export function AccessibilityButton() {
         role="dialog"
         aria-label="Accessibility options"
         tabIndex={-1}
-        hidden={!open}
+        hidden={!panelShown}
+        inert={open ? undefined : true}
         className="absolute bottom-16 left-0 z-[66] flex max-h-[min(32rem,calc(100dvh-8rem))] w-[min(22.5rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-[#321110]/15 bg-white text-ink shadow-[0_16px_40px_rgba(50,17,16,0.18)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e33d4d] max-[764px]:fixed max-[764px]:inset-x-4 max-[764px]:bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+6.5rem)] max-[764px]:w-auto"
       >
         <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2">

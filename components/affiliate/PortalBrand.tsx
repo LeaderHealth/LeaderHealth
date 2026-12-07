@@ -15,7 +15,7 @@ export function PortalBrand({ badge }: { badge: string }) {
         priority
         className="h-auto w-[148px] max-w-full sm:w-[196px]"
       />
-      <span className="rounded-full bg-[#f6d5d8] px-2 py-0.5 text-[10px] font-semibold tracking-[0.12em] text-accent uppercase">
+      <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold tracking-[0.12em] text-white uppercase">
         {badge}
       </span>
     </Link>

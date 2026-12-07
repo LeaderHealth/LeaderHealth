@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { usePopupMotion } from "./usePopupMotion";
 import { createPortal } from "react-dom";
 
 const secondaryButtonClass =
-  "inline-flex min-h-11 items-center justify-center rounded-full border border-ink/15 bg-white px-4 text-sm font-medium text-ink hover:bg-rose focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
+  "inline-flex min-h-11 items-center justify-center rounded-full border border-ink/15 bg-white px-4 text-sm font-medium text-ink hover:bg-clay focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
 export function EligibleProducts({
   code,
@@ -17,6 +18,8 @@ export function EligibleProducts({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const backdropRef = useRef<HTMLButtonElement>(null);
+  const mounted = usePopupMotion(open, dialogRef, { backdropRef });
   const productCount = products.reduce((sum, group) => sum + group.items.length, 0);
   const productLabel = `${productCount} ${productCount === 1 ? "product" : "products"}`;
 
@@ -69,10 +72,10 @@ export function EligibleProducts({
         Eligible products
         <span className="ml-2 font-normal text-brown">{productLabel}</span>
       </button>
-      {open
+      {mounted
         ? createPortal(
             <div className="fixed inset-0 z-[80] flex items-end justify-center p-4 sm:items-center">
-              <button type="button" aria-label="Close eligible products" className="absolute inset-0 bg-ink/40" onClick={closeDialog} />
+              <button ref={backdropRef} type="button" aria-label="Close eligible products" className="absolute inset-0 bg-ink/40" onClick={closeDialog} />
               <div
                 ref={dialogRef}
                 role="dialog"
@@ -106,7 +109,7 @@ export function EligibleProducts({
                     <tbody>
                       {products.map((group) =>
                         group.items.map((product, index) => (
-                          <tr key={product.id} className="border-t border-rose/60">
+                          <tr key={product.id} className="border-t border-clay/60">
                             {index === 0 ? (
                               <th
                                 scope="rowgroup"

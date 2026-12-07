@@ -54,7 +54,7 @@ export default async function ActivateAffiliatePage({
         <h1 className="text-4xl">Activate your account</h1>
         <p className="mt-4 text-sm text-brown">Set a portal password to open your affiliate dashboard. This link works once.</p>
         {weak ? (
-          <p role="alert" className="mt-6 rounded-2xl bg-rose px-4 py-3 text-sm text-ink">
+          <p role="alert" className="mt-6 rounded-2xl bg-clay px-4 py-3 text-sm text-ink">
             Use a password of 8–128 characters.
           </p>
         ) : null}
@@ -64,7 +64,7 @@ export default async function ActivateAffiliatePage({
           </p>
         ) : null}
         {problem ? (
-          <p role="alert" className="mt-6 rounded-2xl bg-rose px-4 py-3 text-sm text-ink">
+          <p role="alert" className="mt-6 rounded-2xl bg-clay px-4 py-3 text-sm text-ink">
             {problem}
           </p>
         ) : null}

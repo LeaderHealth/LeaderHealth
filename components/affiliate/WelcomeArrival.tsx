@@ -51,21 +51,21 @@ export function WelcomeArrival({
         >
           <motion.span
             aria-hidden="true"
-            className="pointer-events-none absolute top-[8%] left-[calc(50%-230px)] h-[460px] w-[460px] rounded-full bg-[#f2c6c3] blur-3xl"
+            className="pointer-events-none absolute top-[8%] left-[calc(50%-230px)] h-[460px] w-[460px] rounded-full bg-[#DBD4BD] blur-3xl"
             initial={arrive ? { opacity: 0, scale: 0.82 } : { opacity: 0.9 }}
             animate={{ opacity: 0.9, scale: 1 }}
             transition={{ duration: 0.8, ease }}
           />
           <motion.span
             aria-hidden="true"
-            className="pointer-events-none absolute bottom-[8%] left-[18%] h-56 w-56 rounded-full bg-[#c9a8ab] blur-3xl"
+            className="pointer-events-none absolute bottom-[8%] left-[18%] h-56 w-56 rounded-full bg-[#DBD4BD] blur-3xl"
             initial={arrive ? { opacity: 0, scale: 0.8 } : { opacity: 0.7 }}
             animate={{ opacity: 0.7, scale: 1 }}
             transition={{ duration: 0.9, ease }}
           />
           <motion.span
             aria-hidden="true"
-            className="pointer-events-none absolute right-[16%] bottom-[18%] h-48 w-48 rounded-full bg-[#e33d4d]/30 blur-3xl"
+            className="pointer-events-none absolute right-[16%] bottom-[18%] h-48 w-48 rounded-full bg-[#331110]/10 blur-3xl"
             initial={arrive ? { opacity: 0, scale: 0.75 } : { opacity: 1 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.9, delay: arrive ? 0.08 : 0, ease }}

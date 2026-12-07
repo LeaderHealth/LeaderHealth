@@ -58,7 +58,7 @@ export default async function ActivateSubAdminPage({
         <h1 className="text-4xl">Activate your account</h1>
         <p className="mt-4 text-sm text-brown">Choose the name, email, and password you will use to sign in. This link works once.</p>
         {formError ? (
-          <p role="alert" className="mt-6 rounded-2xl bg-rose px-4 py-3 text-sm text-ink">
+          <p role="alert" className="mt-6 rounded-2xl bg-clay px-4 py-3 text-sm text-ink">
             {formError}
           </p>
         ) : null}
@@ -68,7 +68,7 @@ export default async function ActivateSubAdminPage({
           </p>
         ) : null}
         {problem ? (
-          <p role="alert" className="mt-6 rounded-2xl bg-rose px-4 py-3 text-sm text-ink">
+          <p role="alert" className="mt-6 rounded-2xl bg-clay px-4 py-3 text-sm text-ink">
             {problem}
           </p>
         ) : null}

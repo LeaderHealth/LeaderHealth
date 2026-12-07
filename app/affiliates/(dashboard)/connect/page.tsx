@@ -99,7 +99,7 @@ export default async function ConnectAccountsPage({ searchParams }: { searchPara
             <article key={row.name} className="flex h-full flex-col rounded-[28px] bg-white p-4 sm:p-6">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-lg">{row.name}</h3>
-                <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${connected ? "bg-[#DDF0E4] text-[#1D6340]" : reconnect ? "bg-rose text-ink" : "bg-background text-brown"}`}>
+                <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${connected ? "bg-[#DDF0E4] text-[#1D6340]" : reconnect ? "bg-accent text-white" : "bg-background text-brown"}`}>
                   {connected ? "Connected" : reconnect ? "Reconnect required" : "Not connected"}
                 </span>
               </div>

@@ -272,7 +272,7 @@ function signatureHref(agreement: AgreementView) {
 function PastQuestions({ agreement }: { agreement: AgreementView }) {
   if (agreement.questions.length === 0) return null;
   return (
-    <div className="mt-5 flex flex-col gap-3 border-t border-rose/60 pt-5">
+    <div className="mt-5 flex flex-col gap-3 border-t border-ink/10 pt-5">
       <h4 className="font-medium">Questions</h4>
       <AgreementQuestions questions={agreement.questions} asker="You" waitingText="Not answered." />
     </div>

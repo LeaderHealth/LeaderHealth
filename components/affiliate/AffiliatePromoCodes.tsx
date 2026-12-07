@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { usePopupMotion } from "./usePopupMotion";
 import { createPortal } from "react-dom";
 
 export type AffiliatePromoDetail = {
@@ -19,7 +20,7 @@ const closeClass =
   "inline-flex min-h-11 items-center justify-center rounded-full border border-ink/20 bg-white px-5 text-sm font-medium text-ink hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
 function statusClass(status: AffiliatePromoDetail["status"]) {
-  if (status === "Active") return "bg-rose text-ink";
+  if (status === "Active") return "bg-clay text-ink";
   return "border border-ink/30 text-brown";
 }
 
@@ -46,6 +47,8 @@ export function AffiliatePromoCodes({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const backdropRef = useRef<HTMLButtonElement>(null);
+  const mounted = usePopupMotion(open, dialogRef, { backdropRef });
 
   useEffect(() => {
     if (!open) return;
@@ -94,10 +97,10 @@ export function AffiliatePromoCodes({
           View
         </button>
       )}
-      {open
+      {mounted
         ? createPortal(
             <div className="fixed inset-0 z-[80] flex items-end justify-center p-4 sm:items-center">
-              <button type="button" aria-label="Close promo codes" className="absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
+              <button ref={backdropRef} type="button" aria-label="Close promo codes" className="absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
               <div
                 ref={dialogRef}
                 role="dialog"
@@ -172,7 +175,7 @@ export function AffiliatePromoCodes({
                         </thead>
                         <tbody>
                           {promos.map((promo) => (
-                            <tr key={promo.code} className="border-t border-rose/60">
+                            <tr key={promo.code} className="border-t border-clay/60">
                               <td className="break-all px-3 py-4 align-top font-medium">{promo.code}</td>
                               <td className="px-3 py-4 align-top">{promo.mode}</td>
                               <td className="break-words px-3 py-4 align-top">{promo.discount}</td>

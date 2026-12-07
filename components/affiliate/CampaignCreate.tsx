@@ -319,7 +319,7 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES, seed = null }:
 
   return (
     <div className="flex flex-col gap-5">
-      <button type="button" onClick={() => void leave()} disabled={saving} className="self-start text-left text-sm text-ink disabled:opacity-50">
+      <button type="button" onClick={() => void leave()} disabled={saving} className="inline-flex items-center self-start py-1 text-left text-sm text-ink disabled:opacity-50">
         ← Campaigns
       </button>
       <div className="flex flex-wrap items-end gap-4">
@@ -550,7 +550,7 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES, seed = null }:
                               }}
                               className="size-5 shrink-0 accent-ink"
                             />
-                            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#F3CFCB] text-xs font-semibold">{initials(affiliate.name)}</span>
+                            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-white">{initials(affiliate.name)}</span>
                             <span className="flex min-w-0 flex-col">
                               <span className="truncate text-base font-semibold leading-5">{affiliate.name}</span>
                               <span className="text-[13px] leading-5 text-[#6B5A57]">

@@ -86,13 +86,13 @@ export const PAYOUT_KINDS: Record<PayoutBoardKind, { label: string; color: strin
   base: { label: "Agreement", color: "#33130F", detail: "Monthly posting rate" },
   campaign: { label: "Campaign", color: "#6B4F4A", detail: "Paid once every required post is verified" },
   social: { label: "Social performance", color: "#A8706A", detail: "Views and engagement" },
-  web: { label: "Website performance", color: "#E39A93", detail: "Clicks and page views" },
+  web: { label: "Website performance", color: "#E33D4D", detail: "Clicks and page views" },
   lab: { label: "Lab commission", color: "#C9A27E", detail: "Monthly total from lab orders" },
 };
 
 export const PAYOUT_STATUSES: Record<PayoutBoardStatus, { label: string; background: string; color: string }> = {
   review: { label: "Needs approval", background: "#DBD4BD", color: "#331110" },
-  approved: { label: "Approved, not sent", background: "#F3E6E3", color: "#5A2A24" },
+  approved: { label: "Approved, not sent", background: "#EFECE1", color: "#5A2A24" },
   paid: { label: "Paid", background: "#DDF0E4", color: "#1D6340" },
   hold: { label: "On hold", background: "#FBE3DF", color: "#9B2C1F" },
 };
@@ -141,6 +141,8 @@ function formatName(format: string | null) {
   if (format === "tiktok") return "TikTok video";
   if (format === "instagram_reel") return "Instagram reel";
   if (format === "instagram_post") return "Instagram post";
+  if (format === "instagram_story") return "Instagram story";
+  if (format === "facebook_story") return "Facebook story";
   return "Post";
 }
 

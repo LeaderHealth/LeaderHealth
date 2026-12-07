@@ -152,7 +152,7 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
   if (finished) {
     return (
       <div className="flex flex-col items-start gap-4">
-        <Link href="/admin/affiliates/campaigns" className="text-sm text-ink">← Campaigns</Link>
+        <Link href="/admin/affiliates/campaigns" className="inline-flex items-center py-1 text-sm text-ink">← Campaigns</Link>
         <h2 className="text-3xl font-normal">{finished.name}</h2>
         <p className="text-[15px] text-[#4A3A37]">This campaign is finished, so its fields stay as they are.</p>
         <form action={copyCampaignDraftAction}>
