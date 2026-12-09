@@ -38,7 +38,7 @@ const blends = [
   },
   {
     name: "Intimacy Blend",
-    price: "$299/mo",
+    price: "$229/mo",
     badge: null,
     image:
       "https://framerusercontent.com/images/yKKAJo41v9KwMJI6HoaovkDPHjM.png?width=1807&height=1212",

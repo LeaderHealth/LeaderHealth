@@ -22,14 +22,14 @@ const campaign = [
   },
   {
     href: "/products/weight-loss-tirzepatide",
-    title: "Transform Your Body",
+    title: "Personalized Weight Management",
     sub: "with Compounded Tirzepatide",
     img: "https://framerusercontent.com/images/wLJd6Casd45671gr7VQ42JuQQkE.png?width=1080&height=1350",
     tabletScale: 1.039,
   },
   {
     href: "/products/men-trt-testosterone-cypionate",
-    title: "Reclaim Your Energy",
+    title: "Provider-Guided Hormone Care",
     sub: "with Compounded Testosterone",
     img: "/images/products/testosterone-cypionate.png",
     // The source file has more empty space around the vial than the other cards,
@@ -42,7 +42,7 @@ const campaign = [
   },
   {
     href: "/products/weight-loss-semaglutide",
-    title: "Lose Weight, Keep it Off",
+    title: "Provider-Guided Weight Management",
     sub: "with Compounded Semaglutide",
     img: "/images/products/semaglutide-injectable.png?v=4",
     // The vial fills less of this frame than the testosterone file, so a smaller
@@ -175,7 +175,7 @@ const careOptions = [
     href: "/products/men-sexual-health-combo-troches",
     name: "Combo Troches",
     category: "Sexual Health",
-    price: "Starting at $99 per month",
+    price: "Starting at $89 per month",
     image: "/images/products/combo-troches.png",
     width: 1080,
     height: 1350,

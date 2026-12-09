@@ -45,7 +45,7 @@ export const products: Product[] = [
     seoTitle: "Compounded Semaglutide Weight Loss",
     category: "weight-loss",
     audience: "all",
-    price: "Starting From $129/mo",
+    price: "Starting at $179/month",
     image: "/images/products/semaglutide.png",
     tagline: "Provider-guided GLP-1 support for sustainable weight management.",
     eyebrow: "Weight Loss",
@@ -57,9 +57,9 @@ export const products: Product[] = [
     description:
       "Ready to take weight management seriously? Semaglutide is a GLP-1 medication that works alongside healthy eating and activity. You start with labs and a review of your history before any prescription. Your provider sets your dose, guides your titration, and tracks your progress along the way.",
     benefits: [
-      { title: "Drives Weight Loss", body: "Supports healthy, sustainable weight management." },
-      { title: "Reduces Appetite", body: "GLP-1 action helps you feel full longer and eat less." },
-      { title: "Supports Blood Sugar", body: "Helps stabilize glucose for better metabolic health." },
+      { title: "Individualized Care", body: "Treatment options are considered based on your medical history, individual needs and health goals." },
+      { title: "Provider Evaluation", body: "A licensed healthcare provider evaluates whether prescription treatment is medically appropriate for you." },
+      { title: "Ongoing Clinical Monitoring", body: "Your provider determines appropriate follow-up and monitoring based on your treatment plan." },
     ],
     variants: [
       {
@@ -92,7 +92,7 @@ export const products: Product[] = [
     seoTitle: "Tirzepatide Weight Loss Program Online",
     category: "weight-loss",
     audience: "all",
-    price: "Starting at $229",
+    price: "Starting at $249/month",
     image: "/images/products/tirzepatide.png",
     tagline: "Dual-agonist support for appetite, metabolism, and body composition.",
     eyebrow: "Weight Loss",
@@ -107,9 +107,9 @@ export const products: Product[] = [
     description:
       "Tirzepatide acts on GIP and GLP-1 receptors involved in appetite regulation. Your clinician considers your medical history, current medicines and treatment goals when deciding whether to prescribe it. Treatment is considered alongside nutrition and physical activity. Compounded tirzepatide is supplied in a vial for injection under the skin. Available formulations include vitamin B6 or vitamin B12. Your prescription identifies the exact ingredients and concentration. Follow the instructions for your specific vial; syringe units can change between concentrations.",
     benefits: [
-      { title: "Improves Metabolic Health", body: "Helps regulate blood sugar levels and supports healthier insulin response over time." },
-      { title: "Reduces Body Weight", body: "Targets hunger hormones GLP-1 and GIP to significantly reduce appetite and promote sustained fat loss." },
-      { title: "Curbs Cravings", body: "Slows gastric emptying so you feel fuller longer and eat less without feeling deprived." },
+      { title: "Personalized Treatment Evaluation", body: "A licensed healthcare provider evaluates whether prescription treatment is medically appropriate for you." },
+      { title: "Individualized Treatment Planning", body: "Treatment options are considered based on your medical history, individual needs and health goals." },
+      { title: "Provider-Guided Follow-Up", body: "Your provider determines appropriate follow-up and monitoring based on your treatment plan." },
     ],
     variants: [
       {
@@ -186,14 +186,14 @@ export const products: Product[] = [
     threeMonthProductId: "prod_3d638894ad732191af0214fa_2",
     price: "Starting at $149/month",
     image: "/images/products/nad-compounded.png?v=4",
-    tagline: "Injectable NAD+ for cellular energy support under clinician direction.",
-    highlight: "$149/month, three-month start. Your card is charged automatically until you cancel. To cancel, email support@myleaderhealth.com.",
+    tagline: "Injectable NAD+ under clinician direction.",
+    highlight: "$149/month, or $136/month when 3 months are paid in full ($408). Your card is charged automatically until you cancel. To cancel, email support@myleaderhealth.com.",
     description:
-      "NAD+ is an injectable coenzyme your cells rely on for energy production and DNA repair. Levels naturally dip as we age, and many patients report feeling more energized and focused. Your provider guides you through gradual dose adjustments to keep you comfortable and minimize flushing, so you build up tolerance at the right pace. It's offered as a wellness trial with easy at-home subcutaneous dosing.",
+      "NAD+ is offered as an injectable preparation. Clinical evidence for its use is still emerging. A licensed healthcare provider evaluates whether it is appropriate for you. Your provider guides dose adjustments to keep you comfortable and minimize flushing. When prescribed, it is offered with at-home subcutaneous dosing.",
     benefits: [
-      { title: "Evidence still emerging", body: "NAD+ is involved in mitochondrial energy metabolism and related cellular pathways." },
-      { title: "Restores Cellular Energy", body: "Results vary, clinical evidence in healthy adults is still emerging." },
-      { title: "At-home route", body: "Subcutaneous dosing removes the need for clinic-based infusions when prescribed." },
+      { title: "Clinical Evidence Still Emerging", body: "Clinical evidence for NAD+ in healthy adults is still emerging. Whether it is appropriate is a decision for your provider." },
+      { title: "Individual clinical evaluation", body: "A licensed healthcare provider evaluates whether prescription treatment is medically appropriate for you." },
+      { title: "Provider-Guided Wellness Evaluation", body: "Your provider reviews your history and goals and determines what follow-up is appropriate." },
     ],
   },
   {
@@ -208,7 +208,7 @@ export const products: Product[] = [
     tagline: "Clinician-led TRT after labs, history, and a real plan for follow-up.",
     highlight: "Medication and provider access for $119/month, billed $357 every 3 months. Your card is charged automatically until you cancel. To cancel, email support@myleaderhealth.com.",
     safety:
-      "*Do not use if you have breast cancer or known or suspected prostate cancer, or if you are pregnant. FDA approved medication. Schedule III controlled substance; federal law limits refills to five within six months.",
+      "Testosterone is a Schedule III controlled substance. Treatment requires evaluation by a licensed healthcare provider and appropriate clinical monitoring. Testosterone therapy carries risks and is not appropriate for everyone. Review the Important Safety Information before proceeding.",
     description:
       "Feeling the effects of low testosterone? This injectable option is for men whose symptoms and lab results point to therapy. You start with a 64-marker panel and a clearance visit, then your clinician personalizes your dose and monitoring.",
     benefits: [
@@ -226,14 +226,14 @@ export const products: Product[] = [
     price: "Starting at $119/month",
     labRequired: true,
     image: "/images/products/enclomiphene.png",
-    tagline: "A fertility-minded option for men who need testosterone support.",
+    tagline: "An oral medication a provider may consider after a hormone evaluation.",
     highlight: "$119/month, or $357 for 3 months paid in full. Billed $357 every 3 months. Your card is charged automatically until you cancel. To cancel, email support@myleaderhealth.com.",
     description:
-      "Want to support your own testosterone instead of replacing it? This daily pill may help your body make more naturally, and can fit if you'd rather avoid injections or keep fertility in mind. You start with labs and a clearance visit, then your clinician tracks your progress.",
+      "Enclomiphene is a daily oral medication. A licensed healthcare provider evaluates your hormones, history, and reproductive goals before deciding whether it is appropriate. You start with labs and a clearance visit, and your clinician determines follow-up.",
     benefits: [
-      { title: "Supports natural production", body: "Stimulates natural testosterone production via pituitary." },
-      { title: "May preserve fertility", body: "Preserves fertility; doesn't replace testosterone directly." },
-      { title: "Oral, no injections", body: "Daily pill offers lower-friction injection alternative." },
+      { title: "Hormonal Evaluation", body: "A licensed healthcare provider evaluates your hormone levels, history, and goals." },
+      { title: "Fertility Considerations", body: "Discuss your reproductive goals with your provider." },
+      { title: "Oral Medication Format", body: "Enclomiphene is a daily oral medication, not an injection." },
     ],
   },
   {

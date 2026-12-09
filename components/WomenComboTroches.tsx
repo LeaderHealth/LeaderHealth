@@ -22,7 +22,7 @@ const compoundedDisclaimer =
 const blends = [
   {
     name: "Intimacy Blend",
-    price: "$299/mo",
+    price: "$229/mo",
     badge: "Recommended for women",
     image:
       "https://framerusercontent.com/images/ntNnrXlKONfgOvYhVoBLrqDAuo.png?width=2230&height=1796",

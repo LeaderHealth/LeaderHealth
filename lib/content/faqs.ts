@@ -112,7 +112,7 @@ export const womenHrtFaqs = [
   },
   {
     q: "How does the labs-first process work?",
-    a: "Start with the $49 intake, which includes the Complete Panel and clearance visit. Once results return, your provider reviews them with your history and recommends a regimen, additional evaluation, or no prescription when appropriate.",
+    a: "Start with the Complete Panel ($179) and a clearance visit. Once results return, your provider reviews them with your history and recommends a regimen, additional evaluation, or no prescription when appropriate.",
   },
   {
     q: "If I have a uterus, do I need progesterone?",
@@ -230,7 +230,7 @@ export const tadalafilFaqs = [
   },
   {
     q: "How does the labs-first process work?",
-    a: "Start with the $49 intake if you are entering the broader Leader Health clinical pathway. Lab markers like testosterone, lipids, glucose, and PSA when appropriate help your provider understand contributing factors.",
+    a: "The Complete Panel is $179 when labs are used. Lab markers like testosterone, lipids, glucose, and PSA when appropriate help your provider understand contributing factors.",
   },
   {
     q: "Where is it compounded?",
@@ -599,7 +599,7 @@ const comboTrochesFaqs = [
   },
   {
     q: "How does the labs-first process work?",
-    a: "Start with the $49 intake, which includes the Complete Panel and a clearance visit. Cardiovascular, blood-pressure, and medication review are part of the screen.",
+    a: "Start with the Complete Panel ($179) and a clearance visit. Cardiovascular, blood-pressure, and medication review are part of the screen.",
   },
   {
     q: "Is there a commitment?",
@@ -637,7 +637,7 @@ export const productFaqsBySlug: Record<string, FaqItem[]> = {
     },
     {
       "q": "How does the labs-first process work?",
-      "a": "You start with the $49 intake, which includes the Complete Panel and a clearance visit. Once results are back, your provider reviews them and recommends whether testosterone therapy, another option, or no prescription is appropriate. If you already have recent labs, the transfer-in visit is $39."
+      "a": "You start with the Complete Panel ($179) and a clearance visit. Once results are back, your provider reviews them and recommends whether testosterone therapy, another option, or no prescription is appropriate. If you already have recent labs, upload them in the patient portal after checkout."
     },
     {
       "q": "What is included in the monthly subscription?",
@@ -679,7 +679,7 @@ export const productFaqsBySlug: Record<string, FaqItem[]> = {
     },
     {
       "q": "How does the labs-first process work?",
-      "a": "Start with the $49 intake, which includes the Complete Panel and a clearance visit. After your provider reviews results, they recommend whether cream, injection, enclomiphene, or no prescription is appropriate."
+      "a": "Start with the Complete Panel ($179) and a clearance visit. After your provider reviews results, they recommend whether cream, injection, enclomiphene, or no prescription is appropriate."
     },
     {
       "q": "What is included in the monthly subscription?",
@@ -709,15 +709,15 @@ export const productFaqsBySlug: Record<string, FaqItem[]> = {
   "men-trt-enclomiphene": [
     {
       "q": "How is enclomiphene different from testosterone injections?",
-      "a": "Injectable testosterone replaces hormone from outside the body and often suppresses natural production. Enclomiphene works upstream at the pituitary and is designed to encourage the body to make more of its own testosterone. Your provider will match the approach to your labs, symptoms, goals, and fertility plans."
+      "a": "Injectable testosterone and enclomiphene are different medicines. A licensed provider compares them using your labs, history, and reproductive goals and decides which, if either, is appropriate."
     },
     {
       "q": "Who is enclomiphene a good fit for?",
-      "a": "It may be considered for men whose labs suggest a signaling issue, men who prefer an oral option, or men who want to preserve fertility options. The decision is made by a licensed provider after labs and clinical review."
+      "a": "A licensed provider decides after labs and a clinical review, including a discussion of your reproductive goals."
     },
     {
       "q": "How does the labs-first process work?",
-      "a": "Start with the $49 intake, which includes the Complete Panel and a clearance visit. Once results are in, your provider recommends a path. If enclomiphene is appropriate, the prescription is shipped after approval."
+      "a": "Start with the Complete Panel ($179) and a clearance visit. Once results are in, your provider recommends a path. If enclomiphene is appropriate, the prescription is shipped after approval."
     },
     {
       "q": "What is included in the monthly subscription?",
@@ -845,7 +845,7 @@ export const productFaqsBySlug: Record<string, FaqItem[]> = {
   "longevity-nad": [
     {
       q: "What does NAD+ do?",
-      a: "NAD+ is a coenzyme involved in energy metabolism, DNA repair, and several signaling pathways. Whether injection produces durable clinical benefit in healthy adults is still being studied. Your provider will discuss the uncertainty clearly.",
+      a: "Clinical evidence for NAD+ is still emerging. A licensed healthcare provider evaluates whether it is appropriate for you and discusses that uncertainty.",
     },
     {
       q: "Injection vs. IV vs. oral - what is different?",
@@ -869,7 +869,7 @@ export const productFaqsBySlug: Record<string, FaqItem[]> = {
     },
     {
       q: "How long until I notice changes?",
-      a: "Some patients describe changes in energy or sleep within weeks, while others notice subtle or no changes. It is best evaluated alongside labs and how you feel over several months.",
+      a: "Noticeable changes vary, and some people notice none. Your provider evaluates response over time along with your history and any labs they request.",
     },
     {
       q: "Where is it compounded?",
@@ -925,7 +925,7 @@ export const productFaqsBySlug: Record<string, FaqItem[]> = {
     },
     {
       "q": "How does the labs-first process work?",
-      "a": "Start with the $49 intake, which includes the Complete Panel and a clearance visit. Your provider reviews results before any prescription. If you already have recent labs, the transfer-in visit is $39."
+      "a": "Start with the Complete Panel ($179) and a clearance visit. Your provider reviews results before any prescription. If you already have recent labs, upload them in the patient portal after checkout."
     },
     {
       "q": "What is included in the monthly subscription?",
@@ -967,7 +967,7 @@ export const productFaqsBySlug: Record<string, FaqItem[]> = {
     },
     {
       "q": "How does the labs-first process work?",
-      "a": "Start with the $49 intake, which includes the Complete Panel and a clearance visit. Your provider reviews results before any prescription and recommends the appropriate path."
+      "a": "Start with the Complete Panel ($179) and a clearance visit. Your provider reviews results before any prescription and recommends the appropriate path."
     },
     {
       "q": "What is included in the monthly subscription?",
