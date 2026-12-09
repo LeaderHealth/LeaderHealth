@@ -205,7 +205,7 @@ const womenPreset = {
   card1BadgeLabel: "Recommended for Women",
   card1BadgeVisible: true,
   card1BlendName: "Intimacy Blend",
-  card1Headline: "$299/mo",
+  card1Headline: "$229/mo",
   card1Description: (
     <>
       Supports <strong>desire, arousal, and intimacy</strong> in one personalized treatment. Ideal for women
@@ -278,7 +278,7 @@ const menPreset = {
   card2BadgeLabel: "For Women",
   card2BadgeVisible: false,
   card2BlendName: "Intimacy Blend",
-  card2Headline: "$299/mo",
+  card2Headline: "$229/mo",
   card2Description: (
     <>
       A more comprehensive treatment combining <strong>PT-141, tadalafil, and oxytocin</strong> to support both{" "}

@@ -459,7 +459,7 @@ const testosteroneCypionate = safetyBox([
   {
     heading: "About this medicine",
     paragraphs: [
-      "This medicine is dispensed as an FDA approved product, so FDA has reviewed its safety, quality, and labeling. It is not compounded. Testosterone is a Schedule III controlled substance. Check the container label when your order arrives: it must name testosterone cypionate, the strength, and the pharmacy that filled it. If the label does not match what you were prescribed, do not use it and call us.",
+      "Testosterone is a Schedule III controlled substance. Treatment requires evaluation by a licensed healthcare provider and appropriate clinical monitoring. Testosterone therapy carries risks and is not appropriate for everyone. Check the container label when your order arrives: it must name testosterone cypionate, the strength, and the pharmacy that filled it. If the label does not match what you were prescribed, do not use it and call us.",
     ],
   },
 ]);
