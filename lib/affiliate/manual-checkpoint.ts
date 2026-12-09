@@ -88,7 +88,7 @@ export type CheckpointInput = {
 function networkForFormat(format: string | null) {
   if (format === "tiktok") return "tiktok";
   if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "facebook_story") return "facebook";
-  if (format === "youtube_short" || format === "youtube_video") return "youtube";
+  if (format === "youtube_short" || format === "youtube_video" || format === "youtube_post") return "youtube";
   return "instagram";
 }
 

@@ -195,7 +195,7 @@ export function boardPlatform(format: string | null, postUrl: string | null): St
   if (format === "tiktok") return "tiktok";
   if (format === "instagram_post" || format === "instagram_reel" || format === "instagram_story") return "instagram";
   if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "facebook_story") return "facebook";
-  if (format === "youtube_short" || format === "youtube_video") return "youtube";
+  if (format === "youtube_short" || format === "youtube_video" || format === "youtube_post") return "youtube";
   const host = (() => {
     try {
       return new URL(postUrl ?? "").hostname.toLowerCase().replace(/^www\./, "");
@@ -211,6 +211,7 @@ export function boardPlatform(format: string | null, postUrl: string | null): St
 }
 
 export function boardKind(format: string | null, fileCount: number, platform: StatsBoardPost["platform"]) {
+  if (format === "youtube_post") return "Community post";
   if (format === "youtube_short") return "Short";
   if (format === "youtube_video" || format === "facebook_video" || format === "tiktok") return "Video";
   if (format === "facebook_reel" || format === "instagram_reel") return "Reel";

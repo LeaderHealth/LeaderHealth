@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { affiliateCampaignBoard, campaignContentKinds, campaignPostIssue } from "./affiliate-campaigns";
+import { affiliateCampaignBoard, campaignContentKinds, campaignPostIssue, campaignSlotPlan } from "./affiliate-campaigns";
 import { blankCampaignRecord } from "./campaign-record";
 import { agreementMonthBoard } from "./post-agreement";
 
@@ -198,11 +198,15 @@ test("a campaign on two platforms gives each platform its own slots", () => {
   assert.equal(board.active[0]?.content, "1 Instagram video and 1 TikTok video");
   assert.deepEqual(board.active[0]?.posts.map((post) => post.title), ["Instagram video", "TikTok video"]);
 
-  const kinds = campaignContentKinds({ platforms: ["Instagram", "TikTok"], contentTypes: ["Video"] });
-  const ready = { startsOn: "2026-12-01", endsOn: "2026-12-31", postsRequired: 2, proposedOn: "2026-12-15", takenSlots: [] as number[], kinds };
+  const kinds = campaignSlotPlan({ platforms: ["Instagram", "TikTok"], contentTypes: ["Video"], postsRequired: 2 });
+  const ready = { startsOn: "2026-12-01", endsOn: "2026-12-31", postsRequired: kinds.length, proposedOn: "2026-12-15", takenSlots: [] as number[], kinds };
   assert.equal(campaignPostIssue({ ...ready, platform: "Instagram", type: "Video", format: "instagram_reel", slot: 1 }), "");
   assert.equal(campaignPostIssue({ ...ready, platform: "TikTok", type: "Video", format: "tiktok", slot: 2 }), "");
   assert.equal(campaignPostIssue({ ...ready, platform: "Instagram", type: "Video", format: "instagram_reel", slot: 2 }), "kind");
+  const unique = campaignContentKinds({ platforms: ["Instagram", "TikTok"], contentTypes: ["Video"] });
+  const short = { ...ready, postsRequired: 4, kinds: unique };
+  assert.equal(campaignPostIssue({ ...short, platform: "Instagram", type: "Video", format: "instagram_reel", slot: 3 }), "requirement");
+  assert.equal(campaignPostIssue({ ...short, platform: "TikTok", type: "Video", format: "tiktok", slot: 3 }), "requirement");
 
   const misplaced = affiliateCampaignBoard({
     today: "2026-11-16",
@@ -260,8 +264,8 @@ test("extra posts repeat the platforms in order", () => {
   });
   assert.equal(board.active[0]?.content, "2 Instagram videos and 2 TikTok videos");
   assert.deepEqual(board.active[0]?.posts.map((post) => post.title), ["Instagram video", "TikTok video", "Instagram video", "TikTok video"]);
-  const kinds = campaignContentKinds({ platforms: ["Instagram", "TikTok"], contentTypes: ["Video"] });
-  const ready = { startsOn: "2026-12-01", endsOn: "2026-12-31", postsRequired: 4, proposedOn: "2026-12-15", takenSlots: [] as number[], kinds };
+  const kinds = campaignSlotPlan({ platforms: ["Instagram", "TikTok"], contentTypes: ["Video"], postsRequired: 4 });
+  const ready = { startsOn: "2026-12-01", endsOn: "2026-12-31", postsRequired: kinds.length, proposedOn: "2026-12-15", takenSlots: [] as number[], kinds };
   assert.equal(campaignPostIssue({ ...ready, platform: "Instagram", type: "Video", format: "instagram_reel", slot: 3 }), "");
   assert.equal(campaignPostIssue({ ...ready, platform: "TikTok", type: "Video", format: "tiktok", slot: 4 }), "");
   assert.equal(campaignPostIssue({ ...ready, platform: "Instagram", type: "Video", format: "instagram_reel", slot: 4 }), "kind");
@@ -290,6 +294,31 @@ test("the campaign amount is paid only after every required post is verified", (
   });
   assert.equal(both.active[0]?.status, "Completed");
   assert.equal(both.active[0]?.earned, "$150 of $150 earned");
+});
+
+test("an explicit mix keeps each platform's own count", () => {
+  const saved = record({
+    postsRequired: 3,
+    platforms: ["Instagram", "TikTok"],
+    contentTypes: ["Reel", "Video"],
+    postMix: [
+      { platform: "Instagram", type: "Reel", count: 2 },
+      { platform: "TikTok", type: "Video", count: 1 },
+    ],
+    responses: [{ code: "aa", status: "accepted" }],
+  });
+  const board = affiliateCampaignBoard({ today: "2026-11-16", code: "aa", records: [saved], posts: [] });
+  assert.equal(board.active[0]?.content, "2 Instagram reels and 1 TikTok video");
+  assert.deepEqual(board.active[0]?.posts.map((post) => post.title), ["Instagram reel", "Instagram reel", "TikTok video"]);
+  const plan = campaignSlotPlan(saved);
+  const ready = { startsOn: "2026-12-01", endsOn: "2026-12-31", postsRequired: plan.length, proposedOn: "2026-12-15", takenSlots: [] as number[], kinds: plan };
+  assert.equal(campaignPostIssue({ ...ready, platform: "Instagram", type: "Reel", format: "instagram_reel", slot: 2 }), "");
+  assert.equal(campaignPostIssue({ ...ready, platform: "TikTok", type: "Video", format: "tiktok", slot: 2 }), "kind");
+  assert.equal(campaignPostIssue({ ...ready, platform: "Instagram", type: "Reel", format: "instagram_reel", slot: 3 }), "kind");
+  assert.equal(campaignPostIssue({ ...ready, platform: "TikTok", type: "Video", format: "tiktok", slot: 3 }), "");
+  const untouched = record({ responses: [{ code: "aa", status: "accepted" }] });
+  assert.equal(untouched.postMix.length, 0);
+  assert.equal(affiliateCampaignBoard({ today: "2026-11-16", code: "aa", records: [untouched], posts: [] }).active[0]?.content, "2 Instagram reels");
 });
 
 test("campaign stories upload as their own story type", () => {

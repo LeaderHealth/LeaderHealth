@@ -2,24 +2,25 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CopyTrackingLink } from "@/components/affiliate/CopyTrackingLink";
+import { DashboardLive, LiveAgreementPay, LivePerformanceGrid } from "@/components/affiliate/DashboardLive";
 import { OverviewTileRange } from "@/components/affiliate/OverviewRange";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { loadAffiliatePayoutBoard } from "@/lib/affiliate/affiliate-payout-load";
 import { affiliateCampaignBoard, type AffiliateActiveCampaign, type AffiliateCampaignSlot } from "@/lib/affiliate/affiliate-campaigns";
 import type { PostProgress } from "@/lib/affiliate/post-progress";
 import { AFFILIATE_AGREEMENTS_PATH, hasAcceptedAgreement, loadAffiliateAgreements, sentAgreementWaiting, type AffiliateAgreement } from "@/lib/affiliate/agreements";
-import { agreementMonthEarning, agreementOverviewMonth, agreementPostMonth, upcomingAgreement, type AgreementMonthEarning } from "@/lib/affiliate/agreement-earnings";
+import { agreementMonthEarning, agreementOverviewMonth, upcomingAgreement } from "@/lib/affiliate/agreement-earnings";
 import { loadAgreementPayoutsForCode, type AgreementPayoutRow } from "@/lib/affiliate/agreement-payouts";
 import { agreementPostTotal } from "@/lib/affiliate/agreement-partnership";
 import { loadDeliverablePayments } from "@/lib/affiliate/deliverable-payments";
 import { formatCents, formatPublishDate, publishDateValue } from "@/lib/affiliate/format";
-import { socialMonthCents } from "@/lib/affiliate/payment-rates";
+import { countLabel, performanceChange, socialWindowTotals } from "@/lib/affiliate/live-metrics";
 import type { PayoutBoardItem } from "@/lib/affiliate/payout-board";
 import { currentPayoutPeriod, formatPayoutMonth } from "@/lib/affiliate/payouts";
-import { agreementSlotRows, agreementSlotState, mixSentence, placedSlotNumber, postIdentity, postPlaceLabel, postTypeLabel, type AgreementBoardPost } from "@/lib/affiliate/post-agreement";
+import { agreementSlotRows, agreementSlotState, mixSentence, placedSlotNumber, postIdentity, postPlaceLabel, postTypeLabel, reservedPostMonth, type AgreementBoardPost } from "@/lib/affiliate/post-agreement";
 import { contentStatusLabel, loadContentSubmissions, type ContentSubmission } from "@/lib/affiliate/post-review";
 import { earnsLabCommission, remainingSalesCents } from "@/lib/affiliate/refunds";
-import { friendlyRange, sumStored } from "@/lib/affiliate/stats-board";
+import { friendlyRange } from "@/lib/affiliate/stats-board";
 import { affiliateTrackingLink, shortTrackingLink } from "@/lib/affiliate/link";
 import { memo } from "@/lib/affiliate/memo";
 import { listPromoCodes, personalPromoForAffiliate } from "@/lib/genhealth/promocodes";
@@ -128,31 +129,8 @@ function rangeLabel(start: number, endInclusive: number) {
   return `${startText} – ${formatPublishDate(endDate)}`;
 }
 
-function countLabel(value: number) {
-  return value.toLocaleString("en-US");
-}
-
-function changeChip(current: number, previous: number, versus: string) {
-  if (previous <= 0) {
-    if (current <= 0) return { text: `0% ${versus}`, className: "bg-[#EFEAE9] text-[#4A3A37]", note: false };
-    return { text: `New ${versus}`, className: "bg-[#DDF0E4] text-[#1D6340]", note: false };
-  }
-  const percent = ((current - previous) / previous) * 100;
-  const rounded = Math.round(Math.abs(percent) * 10) / 10;
-  const up = percent >= 0;
-  return {
-    text: `${up ? "▲" : "▼"} ${rounded}% ${versus}`,
-    className: up ? "bg-[#DDF0E4] text-[#1D6340]" : "bg-[#FBE3DF] text-[#9B2C1F]",
-    note: false,
-  };
-}
-
 function postStamp(post: ContentSubmission) {
   return post.publishedAt ?? post.submittedAt ?? post.createdAt;
-}
-
-function engagementsOf(post: ContentSubmission) {
-  return sumStored([post.likes, post.comments, post.shares, post.saves]);
 }
 
 function pipColor(label: string) {
@@ -216,7 +194,7 @@ function overviewBoard(posts: ContentSubmission[]): AgreementBoardPost[] {
 function recentKind(post: ContentSubmission, rows: AgreementBoardPost[], agreements: readonly AffiliateAgreement[]) {
   const owner = agreements.find((item) => item.id === post.agreementId);
   const total = owner ? agreementPostTotal(owner.posts) : 0;
-  const slot = placedSlotNumber(rows, post.agreementId, agreementPostMonth(post), total, post.id, owner?.posts ?? []);
+  const slot = placedSlotNumber(rows, post.agreementId, reservedPostMonth(post), total, post.id, owner?.posts ?? []);
   const place = postPlaceLabel(
     { offerId: post.offerId, agreementId: post.agreementId, agreementSlot: post.agreementSlot },
     slot,
@@ -229,17 +207,6 @@ function recentKind(post: ContentSubmission, rows: AgreementBoardPost[], agreeme
     fileCount: post.files.length || (post.filePath ? 1 : 0),
   });
   return postIdentity(place, type) || post.campaign || "post";
-}
-
-function paymentLine(earning: AgreementMonthEarning, left: number, socialCents: number, monthPhrase: string) {
-  const base = earning.status === "none" ? 0 : earning.earnedCents;
-  const total = base + socialCents;
-  const sum = `${formatCents(total)} · ${formatCents(base)} agreement + ${formatCents(socialCents)} social`;
-  if (earning.status === "paid") return { text: `Paid · ${sum}`, className: "bg-[#DDF0E4] text-[#1D6340]" };
-  if (earning.status === "earned" || earning.status === "approved") return { text: `Requirements met · ${sum}`, className: "bg-[#DDF0E4] text-[#1D6340]" };
-  if (socialCents > 0) return { text: sum, className: "bg-[#F7F3F2] text-ink" };
-  if (earning.status === "short") return { text: `Not yet · ${left} more to verify`, className: "bg-[#FBF6EC] text-[#7A4E00]" };
-  return { text: `No monthly rate ${monthPhrase}`, className: "bg-[#F7F3F2] text-ink" };
 }
 
 function postStatus(post: ContentSubmission) {
@@ -295,7 +262,7 @@ export default async function AffiliatePortalOverviewPage({
   let ownPosts: ContentSubmission[] = [];
   let agreements: AffiliateAgreement[] = [];
   let agreementPayouts: AgreementPayoutRow[] = [];
-  let socialPerformanceCents = 0;
+  let socialPayments: { postId: string; amountCents: number; approvedAt: string | null; paidAt: string | null; adjustmentCents: number | null }[] = [];
   let loadError = "";
   let pending: Awaited<ReturnType<typeof loadUncommissionedPendingOrders>> | null = null;
   let records: Awaited<ReturnType<typeof loadMarketingCampaignRecords>> | null = null;
@@ -315,8 +282,13 @@ export default async function AffiliatePortalOverviewPage({
     agreements = loadedAgreements;
     agreementPayouts = loadedAgreementPayouts;
     ownPosts = posts;
-    const socialMonth = socialMonthCents({ period: rangePeriod, posts: ownPosts, payments });
-    socialPerformanceCents = socialMonth.socialCents + socialMonth.adjustmentCents;
+    socialPayments = payments.map((payment) => ({
+      postId: payment.postId,
+      amountCents: payment.amountCents,
+      approvedAt: payment.approvedAt,
+      paidAt: payment.paidAt,
+      adjustmentCents: payment.adjustmentCents,
+    }));
     payoutItems = payoutBoard?.items ?? [];
     pending = pendingOrders;
     records = loadedRecords;
@@ -374,24 +346,34 @@ export default async function AffiliatePortalOverviewPage({
     }).length;
   const clicksIn = (start: number, end: number) => clickTimes.filter((createdAt) => inWindow(createdAt, start, end)).length;
   const checkoutsIn = (start: number, end: number) => checkoutStarts.filter((createdAt) => inWindow(createdAt, start, end)).length;
-  const postsIn = (start: number, end: number) =>
-    ownPosts.filter((post) => post.contentStatus !== "withdrawn" && post.contentStatus !== "rejected" && post.contentStatus !== "draft" && inWindow(postStamp(post), start, end));
-  const viewsIn = (start: number, end: number) => sumStored(postsIn(start, end).map((post) => post.views));
-  const engagementsIn = (start: number, end: number) => sumStored(postsIn(start, end).map((post) => engagementsOf(post)));
-
+  const metricPosts = ownPosts.map((post) => ({
+    id: post.id,
+    stamp: postStamp(post),
+    contentStatus: post.contentStatus,
+    views: post.views,
+    likes: post.likes,
+    comments: post.comments,
+    shares: post.shares,
+    saves: post.saves,
+    publishedAt: post.publishedAt,
+    viewRateCents: post.viewRateCents,
+    engagementRateCents: post.engagementRateCents,
+    maxPayCents: post.maxPayCents,
+    trackingDays: post.trackingDays,
+  }));
   const { windowStart, windowEnd, previousStart, previousEnd, versus } = windows.perf;
-  const views = viewsIn(windowStart, windowEnd);
-  const engagements = engagementsIn(windowStart, windowEnd);
+  const viewsNow = socialWindowTotals(metricPosts, windowStart, windowEnd);
+  const viewsBefore = socialWindowTotals(metricPosts, previousStart, previousEnd);
   const clicks = clicksIn(windowStart, windowEnd);
   const labOrders = countedIn(windowStart, windowEnd, true);
   const plainOrders = countedIn(windowStart, windowEnd, false);
   const performance = [
-    { key: "Views", value: countLabel(views ?? 0), chip: changeChip(views ?? 0, viewsIn(previousStart, previousEnd) ?? 0, versus) },
-    { key: "Engagements", value: countLabel(engagements ?? 0), chip: changeChip(engagements ?? 0, engagementsIn(previousStart, previousEnd) ?? 0, versus) },
-    { key: "Verified link clicks", value: countLabel(clicks), chip: changeChip(clicks, clicksIn(previousStart, previousEnd), versus) },
-    { key: "Lab orders", value: String(labOrders), chip: changeChip(labOrders, countedIn(previousStart, previousEnd, true), versus) },
-    { key: "Orders without commission", value: String(plainOrders), chip: changeChip(plainOrders, countedIn(previousStart, previousEnd, false), versus) },
-    { key: "Checkouts not finished", value: String(checkoutsIn(windowStart, windowEnd)), chip: changeChip(checkoutsIn(windowStart, windowEnd), checkoutsIn(previousStart, previousEnd), versus) },
+    { key: "Views", value: countLabel(viewsNow.views), chip: performanceChange(viewsNow.views, viewsBefore.views, versus) },
+    { key: "Engagements", value: countLabel(viewsNow.engagements), chip: performanceChange(viewsNow.engagements, viewsBefore.engagements, versus) },
+    { key: "Verified link clicks", value: countLabel(clicks), chip: performanceChange(clicks, clicksIn(previousStart, previousEnd), versus) },
+    { key: "Lab orders", value: String(labOrders), chip: performanceChange(labOrders, countedIn(previousStart, previousEnd, true), versus) },
+    { key: "Orders without commission", value: String(plainOrders), chip: performanceChange(plainOrders, countedIn(previousStart, previousEnd, false), versus) },
+    { key: "Checkouts not finished", value: String(checkoutsIn(windowStart, windowEnd)), chip: performanceChange(checkoutsIn(windowStart, windowEnd), checkoutsIn(previousStart, previousEnd), versus) },
   ];
 
   const rangedItems = payoutItems.filter((item) => {
@@ -438,9 +420,7 @@ export default async function AffiliatePortalOverviewPage({
     return { number: row.number, label, color: pipColor(label) };
   });
   const negotiating = Boolean(waiting && waiting.questions.length > 0);
-  const payState = waiting
-    ? { text: "Not active until you accept", className: "bg-[#FBF6EC] text-[#7A4E00]" }
-    : paymentLine(earning, left, cardPeriod === rangePeriod ? socialPerformanceCents : 0, cardPhrase);
+  const payLabel = cardPeriod === currentPeriod ? "This month’s payment" : `${cardMonthName} payment`;
   const agreementTitle = shownAgreement?.title?.trim() || (cardAgreement ? `${cardMonthName} content partnership` : waiting ? "Agreement to review" : rangePeriod === currentPeriod ? "No agreement this month" : `No agreement in ${monthName}`);
   const agreementStart = shownAgreement?.effectiveOn ?? "";
   const agreementFinish = shownAgreement?.expiresOn ?? "";
@@ -465,6 +445,7 @@ export default async function AffiliatePortalOverviewPage({
   const createHref = acknowledged ? "/affiliates/posts/new" : "/affiliates/contracts#agreements";
 
   return (
+    <DashboardLive posts={metricPosts}>
     <div className="space-y-[18px]">
       <div>
         <h2 className="text-[32px] font-medium leading-tight">Welcome back, {first}</h2>
@@ -530,15 +511,14 @@ export default async function AffiliatePortalOverviewPage({
           <div className="order-last w-full @xl:order-none @xl:w-auto">{tileRange("perf")}</div>
           <Link href="/affiliates/stats" className="inline-flex items-center whitespace-nowrap py-1 text-sm text-ink">View stats →</Link>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {performance.map((item) => (
-            <div key={item.key} className="flex flex-col gap-1 rounded-2xl border border-[#E8DEDC] px-[18px] py-4">
-              <span className="text-sm text-[#4A3A37]">{item.key}</span>
-              <span className="text-[30px] font-medium leading-none">{item.value}</span>
-              {item.chip ? <span className={`mt-1 self-start rounded-full px-2 py-0.5 text-[13px] font-semibold ${item.chip.className}`}>{item.chip.text}</span> : null}
-            </div>
-          ))}
-        </div>
+        <LivePerformanceGrid
+          tiles={performance}
+          windowStart={windowStart}
+          windowEnd={windowEnd}
+          previousStart={previousStart}
+          previousEnd={previousEnd}
+          versus={versus}
+        />
       </section>
 
       <div className="grid items-stretch gap-[18px] xl:grid-cols-[1.6fr_1fr]">
@@ -592,10 +572,22 @@ export default async function AffiliatePortalOverviewPage({
               )}
             </div>
           ) : null}
-          <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl px-4 py-3 ${payState.className}`}>
-            <span className="text-sm text-[#4A3A37]">{cardPeriod === currentPeriod ? "This month’s payment" : `${cardMonthName} payment`}</span>
-            <span className="text-[15px] font-semibold">{payState.text}</span>
-          </div>
+          {waiting ? (
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl bg-[#FBF6EC] px-4 py-3 text-[#7A4E00]">
+              <span className="text-sm text-[#4A3A37]">{payLabel}</span>
+              <span className="text-[15px] font-semibold">Not active until you accept</span>
+            </div>
+          ) : (
+            <LiveAgreementPay
+              earning={earning}
+              left={left}
+              payments={socialPayments}
+              period={rangePeriod}
+              phrase={cardPhrase}
+              showSocial={cardPeriod === rangePeriod}
+              label={payLabel}
+            />
+          )}
           <span className="text-[13px] text-[#6B5A57]">Only verified posts count. Progress resets on the 1st of each month. Campaign posts don’t count toward this agreement.</span>
           <div className="flex flex-wrap gap-2.5">
             <Link href={createHref} className={inkButton}>{acknowledged ? "Create post" : "Accept agreement"}</Link>
@@ -723,6 +715,7 @@ export default async function AffiliatePortalOverviewPage({
         </section>
       </div>
     </div>
+    </DashboardLive>
   );
 }
 

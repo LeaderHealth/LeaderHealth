@@ -1,3 +1,5 @@
+import { campaignMixLine, type CampaignPostMixItem } from "./campaign-record";
+
 export type CampaignEditStatus = "draft" | "sent" | "active" | "completed";
 
 export type CampaignTerms = {
@@ -9,6 +11,7 @@ export type CampaignTerms = {
   platforms: string[];
   contentTypes: string[];
   postsRequired: number;
+  postMix: CampaignPostMixItem[];
   guidelines: string;
   disclosure: string;
   linkInstructions: string;
@@ -55,10 +58,14 @@ function pay(terms: CampaignTerms, code: string) {
   return terms.payByCode[code] ?? terms.baseAmountCents;
 }
 
+function mixKey(mix: readonly CampaignPostMixItem[]) {
+  return mix.map((item) => `${item.platform}::${item.type}::${item.count}`).join("|");
+}
+
 export function campaignSubstantiveChange(previous: CampaignTerms, next: CampaignTerms) {
   if (previous.startsOn !== next.startsOn || previous.endsOn !== next.endsOn) return true;
   if (!sameList(previous.platforms, next.platforms) || !sameList(previous.contentTypes, next.contentTypes)) return true;
-  if (previous.postsRequired !== next.postsRequired || previous.guidelines !== next.guidelines) return true;
+  if (previous.postsRequired !== next.postsRequired || mixKey(previous.postMix) !== mixKey(next.postMix) || previous.guidelines !== next.guidelines) return true;
   if (previous.disclosure !== next.disclosure || previous.linkInstructions !== next.linkInstructions) return true;
   if (previous.baseAmountCents !== next.baseAmountCents || previous.performancePay !== next.performancePay) return true;
   if (!sameList(previous.assignedCodes, next.assignedCodes)) return true;
@@ -81,7 +88,7 @@ export function campaignChangeDetail(previous: CampaignTerms, next: CampaignTerm
   add("End", previous.endsOn, next.endsOn);
   add("Platforms", previous.platforms.join(", "), next.platforms.join(", "));
   add("Content", previous.contentTypes.join(", "), next.contentTypes.join(", "));
-  add("Posts", String(previous.postsRequired), String(next.postsRequired));
+  add("Posts", previous.postMix.length ? campaignMixLine(previous.postMix) : String(previous.postsRequired), next.postMix.length ? campaignMixLine(next.postMix) : String(next.postsRequired));
   add("Guidelines", previous.guidelines, next.guidelines);
   add("Disclosure", previous.disclosure, next.disclosure);
   add("Tracking link", previous.linkInstructions, next.linkInstructions);
@@ -102,7 +109,7 @@ export function campaignEditError(status: CampaignEditStatus, previous: Campaign
   if (previous.startsOn !== next.startsOn) return LOCKED.startsOn;
   if (!sameList(previous.platforms, next.platforms)) return LOCKED.platforms;
   if (!sameList(previous.contentTypes, next.contentTypes)) return LOCKED.contentTypes;
-  if (previous.postsRequired !== next.postsRequired) return LOCKED.posts;
+  if (previous.postsRequired !== next.postsRequired || mixKey(previous.postMix) !== mixKey(next.postMix)) return LOCKED.posts;
   if (previous.guidelines !== next.guidelines) return LOCKED.guidelines;
   if (previous.disclosure !== next.disclosure) return LOCKED.disclosure;
   if (previous.linkInstructions !== next.linkInstructions) return LOCKED.linkInstructions;

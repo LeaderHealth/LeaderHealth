@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { absoluteUrl } from "@/lib/seo/schema";
 import { portalAffiliateCode } from "@/lib/affiliate/session";
-import { exchangeInstagramCode, exchangeMetaCode, readSocialState } from "@/lib/affiliate/social-oauth";
+import { exchangeFacebookProfileCode, exchangeInstagramCode, exchangeMetaCode, readSocialState } from "@/lib/affiliate/social-oauth";
 import { setSocialOnboarding } from "@/lib/affiliate/social-onboarding";
-import { saveFacebookConnection, saveInstagramConnection, SocialError } from "@/lib/affiliate/social-store";
+import { saveFacebookConnection, saveFacebookProfile, saveInstagramConnection, SocialError } from "@/lib/affiliate/social-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +24,8 @@ export async function GET(request: Request) {
     if (state.network === "instagram") {
       const account = await exchangeInstagramCode(oauthCode);
       await saveInstagramConnection({ code, network: "instagram", ...account });
+    } else if (state.profile) {
+      await saveFacebookProfile(code, await exchangeFacebookProfileCode(oauthCode));
     } else {
       await saveFacebookConnection(code, await exchangeMetaCode(oauthCode));
     }
@@ -38,6 +40,7 @@ export async function GET(request: Request) {
     console.error("[affiliate] meta connect failed", state.network, error instanceof SocialError ? error.code : "unavailable");
     return stats("error=social");
   }
+  if (state.profile) return NextResponse.redirect(absoluteUrl("/affiliates/connect?notice=profile-connected"));
   return stats("notice=connected");
 }
 

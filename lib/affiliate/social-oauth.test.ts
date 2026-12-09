@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { instagramAuthorizeUrl, metaAuthorizeUrl, openTikTokVerifier, readSocialState, sealTikTokVerifier, signSocialState, tiktokAuthorizeUrl, tiktokCodeChallenge, tiktokCodeVerifier, youtubeAuthorizeUrl } from "./social-oauth";
+import { instagramAuthorizeUrl, metaAuthorizeUrl, metaRedirectUri, openTikTokVerifier, profileAuthorizeUrl, readSocialState, sealTikTokVerifier, signSocialState, tiktokAuthorizeUrl, tiktokCodeChallenge, tiktokCodeVerifier, youtubeAuthorizeUrl } from "./social-oauth";
 
 test("tiktok login sends a hex S256 code challenge and keeps the verifier", () => {
   const verifier = tiktokCodeVerifier();
@@ -68,4 +68,28 @@ test("instagram login opens Facebook unified login and Facebook login stays on i
   assert.equal(facebook.searchParams.get("client_id"), "facebook-app");
   assert.equal(facebook.searchParams.get("config_id"), "facebook-config");
   assert.equal(facebook.searchParams.has("scope"), false);
+});
+
+test("profile login asks for the profile posts and the business login keeps its configuration", () => {
+  process.env.FACEBOOK_PROFILE_APP_ID = "profile-app";
+  process.env.FACEBOOK_APP_ID = "facebook-app";
+  process.env.FACEBOOK_CONFIG_ID = "facebook-config";
+  process.env.AFFILIATE_SESSION_SECRET = "profile-test-secret";
+  const now = 1_700_000_000_000;
+  const state = signSocialState({ code: "88h4dcji", network: "facebook", profile: true, now });
+  assert.ok(state);
+  assert.equal(readSocialState(state, now)?.profile, true);
+  const profile = new URL(profileAuthorizeUrl(state));
+  assert.equal(profile.origin + profile.pathname, "https://www.facebook.com/v21.0/dialog/oauth");
+  assert.equal(profile.searchParams.get("client_id"), "profile-app");
+  assert.equal(profile.searchParams.get("scope"), "user_posts,public_profile");
+  assert.equal(profile.searchParams.has("config_id"), false);
+  assert.equal(profile.searchParams.get("redirect_uri"), metaRedirectUri());
+  const business = new URL(metaAuthorizeUrl("facebook-state"));
+  assert.equal(business.searchParams.get("client_id"), "facebook-app");
+  assert.equal(business.searchParams.get("config_id"), "facebook-config");
+  assert.equal(business.searchParams.has("scope"), false);
+  const pageState = signSocialState({ code: "88h4dcji", network: "facebook", now });
+  assert.ok(pageState);
+  assert.equal(readSocialState(pageState, now)?.profile, undefined);
 });

@@ -1,6 +1,7 @@
 import type { DocumentData, Timestamp } from "firebase-admin/firestore";
+import { equivalentCampaignMix } from "./campaign-mix";
 import { campaignEditError, campaignSubstantiveChange, type CampaignEditStatus, type CampaignTerms } from "./campaign-edit";
-import { CampaignRecordError, CAMPAIGN_CONTENT_TYPES, CAMPAIGN_PLATFORMS, campaignRecordDetails, type CampaignAffiliatePay, type CampaignBrief, type CampaignResponse, type MarketingCampaignRecord } from "./campaign-record";
+import { CAMPAIGN_CONTENT_TYPES, CAMPAIGN_PLATFORMS, CampaignRecordError, campaignRecordDetails, parseCampaignMix, type CampaignAffiliatePay, type CampaignBrief, type CampaignResponse, type MarketingCampaignRecord } from "./campaign-record";
 import { normalizeAffiliateCode } from "./code";
 import { affiliateFirebaseConfigured, affiliateFirestore } from "./firebase";
 import { publishDateValue } from "./format";
@@ -129,6 +130,7 @@ function recordFrom(data: DocumentData | undefined): MarketingCampaignRecord | n
     platforms: storedChoice(data?.platforms, CAMPAIGN_PLATFORMS),
     contentTypes: storedChoice(data?.contentTypes, CAMPAIGN_CONTENT_TYPES),
     postsRequired: storedCount(data?.postsRequired),
+    postMix: parseCampaignMix(data?.postMix),
     guidelines: storedText(data?.guidelines),
     disclosure: storedText(data?.disclosure),
     linkInstructions: storedText(data?.linkInstructions),
@@ -182,6 +184,18 @@ export type CampaignSaveResult = {
   after: CampaignTerms | null;
 };
 
+function comparableCampaign<T extends { platforms: string[]; contentTypes: string[]; postsRequired: number; postMix: ReturnType<typeof equivalentCampaignMix> }>(source: T): T {
+  const postMix = equivalentCampaignMix(source);
+  if (!postMix.length) return { ...source, postMix };
+  return {
+    ...source,
+    postMix,
+    platforms: CAMPAIGN_PLATFORMS.filter((platform) => postMix.some((item) => item.platform === platform)),
+    contentTypes: CAMPAIGN_CONTENT_TYPES.filter((type) => postMix.some((item) => item.type === type)),
+    postsRequired: postMix.reduce((sum, item) => sum + item.count, 0),
+  };
+}
+
 function campaignTerms(
   name: string,
   source: {
@@ -192,6 +206,7 @@ function campaignTerms(
     platforms: string[];
     contentTypes: string[];
     postsRequired: number;
+    postMix: CampaignTerms["postMix"];
     guidelines: string;
     disclosure: string;
     linkInstructions: string;
@@ -214,6 +229,7 @@ function campaignTerms(
     platforms: source.platforms,
     contentTypes: source.contentTypes,
     postsRequired: source.postsRequired,
+    postMix: source.postMix,
     guidelines: source.guidelines,
     disclosure: source.disclosure,
     linkInstructions: source.linkInstructions,
@@ -252,8 +268,8 @@ export async function saveCampaignBrief(name: string, brief: CampaignBrief, edit
     const nextSnap = previousRef.id === ref.id ? previousSnap : await tx.get(ref);
     const occupant = nextSnap.exists ? recordFrom(nextSnap.data()) : null;
     if (occupant && previousRef.id !== ref.id) return { ...EMPTY_SAVE, notice: "exists" as const };
-    const before = campaignTerms(existing.name, existing);
-    const after = campaignTerms(name, brief);
+    const before = campaignTerms(existing.name, comparableCampaign(existing));
+    const after = campaignTerms(name, comparableCampaign(brief));
     if (existing.status !== "draft") {
       const listStatus: CampaignEditStatus = edit.listStatus === "active" || edit.listStatus === "completed" ? edit.listStatus : "sent";
       const problem = campaignEditError(listStatus, before, after, edit.finishedCodes);
@@ -291,6 +307,7 @@ export async function copyCampaignAsDraft(name: unknown) {
     platforms: source.platforms,
     contentTypes: source.contentTypes,
     postsRequired: source.postsRequired,
+    postMix: source.postMix,
     guidelines: source.guidelines,
     disclosure: source.disclosure,
     linkInstructions: source.linkInstructions,

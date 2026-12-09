@@ -18,9 +18,8 @@ const collage = [
     alt: "A woman and a man jogging together on a sunlit street.",
   },
   {
-    src: "https://framerusercontent.com/images/eS2i5fcV2jlzXSBJTEcJGOKVqCA.png?width=1391&height=1391",
-    alt: "Clear glass vial of compounded semaglutide injection with a dark cap.",
-    badge: true,
+    src: "/images/about-telehealth.jpg",
+    alt: "A man at home on a video visit with a clinician.",
   },
   {
     src: "https://framerusercontent.com/images/CYnFHRJ69xxG8nvVHh5WSBHolQ.png?width=1264&height=848",
@@ -160,8 +159,8 @@ export default function AboutPage() {
               <br className="hidden min-[1200px]:block" /> Meets Care
             </h2>
             <p className="mt-3.5 max-w-[36rem] font-sans text-[16px] leading-[1.72] min-[1200px]:text-[18px]">
-              Personalized therapies for hormones, weight, and vitality — guided by doctors, rooted in science,
-              designed for real results.
+              Personalized care for hormone health, weight management, and overall wellness — guided by licensed
+              healthcare providers and tailored to your individual needs.
             </p>
             <h2
               className="mt-8 font-sans text-[40px] font-medium leading-[1.05] text-[#331110] min-[1000px]:text-[44px] min-[1200px]:mt-9 min-[1200px]:text-[60px] min-[1200px]:leading-[63px]"
@@ -172,8 +171,8 @@ export default function AboutPage() {
               <Editorial style={{ letterSpacing: "-0.03em" }}>Modern</Editorial> Wellness
             </h2>
             <p className="mt-3.5 max-w-[36rem] font-sans text-[16px] leading-[1.72] min-[1200px]:text-[18px]">
-              At Leader Health, the goal is simple: to make advanced medical therapies accessible, safe, and
-              effective for everyone.
+              At Leader Health, our goal is to make personalized, provider-guided healthcare more accessible
+              through individualized treatment planning, informed decision-making and ongoing clinical support.
             </p>
             {showIntakeCta(GET_STARTED_URL) ? <a
               href={GET_STARTED_URL}
@@ -204,21 +203,6 @@ export default function AboutPage() {
                 <RevealPhoto className="absolute inset-0">
                   <Image src={item.src} alt={item.alt} fill className="object-cover" sizes="(min-width: 1200px) 300px, 45vw" />
                 </RevealPhoto>
-                {item.badge ? (
-                  <span
-                    className="absolute bottom-4 left-4 rounded-full bg-[rgba(253,252,248,0.42)] px-4 py-3 font-sans text-[9px] font-semibold tracking-[0.08em] text-[#331110] uppercase min-[1200px]:text-[11px]"
-                    style={{
-                      backdropFilter: "blur(22px)",
-                      WebkitBackdropFilter: "blur(22px)",
-                      backgroundImage:
-                        "linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 48%)",
-                      boxShadow:
-                        "inset 0 1px 0 rgba(255, 255, 255, 0.72), inset 0 0 0 1px rgba(255, 255, 255, 0.38)",
-                    }}
-                  >
-                    Compounded medication
-                  </span>
-                ) : null}
               </RevealItem>
             ))}
           </RevealGroup>

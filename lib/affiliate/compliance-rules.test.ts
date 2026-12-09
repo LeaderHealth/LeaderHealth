@@ -26,6 +26,8 @@ test("a YouTube proof URL stores the video id and does not call an API", () => {
   assert.equal(youtubeVideoId(`https://www.youtube.com/watch?v=${id}`), id);
   assert.equal(youtubeVideoId(`https://youtu.be/${id}?si=share`), id);
   assert.equal(youtubeVideoId(`https://youtube.com/shorts/${id}`), id);
+  assert.equal(youtubeVideoId(`https://www.youtube.com/v/${id}`), id);
+  assert.equal(youtubeVideoId(`https://www.youtube.com/attribution_link?a=1&u=%2Fwatch%3Fv%3D${id}`), id);
   assert.equal(youtubeVideoId("https://www.instagram.com/reel/abcDEFghi_1/"), null);
   assert.equal(youtubeVideoId("https://youtu.be/short"), null);
 });

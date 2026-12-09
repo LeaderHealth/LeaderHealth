@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { PostReviewQueue, type ReviewCheck, type ReviewPost, type ReviewQueue, type ReviewSlide } from "@/components/affiliate/PostReviewQueue";
 import { formatPublishDate, formatWhen, publishDateValue } from "@/lib/affiliate/format";
-import { adminRequestLog, captionHasBrandTag, DISCLOSURE_LINE, loadContentSubmissions, treatmentClaims, type ContentSubmission } from "@/lib/affiliate/post-review";
+import { adminRequestLog, captionHasBrandTag, connectedLinkStaysWithAffiliate, DISCLOSURE_LINE, loadContentSubmissions, treatmentClaims, type ContentSubmission } from "@/lib/affiliate/post-review";
 import { reviewPlaceLabel } from "@/lib/affiliate/offer-post";
 import { postTypeLabel } from "@/lib/affiliate/post-agreement";
-import { awaitsManualLinkCheck } from "@/lib/affiliate/post-format";
+import { awaitsManualLinkCheck, captionHasAd, captionHasFacebookChoice, facebookFormat } from "@/lib/affiliate/post-format";
 import { textHasTrackingCode } from "@/lib/affiliate/social-match";
 import { memo } from "@/lib/affiliate/memo";
 import { loadAffiliateOverview, type AffiliateSummary } from "@/lib/affiliate/store";
@@ -32,7 +32,7 @@ function queueOf(post: ContentSubmission): ReviewQueue | null {
   if (post.contentStatus === "revision_requested") return "changes";
   if (post.contentStatus === "rejected") return "declined";
   if (post.publicationStatus === "tracking_active") return "live";
-  if (post.publicationStatus === "verification_failed") return "link";
+  if (post.publicationStatus === "verification_failed") return connectedLinkStaysWithAffiliate(post.verificationNote) ? null : "link";
   if (post.publicationStatus === "verification_pending") return "checking";
   if (post.contentStatus === "approved") return "approved";
   return null;
@@ -77,21 +77,26 @@ function slidesOf(post: ContentSubmission): ReviewSlide[] {
       caption,
       cover: index === 0 && files.length > 1,
       disclosure: caption.toLowerCase().includes(DISCLOSURE_LINE.toLowerCase()),
-      tagged: captionHasBrandTag(caption),
+      ad: captionHasAd(caption),
+      tagged: facebookFormat(post.format) ? captionHasFacebookChoice(caption) : captionHasBrandTag(caption),
       tracking: textHasTrackingCode(caption, post.code),
       claims: treatmentClaims(caption),
     };
   });
 }
 
-function checksFor(slides: ReviewSlide[]): ReviewCheck[] {
+function checksFor(slides: ReviewSlide[], facebook: boolean): ReviewCheck[] {
   const disclosure = slides.find((slide) => slide.disclosure);
+  const ad = slides.find((slide) => slide.ad);
   const tagged = slides.find((slide) => slide.tagged);
   const tracking = slides.find((slide) => slide.tracking);
   const checks: ReviewCheck[] = [
     tagged
-      ? { tone: "pass", label: `@myleaderhealth in the caption · slide ${tagged.index}` }
-      : { tone: "warn", label: "Tag @myleaderhealth is missing. The post will not track." },
+      ? { tone: "pass", label: facebook ? `Leader Health tag or page link · slide ${tagged.index}` : `@myleaderhealth in the caption · slide ${tagged.index}` }
+      : { tone: "warn", label: facebook ? "Tag Leader Health or add the page link. At least one is required." : "Tag @myleaderhealth is missing. The post will not track." },
+    ad
+      ? { tone: "pass", label: `#ad · slide ${ad.index}` }
+      : { tone: "warn", label: "#ad is missing. Add it to the caption." },
     disclosure
       ? { tone: "pass", label: `Sponsorship line · slide ${disclosure.index} caption · optional` }
       : { tone: "pass", label: "Sponsorship line is optional" },
@@ -155,7 +160,7 @@ function reviewGroup(group: ContentSubmission[], affiliate: AffiliateSummary | u
   const waiting = reviewable.some((post) => post.contentStatus === "submitted");
   const queue = waiting ? "waiting" : queueOf(primary);
   if (!queue) return null;
-  const checks = checksFor(slides);
+  const checks = checksFor(slides, facebookFormat(primary.format));
   const video = slides.length === 1 && slides[0]?.video;
   const typed = postTypeLabel({
     agreementPlatform: primary.agreementPlatform,

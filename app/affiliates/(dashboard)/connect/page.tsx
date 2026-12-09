@@ -63,7 +63,7 @@ export default async function ConnectAccountsPage({ searchParams }: { searchPara
       name: "Facebook",
       network: "facebook" as const,
       accounts: facebook,
-      detail: "Connect the Facebook Page you post from. Leader Health reads its posts and stats: views, likes, comments, and shares. Leader Health does not post for you.",
+      detail: "Connect the Facebook account that manages your Page. Leader Health reads that Page's posts and stats: views, likes, comments, and shares. A post on your profile can be marked live. Views are imported when the post is on the Page. Leader Health does not post for you.",
       href: metaConfigured() ? "/api/affiliate/social/meta/start" : null,
       unavailable: metaConfigured() ? "" : "Facebook reporting is not set up.",
       changeLabel: "Change Facebook account",

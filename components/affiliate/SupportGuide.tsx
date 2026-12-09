@@ -12,14 +12,14 @@ const ANSWERS: { href: string; icon: NavIconName; title: string; body: string }[
   { href: "/affiliates/connect", icon: "settings", title: "Settings", body: "Connect your social accounts so posts can be tracked." },
 ];
 
-export function SupportGuide({ mail, intro }: { mail: boolean; intro?: string }) {
+export function SupportGuide({ mail, intro, embedded = false }: { mail: boolean; intro?: string; embedded?: boolean }) {
   const steps = [
     { title: "Send a ticket", body: "Pick a topic and share the details. Add screenshots or videos if they help." },
     { title: "Get a reply", body: mail ? "Leader Health answers on this page and emails you when there’s a reply." : "Leader Health answers on this page. Check back here for replies." },
     { title: "Mark it solved", body: "Close the ticket when you’re set. Send a message any time to reopen it." },
   ];
   return (
-    <section aria-labelledby="support-guide-title" className="flex flex-col gap-6 rounded-[28px] bg-white p-5 sm:p-7">
+    <section aria-labelledby="support-guide-title" className={embedded ? "flex flex-col gap-6 border-t border-ink/10 p-5 sm:p-7" : "flex flex-col gap-6 rounded-[28px] bg-white p-5 sm:p-7"}>
       {intro ? <p className="text-sm text-brown">{intro}</p> : null}
       <div className="flex flex-col gap-4">
         <h3 id="support-guide-title" className="text-lg font-medium">

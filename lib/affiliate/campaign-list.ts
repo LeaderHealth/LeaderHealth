@@ -1,4 +1,5 @@
 import { whenPostsVerified } from "./agreement-pay";
+import { campaignRequirementLine } from "./campaign-mix";
 import type { MarketingCampaignRecord } from "./campaign-record";
 
 export type CampaignListStatus = "draft" | "sent" | "active" | "completed" | "cancelled";
@@ -357,7 +358,7 @@ export function campaignListRows(input: {
       }, 0);
       const earned = affiliates.reduce((sum, affiliate) => sum + affiliate.earned, 0);
       const platforms = record.platforms.join(", ");
-      const content = record.postsRequired > 0 ? `${record.postsRequired} × ${record.contentTypes.join(" or ") || "post"}` : "";
+      const content = record.postsRequired > 0 ? campaignRequirementLine(record) : "";
       const pay = record.baseAmountCents > 0 ? `${money(record.baseAmountCents)} per campaign` : "";
       return {
         id: record.name.toLowerCase(),

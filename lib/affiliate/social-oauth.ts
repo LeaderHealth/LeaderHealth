@@ -20,6 +20,10 @@ export function metaConfigured() {
   return Boolean(process.env.FACEBOOK_APP_ID?.trim() && process.env.FACEBOOK_APP_SECRET?.trim() && process.env.FACEBOOK_CONFIG_ID?.trim());
 }
 
+export function profileConfigured() {
+  return Boolean(process.env.FACEBOOK_PROFILE_APP_ID?.trim() && process.env.FACEBOOK_PROFILE_APP_SECRET?.trim());
+}
+
 export function instagramConfigured() {
   return Boolean(process.env.INSTAGRAM_APP_ID?.trim() && process.env.INSTAGRAM_APP_SECRET?.trim() && process.env.INSTAGRAM_CONFIG_ID?.trim());
 }
@@ -49,11 +53,13 @@ export function youtubeRedirectUri() {
   return absoluteUrl("/api/affiliate/social/youtube/callback");
 }
 
-export function signSocialState(input: { code: string; network: "facebook" | "instagram" | "tiktok" | "youtube"; now?: number }) {
+export function signSocialState(input: { code: string; network: "facebook" | "instagram" | "tiktok" | "youtube"; profile?: boolean; now?: number }) {
   const code = normalizeAffiliateCode(input.code);
   const secret = sessionSecret();
   if (!code || !secret) return null;
-  const body = Buffer.from(JSON.stringify({ code, network: input.network, exp: (input.now ?? Date.now()) + STATE_MS })).toString("base64url");
+  const payload: { code: string; network: typeof input.network; exp: number; profile?: true } = { code, network: input.network, exp: (input.now ?? Date.now()) + STATE_MS };
+  if (input.profile) payload.profile = true;
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const signature = createHmac("sha256", secret).update(body).digest("base64url");
   return `${body}.${signature}`;
 }
@@ -69,11 +75,13 @@ export function readSocialState(value: string, now = Date.now()) {
   const expectedBuffer = Buffer.from(expected);
   if (actualBuffer.length !== expectedBuffer.length || !timingSafeEqual(actualBuffer, expectedBuffer)) return null;
   try {
-    const parsed = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { code?: unknown; network?: unknown; exp?: unknown };
+    const parsed = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { code?: unknown; network?: unknown; exp?: unknown; profile?: unknown };
     const code = normalizeAffiliateCode(parsed.code);
     const network = parsed.network === "facebook" || parsed.network === "instagram" || parsed.network === "tiktok" || parsed.network === "youtube" ? parsed.network : null;
     if (!code || !network || typeof parsed.exp !== "number" || parsed.exp < now) return null;
-    return { code, network };
+    const result: { code: string; network: typeof network; profile?: true } = { code, network };
+    if (parsed.profile === true) result.profile = true;
+    return result;
   } catch {
     return null;
   }
@@ -86,6 +94,16 @@ export function metaAuthorizeUrl(state: string) {
   url.searchParams.set("state", state);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("config_id", env("FACEBOOK_CONFIG_ID"));
+  return url.toString();
+}
+
+export function profileAuthorizeUrl(state: string) {
+  const url = new URL("https://www.facebook.com/v21.0/dialog/oauth");
+  url.searchParams.set("client_id", env("FACEBOOK_PROFILE_APP_ID"));
+  url.searchParams.set("redirect_uri", metaRedirectUri());
+  url.searchParams.set("state", state);
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("scope", "user_posts,public_profile");
   return url.toString();
 }
 
@@ -161,6 +179,25 @@ export function tiktokAuthorizeUrl(state: string, verifier: string) {
 export async function exchangeMetaCode(oauthCode: string) {
   if (!metaConfigured()) throw new SocialError("setup");
   return exchangeMetaApp(env("FACEBOOK_APP_ID"), env("FACEBOOK_APP_SECRET"), metaRedirectUri(), oauthCode);
+}
+
+export async function exchangeFacebookProfileCode(oauthCode: string) {
+  if (!profileConfigured()) throw new SocialError("setup");
+  const shortToken = await metaAccessToken({
+    client_id: env("FACEBOOK_PROFILE_APP_ID"),
+    client_secret: env("FACEBOOK_PROFILE_APP_SECRET"),
+    redirect_uri: metaRedirectUri(),
+    code: oauthCode,
+  });
+  const durable = await metaAccessToken({
+    grant_type: "fb_exchange_token",
+    client_id: env("FACEBOOK_PROFILE_APP_ID"),
+    client_secret: env("FACEBOOK_PROFILE_APP_SECRET"),
+    fb_exchange_token: shortToken.accessToken,
+  });
+  const profile = await facebookProfile(durable.accessToken);
+  if (!profile) throw new SocialError("unavailable");
+  return { accountId: profile.accountId, accountName: profile.accountName, accessToken: durable.accessToken };
 }
 
 export async function exchangeInstagramCode(oauthCode: string): Promise<Omit<InstagramConnectionSecret, "code" | "network">> {

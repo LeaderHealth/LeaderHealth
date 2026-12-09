@@ -111,7 +111,7 @@ export function complianceActionLabel(action: ComplianceAction) {
 
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 
-export function youtubeVideoId(value: string | null) {
+export function youtubeVideoId(value: string | null): string | null {
   if (!value) return null;
   let url: URL;
   try {
@@ -124,13 +124,18 @@ export function youtubeVideoId(value: string | null) {
     const id = url.pathname.split("/").filter(Boolean)[0] ?? "";
     return YOUTUBE_ID.test(id) ? id : null;
   }
-  if (host !== "youtube.com" && host !== "m.youtube.com" && host !== "music.youtube.com") return null;
+  if (host !== "youtube.com" && host !== "m.youtube.com" && host !== "music.youtube.com" && host !== "youtube-nocookie.com") return null;
   const parts = url.pathname.split("/").filter(Boolean);
+  if (parts[0] === "attribution_link") {
+    const embedded = url.searchParams.get("u") ?? "";
+    const target = embedded.startsWith("/") ? `https://www.youtube.com${embedded}` : embedded;
+    return target === value ? null : youtubeVideoId(target);
+  }
   if (parts[0] === "watch") {
-    const id = url.searchParams.get("v") ?? "";
+    const id = url.searchParams.get("v") ?? parts[1] ?? "";
     return YOUTUBE_ID.test(id) ? id : null;
   }
-  if ((parts[0] === "shorts" || parts[0] === "embed" || parts[0] === "live") && parts[1] && YOUTUBE_ID.test(parts[1])) return parts[1];
+  if ((parts[0] === "shorts" || parts[0] === "embed" || parts[0] === "live" || parts[0] === "v" || parts[0] === "e") && parts[1] && YOUTUBE_ID.test(parts[1])) return parts[1];
   return null;
 }
 

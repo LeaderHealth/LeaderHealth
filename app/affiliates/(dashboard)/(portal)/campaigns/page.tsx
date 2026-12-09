@@ -18,8 +18,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const errors: Record<string, string> = {
-  disclosure: "Include the sponsorship disclosure in the caption.",
-  tag: "Tag @myleaderhealth in the caption. Your agreement requires this tag.",
+  disclosure: "Add #ad to the caption.",
+  tag: "Tag @myleaderhealth in the caption. On a Facebook post, tag Leader Health or add https://www.facebook.com/profile.php?id=61565482605064. At least one is required.",
   link: "Put your tracking link in the caption. A link in your bio is not enough.",
   file: "Use a PNG, JPEG, or WebP image under 200 MB, or an MP4, MOV, or WebM video under 200 MB.",
   url: "Paste the link to the live post.",

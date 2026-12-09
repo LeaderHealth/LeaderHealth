@@ -11,7 +11,7 @@ import { standingViewRateCents } from "@/lib/affiliate/payment-rates";
 import { loadPaymentRates } from "@/lib/affiliate/payment-store";
 import { affiliateTrackingLink } from "@/lib/affiliate/link";
 import { postSourceLabel } from "@/lib/affiliate/offer-post";
-import { adminRequestLog, DISCLOSURE_LINE, instagramCheckCopy, instagramLinkChecks, loadContentSubmissions, manualReportDue, metricLinesForFormat, metricsOriginLabel, networkConnectedForPost, type ContentSubmission } from "@/lib/affiliate/post-review";
+import { adminRequestLog, DISCLOSURE_LINE, instagramCheckCopy, instagramLinkChecks, liveHistoryLabel, loadContentSubmissions, manualReportDue, metricLinesForFormat, metricsOriginLabel, networkConnectedForPost, type ContentSubmission } from "@/lib/affiliate/post-review";
 import { formatPlatform } from "@/lib/affiliate/post-format";
 import { campaignContentKinds, campaignRequirementLine, campaignSlotPlan } from "@/lib/affiliate/affiliate-campaigns";
 import { affiliateCanAttachCampaign } from "@/lib/affiliate/campaign-record";
@@ -19,9 +19,9 @@ import { loadMarketingCampaignRecords } from "@/lib/affiliate/roi-store";
 import { instagramConfigured, metaConfigured, tiktokConfigured, youtubeConfigured } from "@/lib/affiliate/social-oauth";
 import { loadSocialAccounts, type SocialAccountView } from "@/lib/affiliate/social-store";
 import { hasAcceptedAgreement, loadAffiliateAgreements, utcAgreementToday } from "@/lib/affiliate/agreements";
-import { agreementPostMonth, agreementMonthPeriods } from "@/lib/affiliate/agreement-earnings";
+import { agreementMonthPeriods } from "@/lib/affiliate/agreement-earnings";
 import { presentAgreement } from "@/lib/affiliate/agreement-view";
-import { agreementBoardPeriod, agreementMonthBoard, postingAgreement, type AgreementBoardPost, type PostingAgreement } from "@/lib/affiliate/post-agreement";
+import { agreementBoardPeriod, agreementMonthBoard, postingAgreement, reservedPostMonth, type AgreementBoardPost, type PostingAgreement } from "@/lib/affiliate/post-agreement";
 import { memo } from "@/lib/affiliate/memo";
 import { currentAffiliate } from "../../../current";
 
@@ -34,8 +34,8 @@ export const dynamic = "force-dynamic";
 
 const postErrors: Record<string, string> = {
   invalid: "Add a caption and a picture or video.",
-  disclosure: "Include “Paid partnership with Leader Health” in the caption.",
-  tag: "Tag @myleaderhealth in the caption. Your agreement requires this tag.",
+  disclosure: "Add #ad to the caption.",
+  tag: "Tag @myleaderhealth in the caption. On a Facebook post, tag Leader Health or add https://www.facebook.com/profile.php?id=61565482605064. At least one is required.",
   link: "Put your tracking link in the caption. A link in your bio is not enough.",
   url: "Paste the link from the TikTok, Instagram post, or Instagram reel you published.",
   file: "Use a PNG, JPEG, or WebP image under 200 MB, or an MP4, MOV, or WebM video under 200 MB. A saved TikTok video is usually an MP4.",
@@ -103,7 +103,7 @@ function historyFor(post: ContentSubmission): HubPost["history"] {
   if (post.contentStatus === "approved") events.push({ label: "Approved", when: when(post.reviewedAt), note: "", tone: "neutral" });
   if (post.liveFixNote) events.push({ label: "Update the live post and paste the link", when: when(post.reviewedAt), note: post.liveFixNote, tone: "bad" });
   if (post.postUrl) events.push({ label: post.format === "instagram_reel" ? "You added the reel link" : `You added the ${formatPlatform(post.format) || "Instagram"} link`, when: "", note: post.postUrl, tone: "neutral" });
-  if (post.publicationStatus === "tracking_active") events.push({ label: "Live. @myleaderhealth found", when: "", note: "", tone: "good" });
+  if (post.publicationStatus === "tracking_active") events.push({ label: liveHistoryLabel(post.format, post.caption), when: "", note: "", tone: "good" });
   if (post.publicationStatus === "verification_failed") {
     const platform = formatPlatform(post.format);
     events.push({ label: platform ? `${platform} · Needs a fix` : "Needs a fix", when: "", note: post.verificationNote, tone: "bad" });
@@ -168,7 +168,7 @@ function hubPost(post: ContentSubmission, accounts: SocialAccountView[], payment
     ? (tiktokConfigured() ? "/api/affiliate/social/tiktok/start" : null)
     : post.format === "facebook_post" || post.format === "facebook_reel" || post.format === "facebook_video" || post.format === "facebook_story"
       ? (metaConfigured() ? "/api/affiliate/social/meta/start" : null)
-      : post.format === "youtube_short" || post.format === "youtube_video"
+      : post.format === "youtube_short" || post.format === "youtube_video" || post.format === "youtube_post"
         ? (youtubeConfigured() ? "/api/affiliate/social/youtube/start" : null)
         : post.format === "instagram_post" || post.format === "instagram_reel" || post.format === "instagram_story" || post.format == null
           ? (instagramConfigured() ? "/api/affiliate/social/instagram/start" : null)
@@ -198,11 +198,12 @@ function hubPost(post: ContentSubmission, accounts: SocialAccountView[], payment
       media: file.contentType.startsWith("video/") ? "video" as const : "photo" as const,
       caption: captions[index] ?? "",
     })),
-    checks: instagramLinkChecks(post.publicationStatus, post.verificationNote),
+    checks: instagramLinkChecks(post.publicationStatus, post.verificationNote, platform || "Instagram"),
     headline: copy.headline,
     detail: copy.detail,
     metrics: post.publicationStatus === "tracking_active" ? metricLinesForFormat(post, post.format) : [],
     metricsNote: metricsOriginLabel(post.metricsSource, post.metricsRecordedAt),
+    automaticMetrics: post.metricsSource === "automatic",
     counts: { views: post.views, likes: post.likes, comments: post.comments, shares: post.shares, saves: post.saves },
     hasManual: post.metricsSource === "manual",
     changeRequest: post.metricChange
@@ -221,7 +222,7 @@ function hubPost(post: ContentSubmission, accounts: SocialAccountView[], payment
     offerBrief: post.offerBrief,
     publishBy: post.publishBy ? formatPublishDate(post.publishBy) : "",
     proposedOn: post.proposedPublishOn ? formatPublishDate(post.proposedPublishOn) : "",
-    postingMonth: agreementPostMonth(post),
+    postingMonth: reservedPostMonth(post),
     agreementSlot: post.agreementSlot,
     agreementId: post.agreementId,
     agreementPlatform: post.agreementPlatform,

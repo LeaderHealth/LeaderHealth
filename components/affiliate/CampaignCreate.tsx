@@ -5,15 +5,17 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { saveCampaignFlowAction } from "@/app/admin/affiliates/actions";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
+import { AGREEMENT_PLATFORMS, AGREEMENT_POST_TYPES, type AgreementPlatform } from "@/lib/affiliate/agreement-partnership";
+import { FACEBOOK_PAGE_URL } from "@/lib/affiliate/post-format";
 import { campaignLockReason, type CampaignEditStatus } from "@/lib/affiliate/campaign-edit";
 import {
-  CAMPAIGN_CONTENT_TYPES,
-  CAMPAIGN_PLATFORMS,
   DEFAULT_CAMPAIGN_DISCLOSURE,
   DEFAULT_CAMPAIGN_LINK_INSTRUCTIONS,
   REQUIRED_CAMPAIGN_TAG,
+  campaignMixLine,
   campaignStepError,
   type CampaignFlowInput,
+  type CampaignPostMixItem,
 } from "@/lib/affiliate/campaign-record";
 
 export type CampaignAffiliateOption = {
@@ -39,8 +41,7 @@ export type CampaignEditSeed = {
   startsOn: string;
   endsOn: string;
   platforms: string[];
-  contentTypes: string[];
-  posts: string;
+  postMix: CampaignPostMixItem[];
   guidelines: string;
   disclosure: string;
   linkInstructions: string;
@@ -87,6 +88,28 @@ function showDay(value: string) {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, day)));
 }
 
+function countKey(platform: string, type: string) {
+  return `${platform}::${type}`;
+}
+
+function countsFromMix(mix: readonly CampaignPostMixItem[]) {
+  const counts: Record<string, number> = {};
+  for (const item of mix) counts[countKey(item.platform, item.type)] = item.count;
+  return counts;
+}
+
+function mixFromCounts(platforms: readonly string[], counts: Record<string, number>): CampaignPostMixItem[] {
+  const items: CampaignPostMixItem[] = [];
+  for (const platform of AGREEMENT_PLATFORMS) {
+    if (!platforms.includes(platform)) continue;
+    for (const type of AGREEMENT_POST_TYPES[platform]) {
+      const count = counts[countKey(platform, type)] || 0;
+      if (count > 0) items.push({ platform, type, count });
+    }
+  }
+  return items;
+}
+
 function initials(name: string) {
   return name
     .trim()
@@ -130,8 +153,7 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES, seed = null }:
   const [start, setStart] = useState(seed?.startsOn ?? "");
   const [end, setEnd] = useState(seed?.endsOn ?? "");
   const [plats, setPlats] = useState<string[]>(seed?.platforms ?? []);
-  const [types, setTypes] = useState<string[]>(seed?.contentTypes ?? []);
-  const [posts, setPosts] = useState(seed ? seed.posts : "2");
+  const [counts, setCounts] = useState<Record<string, number>>(() => countsFromMix(seed?.postMix ?? []));
   const [guide, setGuide] = useState(seed?.guidelines ?? "");
   const [disc, setDisc] = useState(seed ? seed.disclosure : DEFAULT_CAMPAIGN_DISCLOSURE);
   const [linkI, setLinkI] = useState(seed ? seed.linkInstructions : DEFAULT_CAMPAIGN_LINK_INSTRUCTIONS);
@@ -148,7 +170,9 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES, seed = null }:
   const [sentCount, setSentCount] = useState(0);
   const [saving, setSaving] = useState(false);
 
-  const postsN = /^\d+$/.test(posts.trim()) ? Number(posts) : 0;
+  const mix = mixFromCounts(plats, counts);
+  const postsN = mix.reduce((sum, item) => sum + item.count, 0);
+  const mixLine = campaignMixLine(mix);
   const agreedPay = (code: string) => affiliates.find((affiliate) => affiliate.code === code)?.campaignPay ?? "";
   const choiceFor = (code: string) => {
     if (customPrice.includes(code)) return "custom" as const;
@@ -172,8 +196,9 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES, seed = null }:
     startsOn: start,
     endsOn: end,
     platforms: plats,
-    contentTypes: types,
-    posts,
+    contentTypes: [],
+    posts: String(postsN),
+    postMix: mix,
     guidelines: guide,
     disclosure: disc,
     linkInstructions: linkI,
@@ -239,8 +264,26 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES, seed = null }:
     setErr("");
   }
 
-  function toggle(list: string[], value: string, setList: (next: string[]) => void) {
-    setList(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
+  function togglePlatform(platform: AgreementPlatform) {
+    if (running) return;
+    const on = plats.includes(platform);
+    setPlats(on ? plats.filter((item) => item !== platform) : [...plats, platform]);
+    setCounts((current) => {
+      const next = { ...current };
+      if (on) {
+        for (const type of AGREEMENT_POST_TYPES[platform]) delete next[countKey(platform, type)];
+        return next;
+      }
+      if (AGREEMENT_POST_TYPES[platform].every((type) => !next[countKey(platform, type)])) next[countKey(platform, AGREEMENT_POST_TYPES[platform][0])] = 1;
+      return next;
+    });
+    setErr("");
+  }
+
+  function changeCount(platform: AgreementPlatform, type: string, delta: number) {
+    if (running) return;
+    const key = countKey(platform, type);
+    setCounts((current) => ({ ...current, [key]: Math.min(100, Math.max(0, (current[key] || 0) + delta)) }));
     setErr("");
   }
 
@@ -415,8 +458,8 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES, seed = null }:
                   <div className="flex flex-col gap-2">
                     <span className="text-sm font-semibold">Platforms <span className="text-[#9B2C1F]">*</span></span>
                     <div role="group" aria-label="Platforms" className="flex flex-wrap gap-2">
-                      {CAMPAIGN_PLATFORMS.map((platform) => (
-                        <Chip key={platform} pressed={plats.includes(platform)} disabled={running} onClick={() => toggle(plats, platform, setPlats)}>
+                      {AGREEMENT_PLATFORMS.map((platform) => (
+                        <Chip key={platform} pressed={plats.includes(platform)} disabled={running} onClick={() => togglePlatform(platform)}>
                           {platform}
                         </Chip>
                       ))}
@@ -429,22 +472,32 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES, seed = null }:
                 <div className="flex flex-col gap-4">
                   <h3 className="text-[22px] font-semibold">Content requirements</h3>
                   <div className="flex flex-col gap-2">
-                    <span className="text-sm font-semibold">Content type <span className="text-[#9B2C1F]">*</span></span>
-                    <div role="group" aria-label="Content type" className="flex flex-wrap gap-2">
-                      {CAMPAIGN_CONTENT_TYPES.map((type) => (
-                        <Chip key={type} pressed={types.includes(type)} disabled={running} onClick={() => toggle(types, type, setTypes)}>
-                          {type}
-                        </Chip>
-                      ))}
-                    </div>
-                    {running ? <span className={quiet}>{campaignLockReason("active", "contentTypes")}</span> : null}
-                  </div>
-                  <div className="flex max-w-[260px] flex-col gap-1.5">
-                    <label htmlFor="cPosts" className="text-sm font-semibold">Posts required per affiliate <span className="text-[#9B2C1F]">*</span></label>
-                    <div className="flex items-center gap-2">
-                      <button type="button" aria-label="Fewer posts" disabled={running} onClick={() => { setPosts(String(Math.max(1, postsN - 1))); setErr(""); }} className="inline-flex size-[46px] items-center justify-center rounded-full border border-[#CDBDBA] bg-white text-[15px] font-medium text-ink disabled:opacity-50">−</button>
-                      <input id="cPosts" inputMode="numeric" value={posts} disabled={running} onChange={(event) => { setPosts(event.target.value); setErr(""); }} className={`${inputClass} w-20 text-center disabled:bg-[#F7F3F2]`} style={{ borderColor: badBorder(postsN < 1) }} />
-                      <button type="button" aria-label="More posts" disabled={running} onClick={() => { setPosts(String(postsN + 1)); setErr(""); }} className="inline-flex size-[46px] items-center justify-center rounded-full border border-[#CDBDBA] bg-white text-[15px] font-medium text-ink disabled:opacity-50">+</button>
+                    <span className="text-sm font-semibold">Posts on each platform <span className="text-[#9B2C1F]">*</span></span>
+                    <p className={quiet}>Each affiliate posts this many of each type. A platform needs at least one post.</p>
+                    {AGREEMENT_PLATFORMS.filter((platform) => plats.includes(platform)).length === 0 ? <p className={quiet}>Choose a platform in Details to set its posts.</p> : null}
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {AGREEMENT_PLATFORMS.filter((platform) => plats.includes(platform)).map((platform) => {
+                        const subtotal = AGREEMENT_POST_TYPES[platform].reduce((sum, type) => sum + (counts[countKey(platform, type)] || 0), 0);
+                        return (
+                          <div key={platform} className="flex flex-col gap-1 rounded-2xl border px-4 py-3.5" style={{ borderColor: err && subtotal === 0 ? "#9B2C1F" : "#E8DEDC" }}>
+                            <div className="flex items-baseline justify-between pb-1.5">
+                              <span className="text-[15px] font-semibold">{platform}</span>
+                              <span className={`text-sm font-semibold ${subtotal ? "text-ink" : "text-[#9B2C1F]"}`}>{subtotal === 1 ? "1 post" : `${subtotal} posts`}</span>
+                            </div>
+                            {AGREEMENT_POST_TYPES[platform].map((type) => {
+                              const count = counts[countKey(platform, type)] || 0;
+                              return (
+                                <div key={type} className="flex items-center gap-2.5 border-t border-[#F0E8E6] py-1.5">
+                                  <span className="flex-1 text-[15px]">{type}</span>
+                                  <button type="button" aria-label={`One less ${type} on ${platform}`} disabled={running} onClick={() => changeCount(platform, type, -1)} className="inline-flex size-9 items-center justify-center rounded-full border border-[#CDBDBA] bg-white text-lg text-ink disabled:opacity-50" style={{ opacity: count ? 1 : 0.4 }}>−</button>
+                                  <span aria-live="polite" className="w-7 text-center text-[17px] font-semibold">{count}</span>
+                                  <button type="button" aria-label={`One more ${type} on ${platform}`} disabled={running} onClick={() => changeCount(platform, type, 1)} className="inline-flex size-9 items-center justify-center rounded-full border border-[#CDBDBA] bg-white text-lg text-ink disabled:opacity-50">+</button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })}
                     </div>
                     {running ? <span className={quiet}>{campaignLockReason("active", "posts")}</span> : null}
                   </div>
@@ -457,6 +510,12 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES, seed = null }:
                     <span className="text-sm font-semibold">Caption tag <span className="text-[#9B2C1F]">*</span></span>
                     <p className="flex h-[46px] items-center rounded-xl border border-[#CDBDBA] bg-[#F7F3F2] px-3.5 text-[15px] font-medium text-ink">{REQUIRED_CAMPAIGN_TAG}</p>
                     <span className="text-[13px] font-normal text-[#6B5A57]">Required in the caption so the post can track.</span>
+                    {plats.includes("Facebook") ? (
+                      <>
+                        <p className="flex min-h-[46px] items-center break-all rounded-xl border border-[#CDBDBA] bg-[#F7F3F2] px-3.5 py-2 text-[15px] font-medium text-ink">{FACEBOOK_PAGE_URL}</p>
+                        <span className="text-[13px] font-normal text-[#6B5A57]">Required on a Facebook post. Tag the Leader Health page or include this link.</span>
+                      </>
+                    ) : null}
                   </div>
                   <label htmlFor="cDisc" className="flex flex-col gap-1.5 text-sm font-semibold">
                     <span>FTC disclosure <span className={quiet}>(optional)</span></span>
@@ -614,7 +673,7 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES, seed = null }:
                   <h3 className="text-[22px] font-semibold">{sentEdit ? "Review" : "Review and send"}</h3>
                   {[
                     { title: "Details", lines: [name, `${showDay(start)} – ${showDay(end)} · ${plats.join(", ")}`, ...(goal.trim() ? [`Goal: ${goal.trim()}`] : [])], edit: 0 },
-                    { title: "Content", lines: [`${postsN} × ${types.join(" or ")} per affiliate`, `Tag ${REQUIRED_CAMPAIGN_TAG} in the caption`, ...(disc.trim() ? [`Disclosure: “${disc.trim()}”`] : []), ...(linkI.trim() ? [`Tracking link: ${linkI.trim()}`] : [])], edit: 1 },
+                    { title: "Content", lines: [`${postsN > 0 ? mixLine : "Add posts for each platform"} per affiliate`, `Tag ${REQUIRED_CAMPAIGN_TAG} in the caption`, ...(plats.includes("Facebook") ? [`On Facebook, tag the Leader Health page or add ${FACEBOOK_PAGE_URL}`] : []), ...(disc.trim() ? [`Disclosure: “${disc.trim()}”`] : []), ...(linkI.trim() ? [`Tracking link: ${linkI.trim()}`] : [])], edit: 1 },
                     { title: "Payment", lines: [`${money(baseCents)} per campaign, fixed`, performance ? "Performance-based pay: on. Views, engagements, verified link clicks, and eligible page views." : "Performance-based pay: off"], edit: 2 },
                     {
                       title: "Affiliates",
@@ -659,7 +718,7 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES, seed = null }:
               <span className="text-lg font-semibold">{name.trim() || "Untitled campaign"}</span>
               <span className="text-sm text-[#4A3A37]">{showDay(start)} – {showDay(end)}</span>
               <span className="text-sm text-[#4A3A37]">
-                {postsN} × {types.join(" or ") || "content"} · {plats.join(", ") || "no platform"}
+                {postsN > 0 ? mixLine : "No posts yet"} · {plats.join(", ") || "no platform"}
               </span>
               <div className="flex flex-col gap-1 border-t border-[#F0E8E6] pt-3">
                 <span className="text-[13px] text-[#6B5A57]">{sel.length ? `${sel.length} ${sel.length === 1 ? "affiliate" : "affiliates"} invited` : "Invite at least one affiliate"}</span>

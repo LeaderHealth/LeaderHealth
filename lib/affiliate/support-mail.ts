@@ -1,10 +1,11 @@
 import { absoluteUrl } from "@/lib/seo/schema";
-import { listSubAdmins } from "./admins";
 import { normalizeAffiliateEmail } from "./code";
 import { affiliateEmailConfigured, sendSupportEmail } from "./email";
-import { adminAccountEmail, safeAdminNext } from "./session";
+import { safeAdminNext } from "./session";
 import { getAffiliate } from "./store";
 import { supportMessageSummary, supportPriorityLabel, type SupportTicket } from "./support-rules";
+
+const SUPPORT_TICKET_INBOX = "support@myleaderhealth.com";
 
 export function adminSupportUrl(id: string) {
   const next = safeAdminNext(`/admin/affiliates/support?ticket=${id}`);
@@ -15,20 +16,8 @@ export function affiliateSupportUrl(id: string) {
   return absoluteUrl(`/affiliates/support?ticket=${id}`);
 }
 
-async function supportReviewerEmails() {
-  const emails = new Set<string>();
-  const owner = adminAccountEmail();
-  if (owner) emails.add(owner);
-  try {
-    for (const admin of await listSubAdmins()) {
-      if (!admin.active || admin.invitePending || admin.role !== "admin") continue;
-      const email = normalizeAffiliateEmail(admin.email);
-      if (email) emails.add(email);
-    }
-  } catch (error) {
-    console.error("[affiliate] support reviewer list failed", error instanceof Error ? error.message : "unknown");
-  }
-  return [...emails];
+function supportReviewerEmails() {
+  return [SUPPORT_TICKET_INBOX];
 }
 
 function lastText(ticket: SupportTicket) {
@@ -36,10 +25,10 @@ function lastText(ticket: SupportTicket) {
   return last ? supportMessageSummary(last) : "";
 }
 
-/** Emails the main admin and full admins. Failures are logged so the affiliate's message still saves. */
+/** Emails the support inbox. Failures are logged so the affiliate's message still saves. */
 export async function notifySupportAdmins(ticket: SupportTicket, kind: "new" | "reply" | "reopened" | "raised") {
   if (!affiliateEmailConfigured()) return;
-  const emails = await supportReviewerEmails();
+  const emails = supportReviewerEmails();
   await Promise.all(
     emails.map((email) =>
       sendSupportEmail({

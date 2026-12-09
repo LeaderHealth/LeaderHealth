@@ -11,6 +11,7 @@ const running: CampaignTerms = {
   platforms: ["Instagram"],
   contentTypes: ["Reel"],
   postsRequired: 2,
+  postMix: [],
   guidelines: "Show the consult",
   disclosure: "Paid partnership with Leader Health",
   linkInstructions: "A tracking link in the caption is not required.",

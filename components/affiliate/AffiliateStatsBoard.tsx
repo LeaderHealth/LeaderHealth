@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
+import { useLivePostCounts } from "./DashboardLive";
 import { DateRangeBar } from "./DateRangeBar";
 import { SlidingTabs, TabPanel } from "./SlidingTabs";
 import { formatCents } from "@/lib/affiliate/format";
@@ -65,7 +66,8 @@ function Delta({ current, previous, points = false }: { current: number; previou
   );
 }
 
-export function AffiliateStatsBoard({ today, posts, traffic, saleDays, salePeriods, checkoutStarts = null, initialTab = "social" }: { today: string; posts: StatsBoardPost[]; traffic: StatsBoardDay[]; saleDays: SaleDayCount[]; salePeriods: SalePeriodRefs[]; checkoutStarts?: string[] | null; initialTab?: "social" | "web" | "posts" | "labs" }) {
+export function AffiliateStatsBoard({ today, posts: initialPosts, traffic, saleDays, salePeriods, checkoutStarts = null, initialTab = "social" }: { today: string; posts: StatsBoardPost[]; traffic: StatsBoardDay[]; saleDays: SaleDayCount[]; salePeriods: SalePeriodRefs[]; checkoutStarts?: string[] | null; initialTab?: "social" | "web" | "posts" | "labs" }) {
+  const posts = useLivePostCounts(initialPosts);
   const [range, setRange] = useState<AppliedRange>("this");
   const [tab, setTab] = useState<"social" | "web" | "posts" | "labs">(initialTab);
   const [platform, setPlatform] = useState<BoardPlatform>("all");

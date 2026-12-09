@@ -1,9 +1,13 @@
+import { campaignContentKinds, campaignRequirementLine, campaignSlotPlan, campaignUploadFormats, type CampaignContentKind } from "./campaign-mix";
 import { campaignAnswer, type MarketingCampaignRecord } from "./campaign-record";
 import { campaignFeeCents, campaignPayTerms, campaignVerifiedCount } from "./campaign-list";
 import type { PostFormat } from "./post-format";
 import { postKindTitle } from "./post-agreement";
 import { PROGRESS_ACTION, PROGRESS_LABEL, postProgress, progressAdminNote, progressNote, type PostProgress } from "./post-progress";
 import { DISCLOSURE_LINE } from "./post-review";
+
+export { campaignContentKinds, campaignRequirementLine, campaignSlotPlan, campaignUploadFormats };
+export type { CampaignContentKind };
 
 export type AffiliateCampaignPost = {
   id: string;
@@ -19,12 +23,6 @@ export type AffiliateCampaignPost = {
   slot?: number | null;
   platform?: string;
   type?: string;
-};
-
-export type CampaignContentKind = {
-  platform: string;
-  type: string;
-  format: PostFormat;
 };
 
 export type AffiliateCampaignSlot = {
@@ -85,6 +83,7 @@ const FORMAT_LABEL: Record<PostFormat, string> = {
   facebook_story: "Facebook story",
   youtube_short: "YouTube Short",
   youtube_video: "YouTube video",
+  youtube_post: "YouTube community post",
 };
 
 function money(cents: number) {
@@ -111,76 +110,6 @@ function rateCents(record: MarketingCampaignRecord, code: string) {
   return record.affiliatePay.find((row) => row.code === code)?.amountCents ?? record.baseAmountCents;
 }
 
-const CAMPAIGN_KIND_PLATFORMS = ["Instagram", "TikTok", "YouTube", "Facebook"];
-
-function orderedCampaignKinds<T extends { platform: string; type: string }>(kinds: readonly T[]) {
-  return [...kinds].sort((left, right) => {
-    const platforms = CAMPAIGN_KIND_PLATFORMS.indexOf(left.platform) - CAMPAIGN_KIND_PLATFORMS.indexOf(right.platform);
-    if (platforms !== 0) return platforms;
-    return left.type.localeCompare(right.type);
-  });
-}
-
-function countedKind(count: number, platform: string, type: string) {
-  const word = type.toLowerCase();
-  const plural = count === 1 ? word : word === "story" ? "stories" : word.endsWith("s") ? word : `${word}s`;
-  return `${count} ${platform} ${plural}`.replace(/\s+/g, " ");
-}
-
-export function campaignSlotPlan(record: Pick<MarketingCampaignRecord, "postsRequired" | "platforms" | "contentTypes">): CampaignContentKind[] {
-  const kinds = orderedCampaignKinds(campaignContentKinds(record));
-  const count = record.postsRequired > 0 ? record.postsRequired : 1;
-  if (kinds.length === 0) return [];
-  if (kinds.length === 1) return Array.from({ length: count }, () => kinds[0]);
-  return Array.from({ length: count }, (_, index) => kinds[index % kinds.length]);
-}
-
-export function campaignRequirementLine(record: Pick<MarketingCampaignRecord, "postsRequired" | "contentTypes" | "platforms">) {
-  const groups: { platform: string; type: string; count: number }[] = [];
-  for (const slot of campaignSlotPlan(record)) {
-    const group = groups.find((item) => item.platform === slot.platform && item.type === slot.type);
-    if (group) group.count += 1;
-    else groups.push({ platform: slot.platform, type: slot.type, count: 1 });
-  }
-  if (groups.length === 0) return "Posts";
-  return groups.map((group) => countedKind(group.count, group.platform, group.type)).join(" and ");
-}
-
-export function campaignContentKinds(record: Pick<MarketingCampaignRecord, "platforms" | "contentTypes">): CampaignContentKind[] {
-  const kinds: CampaignContentKind[] = [];
-  const add = (platform: string, type: string, format: PostFormat) => {
-    if (!kinds.some((item) => item.platform === platform && item.type === type)) kinds.push({ platform, type, format });
-  };
-  const types = record.contentTypes;
-  const platforms = record.platforms;
-  if (types.includes("Reel")) {
-    if (platforms.includes("Facebook")) add("Facebook", "Reel", "facebook_reel");
-    if (platforms.includes("Instagram") || platforms.length === 0 || !platforms.includes("Facebook")) add("Instagram", "Reel", "instagram_reel");
-  }
-  if (types.includes("Video")) {
-    if (platforms.includes("TikTok") || platforms.length === 0) add("TikTok", "Video", "tiktok");
-    if (platforms.includes("Instagram") || platforms.length === 0) add("Instagram", "Video", "instagram_reel");
-    if (platforms.includes("Facebook")) add("Facebook", "Video", "facebook_video");
-    if (platforms.includes("YouTube")) add("YouTube", "Video", "youtube_video");
-  }
-  if (types.includes("Short") && (platforms.includes("YouTube") || platforms.length === 0)) add("YouTube", "Short", "youtube_short");
-  if (types.includes("Post") && (platforms.includes("Facebook") || platforms.length === 0)) add("Facebook", "Post", "facebook_post");
-  if (types.includes("Image post")) {
-    if (platforms.includes("Instagram") || platforms.length === 0 || !platforms.includes("Facebook")) add("Instagram", "Image post", "instagram_post");
-    if (platforms.includes("Facebook")) add("Facebook", "Image post", "facebook_post");
-  }
-  if (types.includes("Carousel")) add("Instagram", "Carousel", "instagram_post");
-  if (types.includes("Story")) {
-    const facebook = platforms.includes("Facebook") && !platforms.includes("Instagram");
-    add(facebook ? "Facebook" : "Instagram", "Story", facebook ? "facebook_story" : "instagram_story");
-  }
-  if (kinds.length === 0) {
-    const format = campaignUploadFormats(record)[0] ?? "instagram_reel";
-    add(platforms[0] || "Instagram", types[0] || "Reel", format);
-  }
-  return kinds;
-}
-
 export function campaignPostIssue(input: {
   startsOn: string;
   endsOn: string;
@@ -194,44 +123,18 @@ export function campaignPostIssue(input: {
   kinds: readonly { platform: string; type: string; format: string }[];
 }) {
   if (!input.proposedOn || (input.startsOn && input.proposedOn < input.startsOn) || (input.endsOn && input.proposedOn > input.endsOn)) return "date" as const;
-  const limit = input.postsRequired > 0 ? input.postsRequired : 1;
+  const needed = input.postsRequired > 0 ? input.postsRequired : 1;
+  const limit = Math.max(needed, input.kinds.length);
   if (input.slot == null || input.slot < 1 || input.slot > limit) return "requirement" as const;
-  const kinds = orderedCampaignKinds(input.kinds);
-  const assigned = kinds.length > 0 ? kinds[(input.slot - 1) % kinds.length] : null;
-  const match = Boolean(assigned && assigned.platform === input.platform && assigned.type === input.type && assigned.format === input.format);
+  const direct = input.kinds[input.slot - 1] ?? null;
+  const first = input.kinds[0];
+  const repeated = Boolean(first) && input.kinds.every((kind) => kind.platform === first.platform && kind.type === first.type && kind.format === first.format);
+  const assigned = direct ?? (repeated ? input.kinds[(input.slot - 1) % input.kinds.length] : null);
+  if (!assigned) return "requirement" as const;
+  const match = assigned.platform === input.platform && assigned.type === input.type && assigned.format === input.format;
   if (!match) return "kind" as const;
   if (input.takenSlots.includes(input.slot)) return "requirement" as const;
   return "";
-}
-
-export function campaignUploadFormats(record: Pick<MarketingCampaignRecord, "platforms" | "contentTypes">): PostFormat[] {
-  const formats: PostFormat[] = [];
-  const add = (format: PostFormat) => {
-    if (!formats.includes(format)) formats.push(format);
-  };
-  const types = record.contentTypes;
-  const platforms = record.platforms;
-  if (types.includes("Reel")) {
-    if (platforms.includes("Facebook")) add("facebook_reel");
-    if (platforms.includes("Instagram") || platforms.length === 0 || !platforms.includes("Facebook")) add("instagram_reel");
-  }
-  if (types.includes("Video")) {
-    if (platforms.includes("TikTok") || platforms.length === 0) add("tiktok");
-    if (platforms.includes("Instagram") || platforms.length === 0) add("instagram_reel");
-    if (platforms.includes("Facebook")) add("facebook_video");
-    if (platforms.includes("YouTube")) add("youtube_video");
-  }
-  if (types.includes("Short") && (platforms.includes("YouTube") || platforms.length === 0)) add("youtube_short");
-  if (types.includes("Post") && (platforms.includes("Facebook") || platforms.length === 0)) add("facebook_post");
-  if (types.includes("Image post") || types.includes("Carousel")) add("instagram_post");
-  if (types.includes("Story")) add(platforms.includes("Facebook") && !platforms.includes("Instagram") ? "facebook_story" : "instagram_story");
-  if (formats.length === 0) {
-    if (platforms.length === 1 && platforms[0] === "TikTok") add("tiktok");
-    else if (platforms.length === 1 && platforms[0] === "Facebook") add("facebook_post");
-    else if (platforms.length === 1 && platforms[0] === "YouTube") add("youtube_video");
-    else add("instagram_reel");
-  }
-  return formats;
 }
 
 function slotTitle(post: AffiliateCampaignPost | null, index: number, kind?: CampaignContentKind) {

@@ -34,8 +34,9 @@ export async function disconnectSocialAction(formData: FormData) {
     if (network === "facebook") {
       const secrets = await loadConnectionSecrets(affiliate.code);
       const connection = secrets.find((item): item is FacebookConnectionSecret => item.network === "facebook");
-      const revoked = connection?.userAccessToken ? await revokeMetaPermissions(connection.userAccessToken) : false;
-      if (!revoked) notice = "disconnected-facebook";
+      const userRevoked = connection?.userAccessToken ? await revokeMetaPermissions(connection.userAccessToken) : true;
+      const profileRevoked = connection?.profileAccessToken && connection.profileAccessToken !== connection.userAccessToken ? await revokeMetaPermissions(connection.profileAccessToken) : true;
+      if (!userRevoked || !profileRevoked) notice = "disconnected-facebook";
     }
     await deleteSocialConnection(affiliate.code, network);
   } catch (error) {
