@@ -3,13 +3,12 @@ import { redirect } from "next/navigation";
 import { AffiliateStatsBoard } from "@/components/affiliate/AffiliateStatsBoard";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { loadAffiliateAgreements, type AffiliateAgreement } from "@/lib/affiliate/agreements";
-import { agreementPostMonth } from "@/lib/affiliate/agreement-earnings";
 import { agreementPostTotal } from "@/lib/affiliate/agreement-partnership";
 import { memo } from "@/lib/affiliate/memo";
 import { loadMarketingEvents } from "@/lib/affiliate/marketing-events";
 import { toAffiliateOrder } from "@/lib/affiliate/order-view";
-import { placedSlotNumber, postIdentity, postPlaceLabel, postTypeLabel, type AgreementBoardPost } from "@/lib/affiliate/post-agreement";
-import { loadContentSubmissions, refreshDueMetrics, type ContentSubmission } from "@/lib/affiliate/post-review";
+import { placedSlotNumber, postIdentity, postPlaceLabel, postTypeLabel, reservedPostMonth, type AgreementBoardPost } from "@/lib/affiliate/post-agreement";
+import { loadContentSubmissions, type ContentSubmission } from "@/lib/affiliate/post-review";
 import { adjustedCommissionCents, remainingSalesCents } from "@/lib/affiliate/refunds";
 import { boardKind, boardPlatform, utcDay, type SaleDayCount, type SalePeriodRefs, type StatsBoardDay, type StatsBoardPost } from "@/lib/affiliate/stats-board";
 import { payoutPeriod } from "@/lib/affiliate/payouts";
@@ -64,7 +63,7 @@ function agreementRows(posts: ContentSubmission[]): AgreementBoardPost[] {
 function agreementLabel(post: ContentSubmission, rows: AgreementBoardPost[], agreements: readonly AffiliateAgreement[]) {
   const owner = agreements.find((item) => item.id === post.agreementId);
   const total = owner ? agreementPostTotal(owner.posts) : 0;
-  const slot = placedSlotNumber(rows, post.agreementId, agreementPostMonth(post), total, post.id, owner?.posts ?? []);
+  const slot = placedSlotNumber(rows, post.agreementId, reservedPostMonth(post), total, post.id, owner?.posts ?? []);
   const place = postPlaceLabel(
     { offerId: post.offerId, agreementId: post.agreementId, agreementSlot: post.agreementSlot },
     slot,
@@ -160,9 +159,6 @@ export default async function AffiliateStatsPage({
   let checkoutStarts: string[] | null = null;
   let unavailable = "";
   try {
-    void memo(`stats-refresh:${affiliate.code}`, () => refreshDueMetrics(affiliate.code, 8)).catch((caught: unknown) => {
-      console.error("[affiliate] post metrics refresh failed", caught instanceof Error ? caught.message : "unknown");
-    });
     const [submissions, agreements, events, activity, pending] = await Promise.all([
       memo(`submissions:${affiliate.code}`, () => loadContentSubmissions(affiliate.code)),
       memo(`agreements:${affiliate.code}`, () => loadAffiliateAgreements(affiliate.code)).catch(() => [] as AffiliateAgreement[]),

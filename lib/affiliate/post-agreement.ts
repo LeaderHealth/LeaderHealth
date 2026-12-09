@@ -1,7 +1,21 @@
 import { agreementMonthPeriods, agreementPostMonth } from "./agreement-earnings";
-import { agreementPostTotal, type AgreementPostCount } from "./agreement-partnership";
+import { AGREEMENT_COUNT_LIMIT, AGREEMENT_PLATFORMS, AGREEMENT_POST_TYPES, agreementPostTotal, type AgreementPostCount } from "./agreement-partnership";
 import type { PostFormat } from "./post-format";
 import { PROGRESS_ACTION, PROGRESS_LABEL, postProgress, progressAdminNote, progressNote, type PostProgress } from "./post-progress";
+
+export const POST_SLOT_LIMIT = AGREEMENT_PLATFORMS.reduce((sum, platform) => sum + AGREEMENT_POST_TYPES[platform].length * AGREEMENT_COUNT_LIMIT, 0);
+
+export function postSlotNumber(value: unknown) {
+  const slot = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : Number.NaN;
+  return Number.isInteger(slot) && slot >= 1 && slot <= POST_SLOT_LIMIT ? slot : null;
+}
+
+export function slotKindIssue(slot: { platform: string; type: string } | null | undefined, platform: string, type: string, format: string | null) {
+  if (!slot?.platform || !slot.type) return "";
+  const expected = agreementKindFormat(slot.platform, slot.type);
+  if (platform === slot.platform && type === slot.type && expected && format === expected) return "";
+  return "kind" as const;
+}
 
 export type AgreementForPost = {
   id: string;
@@ -49,6 +63,7 @@ export function agreementKindFormat(platform: string, type: string): PostFormat 
   if (platform === "Facebook" && type === "Story") return "facebook_story";
   if (platform === "YouTube" && type === "Short") return "youtube_short";
   if (platform === "YouTube" && type === "Video") return "youtube_video";
+  if (platform === "YouTube" && type === "Community post") return "youtube_post";
   return null;
 }
 
@@ -65,6 +80,7 @@ export function postMatchesKind(post: Pick<AgreementKindUse, "format" | "fileCou
   if (platform === "Facebook" && type === "Story") return post.format === "facebook_story";
   if (platform === "YouTube" && type === "Short") return post.format === "youtube_short";
   if (platform === "YouTube" && type === "Video") return post.format === "youtube_video";
+  if (platform === "YouTube" && type === "Community post") return post.format === "youtube_post";
   return false;
 }
 
@@ -92,6 +108,7 @@ export function postTypeLabel(post: { agreementPlatform: string; agreementPostTy
   if (post.format === "facebook_story") return "Facebook story";
   if (post.format === "youtube_short") return "YouTube Short";
   if (post.format === "youtube_video") return "YouTube video";
+  if (post.format === "youtube_post") return "YouTube community post";
   return post.fileCount > 1 ? `Carousel · ${post.fileCount}` : "";
 }
 
@@ -165,7 +182,38 @@ function monthName(period: string) {
 
 export function reservedPostMonth(post: Pick<MonthFillPost, "contentStatus" | "offerId" | "publishedAt" | "submittedAt" | "postingMonth">) {
   if (post.offerId || post.contentStatus === "draft" || post.contentStatus === "rejected" || post.contentStatus === "withdrawn") return "";
+  if (post.postingMonth && /^\d{4}-\d{2}$/.test(post.postingMonth)) return post.postingMonth;
   return agreementPostMonth(post);
+}
+
+export type AgreementFiling = {
+  postingMonth: string;
+  agreementSlot: number | null;
+  agreementPlatform: string;
+  agreementPostType: string;
+};
+
+export function keptAgreementFiling(
+  existing: { postingMonth?: string | null; agreementSlot?: number | null; agreementPlatform?: string | null; agreementPostType?: string | null } | null,
+  requested: AgreementFiling,
+): AgreementFiling {
+  const filed = existing?.postingMonth && /^\d{4}-\d{2}$/.test(existing.postingMonth) ? existing.postingMonth : "";
+  if (!filed) return requested;
+  const slot = existing?.agreementSlot;
+  return {
+    postingMonth: filed,
+    agreementSlot: slot != null && slot >= 1 ? slot : requested.agreementSlot,
+    agreementPlatform: existing?.agreementPlatform?.trim() || requested.agreementPlatform,
+    agreementPostType: existing?.agreementPostType?.trim() || requested.agreementPostType,
+  };
+}
+
+export function livePublicationFields(post: { publishedAt: string | null; postingMonth: string }, now = new Date()) {
+  const filed = /^\d{4}-\d{2}$/.test(post.postingMonth) ? post.postingMonth : "";
+  return {
+    ...(post.publishedAt ? {} : { publishedAt: now }),
+    ...(filed ? { postingMonth: filed } : {}),
+  };
 }
 
 export type AgreementBoardPost = MonthFillPost & {
@@ -186,7 +234,14 @@ function fillingPosts(posts: readonly AgreementBoardPost[], agreementId: string,
     .sort((left, right) => (left.submittedAt ?? "").localeCompare(right.submittedAt ?? ""));
 }
 
-function looseSlotRows(filling: readonly AgreementBoardPost[], total: number) {
+type AgreementSlotRow = {
+  number: number;
+  platform: string;
+  type: string;
+  post: AgreementBoardPost | null;
+};
+
+function looseSlotRows(filling: readonly AgreementBoardPost[], total: number): AgreementSlotRow[] {
   const placed = new Map<number, AgreementBoardPost>();
   const loose: AgreementBoardPost[] = [];
   const room = Math.max(total, filling.length);
@@ -196,12 +251,12 @@ function looseSlotRows(filling: readonly AgreementBoardPost[], total: number) {
     else loose.push(post);
   }
   let looseAt = 0;
-  const rows: { number: number; post: AgreementBoardPost | null }[] = [];
+  const rows: AgreementSlotRow[] = [];
   for (let number = 1; number <= room; number += 1) {
     const claimed = placed.get(number);
-    if (claimed) rows.push({ number, post: claimed });
-    else if (looseAt < loose.length) rows.push({ number, post: loose[looseAt++] });
-    else rows.push({ number, post: null });
+    if (claimed) rows.push({ number, platform: "", type: "", post: claimed });
+    else if (looseAt < loose.length) rows.push({ number, platform: "", type: "", post: loose[looseAt++] });
+    else rows.push({ number, platform: "", type: "", post: null });
   }
   return rows;
 }
@@ -233,7 +288,7 @@ function kindSlotRows(filling: readonly AgreementBoardPost[], kinds: readonly { 
     placed.set(slot.number, post);
     taken.add(post.id);
   }
-  return slots.map((slot) => ({ number: slot.number, post: placed.get(slot.number) ?? null }));
+  return slots.map((slot) => ({ number: slot.number, platform: slot.platform, type: slot.type, post: placed.get(slot.number) ?? null }));
 }
 
 export function agreementSlotRows(posts: readonly AgreementBoardPost[], agreementId: string, period: string, total: number, kinds: readonly { platform: string; type: string; count: number }[] = []) {
@@ -246,6 +301,8 @@ export function agreementSlotRows(posts: readonly AgreementBoardPost[], agreemen
 export type AgreementBoardSlot = {
   id: string;
   number: number;
+  platform: string;
+  type: string;
   title: string;
   note: string;
   label: string;
@@ -281,8 +338,11 @@ export function agreementMonthBoard(input: { agreementId: string; postTotal: num
     const progress = postProgress(row.post);
     const [bg, fg, pip] = BOARD_COLORS[progress];
     const actionLabel = PROGRESS_ACTION[progress];
+    const kindTitle = row.platform && row.type ? postKindTitle(row.platform, row.type) : "";
     const shared = {
       number: row.number,
+      platform: row.platform,
+      type: row.type,
       note: progressNote(progress, input.monthLabel || "this month"),
       label: PROGRESS_LABEL[progress],
       bg,
@@ -291,11 +351,11 @@ export function agreementMonthBoard(input: { agreementId: string; postTotal: num
       adminNote: progressAdminNote(progress, row.post),
       pip,
     };
-    if (!row.post) return { ...shared, id: `empty-${row.number}`, title: `Post ${row.number}`, href: "/affiliates/posts?compose=1" };
+    if (!row.post) return { ...shared, id: `empty-${row.number}`, title: kindTitle || `Post ${row.number}`, href: "/affiliates/posts?compose=1" };
     return {
       ...shared,
       id: row.post.id,
-      title: row.post.title || `Post ${row.number}`,
+      title: row.post.title || kindTitle || `Post ${row.number}`,
       href: actionLabel ? `/affiliates/posts?post=${encodeURIComponent(row.post.id)}` : "",
     };
   });

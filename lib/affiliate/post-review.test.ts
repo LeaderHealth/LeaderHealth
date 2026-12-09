@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { applyLivePostCounts, socialWindowTotals } from "./live-metrics";
 import {
   DISCLOSURE_LINE,
-  METRICS_STALE_MS,
   MANUAL_REPORT_MS,
   PostReviewError,
   REPORT_WINDOW_MS,
@@ -13,8 +13,10 @@ import {
   keepsPublishedOnNote,
   liveFixFollowUp,
   BRAND_TAG,
+  FACEBOOK_PAGE_URL,
   captionHasBrandTag,
   captionHasDisclosure,
+  captionHasFacebookPage,
   captionIssue,
   contentStatusLabel,
   instagramCheckCopy,
@@ -25,8 +27,9 @@ import {
   manualReportDue,
   metricLinesForFormat,
   networkConnectedForPost,
+  applyLiveMetricTick,
   connectionMissedCheck,
-  metricsAreStale,
+  postsDueForMetricRefresh,
   nextContentStatus,
   postMetricFields,
   proposedPublishDate,
@@ -37,7 +40,10 @@ import {
   reviewableStatus,
   revisionOnResubmit,
   verificationFailureNote,
+  connectedLinkStaysWithAffiliate,
+  liveHistoryLabel,
 } from "./post-review";
+import { awaitsManualLinkCheck } from "./post-format";
 
 const code = "qhwax57x";
 const link = "https://leaderhealth.clinic/?ref=qhwax57x&utm_source=qhwax57x&utm_medium=affiliate";
@@ -116,20 +122,52 @@ test("content review moves only from the allowed status", () => {
 test("an Instagram post or reel link is accepted", () => {
   assert.equal(instagramPostUrl("https://www.instagram.com/p/AbC123_de/"), "https://www.instagram.com/p/AbC123_de/");
   assert.equal(instagramPostUrl("https://instagram.com/reel/AbC123_de/?igsh=1"), "https://www.instagram.com/reel/AbC123_de/");
-  assert.equal(instagramPostUrl("http://www.instagram.com/p/AbC123_de/"), null);
+  assert.equal(instagramPostUrl("http://www.instagram.com/p/AbC123_de/"), "https://www.instagram.com/p/AbC123_de/");
   assert.equal(instagramPostUrl("https://www.instagram.com/stories/leader/1234567890/"), null);
   assert.equal(instagramPostUrl("https://example.com/p/AbC123_de/"), null);
 });
 
 test("a caption tracks with the brand tag, and the sponsorship line and tracking link are optional", () => {
-  const caption = `${BRAND_TAG}`;
+  const caption = `${BRAND_TAG}\n#ad`;
   assert.equal(captionHasDisclosure(`  paid partnership with leader health  `), true);
   assert.equal(captionHasDisclosure("Thanks for watching"), false);
   assert.equal(captionHasBrandTag("Tag @MyLeaderHealth in the caption"), true);
   assert.equal(captionHasBrandTag("Thanks for watching"), false);
   assert.equal(captionIssue(caption), null);
+  assert.equal(captionIssue(`${BRAND_TAG}`), "disclosure");
+  assert.equal(captionIssue(`${BRAND_TAG}\n#ads`), "disclosure");
+  assert.equal(captionIssue(`${BRAND_TAG}\n#AD`), null);
   assert.equal(captionIssue(`${DISCLOSURE_LINE}\n${link}`), "tag");
-  assert.equal(captionIssue(`${DISCLOSURE_LINE}\n${BRAND_TAG}`), null);
+  assert.equal(captionIssue(`${DISCLOSURE_LINE}\n${BRAND_TAG}`), "disclosure");
+  assert.equal(captionIssue(`${DISCLOSURE_LINE}\n${FACEBOOK_PAGE_URL}`, "facebook_post"), "disclosure");
+  assert.equal(captionIssue(`${FACEBOOK_PAGE_URL}\n#ad`, "facebook_post"), null);
+  assert.equal(captionIssue("Leader Health\n#ad", "facebook_reel"), null);
+  assert.equal(captionIssue("See profile.php?id=61565482605064\n#ad", "facebook_reel"), null);
+  assert.equal(captionHasFacebookPage("no link", ["61565482605064"]), true);
+  assert.equal(captionIssue(`${DISCLOSURE_LINE}\n#ad`, "facebook_video"), "tag");
+  assert.equal(captionIssue(`${BRAND_TAG} ${DISCLOSURE_LINE}\n#ad`, "facebook_story"), "tag");
+  assert.equal(captionIssue("Thanks for watching\n#ad", "facebook_post"), "tag");
+  assert.equal(captionIssue(`${DISCLOSURE_LINE}\n${link}\n#ad`, "instagram_reel"), "tag");
+  assert.equal(captionIssue(caption, "instagram_post"), null);
+  const facebookMiss = verificationFailureNote("missing_tag", "facebook_post");
+  assert.match(facebookMiss, /At least one is required/);
+  assert.match(facebookMiss, /61565482605064/);
+  assert.equal(connectedLinkStaysWithAffiliate(verificationFailureNote("not_found")), true);
+  assert.equal(connectedLinkStaysWithAffiliate(verificationFailureNote("missing_disclosure")), true);
+  assert.equal(connectedLinkStaysWithAffiliate(verificationFailureNote("unavailable")), true);
+  assert.equal(connectedLinkStaysWithAffiliate(verificationFailureNote("not_connected")), false);
+  assert.equal(liveHistoryLabel("instagram_reel", `${BRAND_TAG} #ad`), "Live. @myleaderhealth found");
+  assert.equal(liveHistoryLabel("facebook_reel", "Leader Health\n#ad"), "Live on Facebook");
+  assert.equal(liveHistoryLabel("facebook_reel", "Leader Health\n#ad").includes("@myleaderhealth"), false);
+  assert.equal(liveHistoryLabel("tiktok", "Thanks for watching"), "Live on TikTok");
+  assert.equal(awaitsManualLinkCheck("instagram_story"), true);
+  assert.equal(awaitsManualLinkCheck("facebook_story"), true);
+  assert.equal(instagramCheckCopy("verification_failed", facebookMiss).headline, "The caption needs the Leader Health Facebook page");
+  assert.equal(instagramCheckCopy("verification_failed", verificationFailureNote("missing_disclosure")).headline, "The caption needs #ad");
+  assert.equal(instagramLinkChecks("verification_failed", verificationFailureNote("missing_disclosure")).at(-1)?.label, "#ad in caption");
+  assert.equal(instagramLinkChecks("verification_failed", verificationFailureNote("missing_disclosure")).at(-1)?.state, "fail");
+  assert.equal(instagramLinkChecks("verification_failed", facebookMiss, "Facebook").at(-1)?.label, "Leader Health Facebook page");
+  assert.equal(instagramLinkChecks("verification_failed", facebookMiss, "Facebook").at(-1)?.state, "fail");
 });
 
 test("a matched Instagram caption stores engagement and not pay", () => {
@@ -137,7 +175,7 @@ test("a matched Instagram caption stores engagement and not pay", () => {
     {
       id: "17890000000000001",
       permalink: "https://www.instagram.com/p/AbC123_de/",
-      caption: BRAND_TAG,
+      caption: `${BRAND_TAG} #ad`,
       likes: 4,
       comments: 1,
       shares: null,
@@ -158,6 +196,35 @@ test("a matched Instagram caption stores engagement and not pay", () => {
     matchInstagramPost("https://www.instagram.com/p/Missing01/", code, []).ok,
     false,
   );
+  const savedDisclosure = matchInstagramPost("https://www.instagram.com/p/AbC123_de/", code, [
+    {
+      id: "17890000000000001",
+      permalink: "https://www.instagram.com/p/AbC123_de/",
+      caption: BRAND_TAG,
+      likes: 0,
+      comments: 0,
+      shares: null,
+      saves: null,
+      reach: null,
+      views: null,
+    },
+  ], `${BRAND_TAG}\n#ad`);
+  assert.equal(savedDisclosure.ok, true);
+  const missingDisclosure = matchInstagramPost("https://www.instagram.com/p/AbC123_de/", code, [
+    {
+      id: "17890000000000001",
+      permalink: "https://www.instagram.com/p/AbC123_de/",
+      caption: BRAND_TAG,
+      likes: 0,
+      comments: 0,
+      shares: null,
+      saves: null,
+      reach: null,
+      views: null,
+    },
+  ]);
+  assert.equal(missingDisclosure.ok, false);
+  if (!missingDisclosure.ok) assert.equal(missingDisclosure.reason, "missing_disclosure");
   const untagged = matchInstagramPost("https://www.instagram.com/reel/AbC123_de/", code, [
     {
       id: "17890000000000001",
@@ -175,11 +242,76 @@ test("a matched Instagram caption stores engagement and not pay", () => {
   if (!untagged.ok) assert.equal(untagged.reason, "missing_tag");
 });
 
-test("metrics older than six hours are due for a refresh", () => {
-  const now = Date.parse("2026-11-10T18:00:00.000Z");
-  assert.equal(metricsAreStale(null, now), true);
-  assert.equal(metricsAreStale(new Date(now - METRICS_STALE_MS).toISOString(), now), true);
-  assert.equal(metricsAreStale(new Date(now - METRICS_STALE_MS + 1000).toISOString(), now), false);
+test("a recent check is still due for a refresh", () => {
+  const recent = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+  const live = {
+    publicationStatus: "tracking_active" as const,
+    format: "instagram_reel" as const,
+    instagramMediaId: "1234567890",
+    tiktokVideoId: null,
+    postUrl: "https://www.instagram.com/reel/Dgp3bMJPMCY/",
+    metricsCheckedAt: recent,
+  };
+  const due = postsDueForMetricRefresh([
+    live,
+    { ...live, format: "instagram_story" as const, instagramMediaId: null },
+    { ...live, publicationStatus: "awaiting_publication" as const, instagramMediaId: "999" },
+    ...Array.from({ length: 8 }, (_, index) => ({ ...live, instagramMediaId: String(1000 + index) })),
+  ], 8);
+  assert.equal(due[0]?.metricsCheckedAt, recent);
+  assert.equal(due.some((post) => post.format === "instagram_story"), false);
+  assert.equal(due.some((post) => post.publicationStatus !== "tracking_active"), false);
+  assert.equal(due.length, 8);
+});
+
+test("a failed live tick keeps the figures already on screen", () => {
+  const current = {
+    metrics: [
+      { label: "Likes", value: "1" },
+      { label: "Comments", value: "0" },
+      { label: "Shares", value: "0" },
+      { label: "Saves", value: "0" },
+      { label: "Views", value: "3" },
+    ],
+    metricsNote: "Imported Dec 7, 2026, 10:57 AM",
+  };
+  const next = {
+    metrics: [
+      { label: "Likes", value: "2" },
+      { label: "Comments", value: "0" },
+      { label: "Shares", value: "—" },
+      { label: "Saves", value: "1" },
+      { label: "Views", value: "4" },
+    ],
+    metricsNote: "Imported Dec 7, 2026, 11:05 AM",
+  };
+  assert.deepEqual(applyLiveMetricTick(current, next), next);
+  assert.equal(applyLiveMetricTick(current, next).metricsNote, "Imported Dec 7, 2026, 11:05 AM");
+  assert.deepEqual(applyLiveMetricTick(current, null), current);
+});
+
+test("a dashboard tick updates every stored count and keeps the other posts", () => {
+  const posts = [{ id: "a", title: "Reel", views: 3, likes: 1, comments: 0, shares: 0, saves: 0 }];
+  const next = applyLivePostCounts(posts, [{ id: "a", views: 9, likes: 2, comments: 0, shares: null, saves: 0 }]);
+  assert.equal(next[0]?.title, "Reel");
+  assert.equal(next[0]?.views, 9);
+  assert.equal(next[0]?.likes, 2);
+  assert.equal(next[0]?.shares, null);
+  assert.equal(next[0]?.saves, 0);
+  assert.equal(applyLivePostCounts(posts, null), posts);
+  assert.equal(applyLivePostCounts(posts, []), posts);
+  assert.equal(applyLivePostCounts(posts, [{ id: "b", views: 4, likes: 1, comments: 0, shares: 0, saves: 0 }]), posts);
+});
+
+test("overview totals count views and every engagement in the window", () => {
+  const posts = [
+    { id: "live", stamp: "2026-12-07T16:00:00.000Z", contentStatus: "approved", views: 9, likes: 2, comments: 0, shares: null, saves: 1 },
+    { id: "draft", stamp: "2026-12-07T16:00:00.000Z", contentStatus: "draft", views: 100, likes: 100, comments: 0, shares: 0, saves: 0 },
+    { id: "old", stamp: "2026-11-01T16:00:00.000Z", contentStatus: "approved", views: 4, likes: 1, comments: 0, shares: 0, saves: 0 },
+  ];
+  const start = Date.parse("2026-12-01T00:00:00.000Z");
+  const end = Date.parse("2026-12-08T00:00:00.000Z");
+  assert.deepEqual(socialWindowTotals(posts, start, end), { views: 9, engagements: 3 });
 });
 
 test("a manual report stays open until the current checkpoint is saved", () => {
@@ -227,10 +359,18 @@ test("a field a network never stores says it is not collected", () => {
   assert.equal(youtube.find((line) => line.label === "Shares")?.value, "Not collected");
   assert.equal(youtube.find((line) => line.label === "Saves")?.value, "Not collected");
   assert.equal(youtube.some((line) => line.label === "Reach"), false);
-  assert.equal(youtube.find((line) => line.label === "Views")?.value, "Not available yet");
+  assert.equal(youtube.find((line) => line.label === "Views")?.value, "—");
   const facebook = metricLinesForFormat(empty, "facebook_post");
   assert.equal(facebook.find((line) => line.label === "Saves")?.value, "Not collected");
-  assert.equal(facebook.find((line) => line.label === "Shares")?.value, "Not available yet");
+  assert.equal(facebook.find((line) => line.label === "Shares")?.value, "—");
+  const instagram = metricLinesForFormat(empty, "instagram_reel");
+  assert.equal(instagram.find((line) => line.label === "Likes")?.value, "—");
+  const zero = metricLinesForFormat({ ...empty, likes: 0, views: 0 }, "instagram_reel");
+  assert.equal(zero.find((line) => line.label === "Likes")?.value, "0");
+  assert.equal(zero.find((line) => line.label === "Views")?.value, "0");
+  const tiktok = metricLinesForFormat(empty, "tiktok");
+  assert.equal(tiktok.find((line) => line.label === "Saves")?.value, "Not collected");
+  assert.equal(tiktok.find((line) => line.label === "Likes")?.value, "—");
   assert.equal(instagramCheckCopy("tracking_active", "").detail, "Views, likes, comments, and the shares or saves that network stores show in Stats and are used for social pay.");
   assert.equal(instagramCheckCopy("verification_failed", verificationFailureNote("not_connected"), "YouTube").detail, "Connect it in Settings, then check again. Or ask an admin to check the link.");
 });
@@ -243,6 +383,7 @@ test("a connected Facebook Page or YouTube channel uses pulled stats", () => {
   assert.equal(networkConnectedForPost("facebook_video", [facebook]), true);
   assert.equal(networkConnectedForPost("youtube_short", [youtube]), true);
   assert.equal(networkConnectedForPost("youtube_video", [youtube]), true);
+  assert.equal(networkConnectedForPost("youtube_post", [youtube]), true);
   assert.equal(networkConnectedForPost("facebook_post", [{ network: "facebook", needsReconnect: true }]), false);
   assert.equal(networkConnectedForPost("youtube_video", [{ network: "youtube", needsReconnect: true }]), false);
   assert.equal(networkConnectedForPost("facebook_post", []), false);

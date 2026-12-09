@@ -59,6 +59,26 @@ test("campaign send requires each step before it stores a brief", () => {
   assert.equal(saved.brief.baseMode, "campaign");
   assert.equal(saved.brief.performancePay, false);
   assert.equal(saved.brief.postsRequired, 2);
+  assert.deepEqual(saved.brief.postMix, []);
+  const mixed = readCampaignFlow({
+    ...ready,
+    platforms: ["Instagram", "TikTok"],
+    postMix: [
+      { platform: "Instagram", type: "Reel", count: 2 },
+      { platform: "TikTok", type: "Video", count: 1 },
+      { platform: "TikTok", type: "Reel", count: 4 },
+    ],
+  });
+  assert.ok(!("error" in mixed));
+  if ("error" in mixed) return;
+  assert.equal(mixed.brief.postsRequired, 3);
+  assert.deepEqual(mixed.brief.platforms, ["Instagram", "TikTok"]);
+  assert.deepEqual(mixed.brief.contentTypes, ["Reel", "Video"]);
+  assert.deepEqual(mixed.brief.postMix, [
+    { platform: "Instagram", type: "Reel", count: 2 },
+    { platform: "TikTok", type: "Video", count: 1 },
+  ]);
+  assert.equal(campaignStepError(1, { ...ready, platforms: ["Instagram", "TikTok"], postMix: [{ platform: "Instagram", type: "Reel", count: 1 }] }), "Add at least one post on each platform.");
   assert.deepEqual(saved.brief.assignedCodes, ["88h4dcji"]);
   assert.deepEqual(saved.brief.affiliatePay, []);
   const custom = readCampaignFlow({ ...ready, affiliates: [{ code: "88h4dcji", amount: "200" }, { code: "88h4dckk", amount: "150" }] });

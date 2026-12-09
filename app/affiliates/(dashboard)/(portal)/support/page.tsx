@@ -175,8 +175,9 @@ export default async function AffiliateSupportPage({ searchParams }: { searchPar
               </>
             ) : (
               <>
-                <SupportTicketTable rows={rows} base={SUPPORT} now={now} />
-                <SupportGuide mail={mail} />
+                <SupportTicketTable rows={rows} base={SUPPORT} now={now}>
+                  <SupportGuide mail={mail} embedded />
+                </SupportTicketTable>
               </>
             )}
           </QueryBody>

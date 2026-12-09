@@ -32,7 +32,57 @@ test("each content type accepts its own file and published link", () => {
   assert.equal(liveLinkFor("youtube_short", "https://www.youtube.com/shorts/dQw4w9WgXcQ"), "https://www.youtube.com/shorts/dQw4w9WgXcQ");
   assert.equal(liveLinkFor("facebook_reel", "https://www.facebook.com/reel/1234567890/"), "https://www.facebook.com/reel/1234567890/");
   assert.equal(liveLinkFor("facebook_post", "https://fb.watch/Ab12Cd/"), "https://fb.watch/Ab12Cd/");
+  assert.equal(liveLinkFor("facebook_post", "https://m.facebook.com/story.php?story_fbid=pfbid048C27fLMwa8hiZefL3XLf96cTWkNcDtdJqPX5792bk2aSgPrS64eVAPK7r1kzUjwl&id=100064551795403&mibextid=wwXIfr"), "https://www.facebook.com/story.php?story_fbid=pfbid048C27fLMwa8hiZefL3XLf96cTWkNcDtdJqPX5792bk2aSgPrS64eVAPK7r1kzUjwl&id=100064551795403");
+  assert.equal(liveLinkFor("facebook_post", "https://www.facebook.com/61597034114756/posts/pfbid0AdjJUHTFKQ2rc2jrVPR8K5fJMYndYMnQNWpD6CKzfPEK1UcTj1JGHh9xM6oDsaX5l/?mibextid=wwXIfr"), "https://www.facebook.com/61597034114756/posts/pfbid0AdjJUHTFKQ2rc2jrVPR8K5fJMYndYMnQNWpD6CKzfPEK1UcTj1JGHh9xM6oDsaX5l/");
+  assert.equal(liveLinkFor("facebook_story", "https://m.facebook.com/story.php?story_fbid=pfbid048C27fLMwa8hiZefL3XLf96cTWkNcDtdJqPX5792bk2aSgPrS64eVAPK7r1kzUjwl&id=100064551795403"), null);
   assert.equal(liveLinkFor("facebook_video", "https://www.instagram.com/p/AbC123_de/"), null);
+});
+
+test("a pasted post link keeps its id from each network's share shapes", () => {
+  assert.equal(liveLinkFor("instagram_post", "http://instagr.am/p/AbC123_de?igsh=1"), "https://www.instagram.com/p/AbC123_de/");
+  assert.equal(liveLinkFor("instagram_reel", "https://www.instagram.com/reels/AbC123_de/"), "https://www.instagram.com/reel/AbC123_de/");
+  assert.equal(liveLinkFor("instagram_reel", "https://www.instagram.com/leader.health/reel/AbC123_de/?igsh=abc"), "https://www.instagram.com/reel/AbC123_de/");
+  assert.equal(liveLinkFor("instagram_post", "https://www.instagram.com/share/p/AbC123_de/"), "https://www.instagram.com/p/AbC123_de/");
+  assert.equal(liveLinkFor("instagram_story", "https://www.instagram.com/s/aGlnaGxpZ2h0/"), "https://www.instagram.com/s/aGlnaGxpZ2h0/");
+  assert.equal(liveLinkFor("facebook_reel", "https://mbasic.facebook.com/reels/1234567890/"), "https://www.facebook.com/reel/1234567890/");
+  assert.equal(liveLinkFor("facebook_reel", "https://www.facebook.com/Angieleadertestpage/reel/1234567890/"), "https://www.facebook.com/reel/1234567890/");
+  assert.equal(liveLinkFor("facebook_video", "https://www.facebook.com/video.php?v=1956712979020340"), "https://www.facebook.com/watch/?v=1956712979020340");
+  assert.equal(liveLinkFor("facebook_post", "https://fb.me/Ab12Cd/"), "https://fb.me/Ab12Cd/");
+  assert.equal(liveLinkFor("facebook_post", "http://web.facebook.com/61597034114756/videos/vb.61597034114756/1956712979020340/"), "https://www.facebook.com/61597034114756/videos/1956712979020340/");
+  assert.equal(liveLinkFor("facebook_post", "https://www.facebook.com/groups/123456789/permalink/222/"), "https://www.facebook.com/groups/123456789/permalink/222/");
+  assert.equal(liveLinkFor("facebook_post", "https://www.facebook.com/photo/?fbid=123456789012345&set=a.1"), "https://www.facebook.com/photo/?fbid=123456789012345");
+  assert.equal(liveLinkFor("facebook_post", "https://www.facebook.com/leader/photos/a.111/222222/"), "https://www.facebook.com/photo/?fbid=222222");
+  assert.equal(liveLinkFor("facebook_post", "https://www.facebook.com/permalink.php?story_fbid=123456789012345&id=100064551795403&mibextid=wwXIfr"), "https://www.facebook.com/permalink.php?story_fbid=123456789012345&id=100064551795403");
+  assert.equal(liveLinkFor("facebook_post", "https://l.facebook.com/l.php?u=https%3A%2F%2Fwww.facebook.com%2Fleader%2Fposts%2F222%2F"), "https://www.facebook.com/leader/posts/222/");
+  assert.equal(liveLinkFor("facebook_story", "https://web.facebook.com/stories/1234567890/UzpfSTEyMzQ1/?mibextid=wwXIfr"), "https://www.facebook.com/stories/1234567890/UzpfSTEyMzQ1/");
+  assert.equal(liveLinkFor("tiktok", "https://m.tiktok.com/@leader/video/7123456789012345678/?is_from_webapp=1"), "https://www.tiktok.com/@leader/video/7123456789012345678/");
+  assert.equal(liveLinkFor("tiktok", "https://vt.tiktok.com/ZSabcd12/"), "https://vt.tiktok.com/ZSabcd12/");
+  assert.equal(liveLinkFor("tiktok", "https://www.tiktok.com/t/ZSabcd12/"), "https://www.tiktok.com/t/ZSabcd12/");
+  assert.equal(liveLinkFor("tiktok", "https://www.tiktok.com/@leader/photo/7123456789012345678/"), "https://www.tiktok.com/@leader/photo/7123456789012345678/");
+  assert.equal(liveLinkFor("youtube_video", "http://m.youtube.com/watch?v=dQw4w9WgXcQ&t=10"), "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  assert.equal(liveLinkFor("youtube_video", "https://www.youtube.com/live/dQw4w9WgXcQ"), "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  assert.equal(liveLinkFor("youtube_video", "https://www.youtube.com/embed/dQw4w9WgXcQ"), "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  assert.equal(liveLinkFor("youtube_video", "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"), "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  assert.equal(liveLinkFor("youtube_short", "https://music.youtube.com/shorts/dQw4w9WgXcQ"), "https://www.youtube.com/shorts/dQw4w9WgXcQ");
+  assert.equal(liveLinkFor("youtube_short", "https://www.youtube.com/attribution_link?a=1&u=%2Fshorts%2FdQw4w9WgXcQ"), "https://www.youtube.com/shorts/dQw4w9WgXcQ");
+  assert.equal(liveLinkFor("youtube_video", "https://www.youtube.com/attribution_link?a=1&u=%2Fwatch%3Fv%3DdQw4w9WgXcQ"), "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  const community = "UgkxCommunityPostId01";
+  assert.equal(liveLinkFor("youtube_post", `https://www.youtube.com/post/${community}`), `https://www.youtube.com/post/${community}`);
+  assert.equal(liveLinkFor("youtube_post", `http://m.youtube.com/post/${community}?si=share`), `https://www.youtube.com/post/${community}`);
+  assert.equal(liveLinkFor("youtube_post", `https://www.youtube.com/@LeaderHealth/community?lb=${community}&si=share`), `https://www.youtube.com/post/${community}`);
+  assert.equal(liveLinkFor("youtube_post", `https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv/community?lb=${community}`), `https://www.youtube.com/post/${community}`);
+  assert.equal(liveLinkFor("youtube_post", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"), null);
+  assert.equal(liveLinkFor("youtube_post", "https://youtu.be/dQw4w9WgXcQ"), null);
+  assert.equal(liveLinkFor("youtube_post", "https://www.youtube.com/shorts/dQw4w9WgXcQ"), null);
+  assert.equal(liveLinkFor("youtube_video", `https://www.youtube.com/post/${community}`), null);
+  assert.equal(liveLinkFor("youtube_short", `https://www.youtube.com/post/${community}`), null);
+  assert.equal(liveLinkFor("youtube_short", `https://www.youtube.com/@LeaderHealth/community?lb=${community}`), null);
+  assert.equal(filesMatchFormat("youtube_post", [{ contentType: "image/jpeg" }]), true);
+  assert.equal(filesMatchFormat("youtube_post", [{ contentType: "video/mp4" }]), true);
+  assert.equal(filesMatchFormat("youtube_post", [{ contentType: "image/jpeg" }, { contentType: "image/jpeg" }]), false);
+  assert.equal(formatTitle("youtube_post"), "YouTube community post");
+  assert.equal(liveLinkFor("facebook_post", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"), null);
+  assert.equal(liveLinkFor("instagram_reel", "https://www.tiktok.com/@leader/video/7123456789012345678"), null);
 });
 
 test("stories take one photo or video and a story link checked by an admin", () => {

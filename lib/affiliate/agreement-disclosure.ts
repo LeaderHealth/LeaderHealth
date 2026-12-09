@@ -1,2 +1,2 @@
 export const SPONSORSHIP_DISCLOSURE_TERMS =
-  "I will tag @myleaderhealth in the caption so the post can track, and I will send each new post for review before I publish it. The sponsorship line and my tracking link are optional in the caption.";
+  "I will tag @myleaderhealth in the caption so the post can track. On Facebook I will tag Leader Health or include https://www.facebook.com/profile.php?id=61565482605064. At least one is required. I will include #ad in every caption. I will send each new post for review before I publish it. The sponsorship line and my tracking link are optional in the caption.";

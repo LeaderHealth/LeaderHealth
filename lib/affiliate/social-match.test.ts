@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { youtubeSocialPosts } from "./social-fetch";
+import { facebookTrackedCounts, youtubeSocialPosts } from "./social-fetch";
 import { approvableCents } from "./payouts";
 import { marketingReportFields } from "./marketing";
-import { campaignReports, rememberedFacebookPosts, samePublishedPost, selectCampaignPosts, selectFacebookUpdate, selectTikTokUpdate, type SocialPost } from "./social-match";
+import { campaignReports, rememberedFacebookPosts, samePublishedPost, selectCampaignPosts, selectFacebookCaption, selectFacebookUpdate, selectTikTokUpdate, type SocialPost } from "./social-match";
 
 const code = "k7mq2n4p";
 
@@ -228,6 +228,44 @@ test("a pasted Facebook link matches the pulled page post", () => {
   assert.equal(match?.id, "111_222");
   assert.equal(match?.impressions, 40);
   assert.equal(selectFacebookUpdate({ postUrl: "https://www.facebook.com/leader/posts/999/", posts: [video] }), null);
+  assert.equal(selectFacebookUpdate({ postUrl: "https://www.facebook.com/watch/?v=222", posts: [video] })?.id, "111_222");
+  const pfbid = "pfbid0AdjJUHTFKQ2rc2jrVPR8K5fJMYndYMnQNWpD6CKzfPEK1UcTj1JGHh9xM6oDsaX5l";
+  const pagePost = post({
+    id: "61597034114756_1",
+    network: "facebook",
+    accountId: "61597034114756",
+    permalink: `https://www.facebook.com/61597034114756/posts/${pfbid}/`,
+  });
+  assert.equal(selectFacebookUpdate({ postUrl: `https://www.facebook.com/61597034114756/posts/${pfbid}/?mibextid=wwXIfr`, posts: [pagePost] })?.id, pagePost.id);
+  assert.equal(selectFacebookUpdate({ postUrl: `https://www.facebook.com/story.php?story_fbid=${pfbid}&id=61597034114756`, posts: [pagePost] })?.id, pagePost.id);
+});
+
+test("a Facebook profile stores the views number and keeps viewers separate", () => {
+  const counts = facebookTrackedCounts({}, new Map([["post_media_view", 5], ["post_total_media_view_unique", 0]]));
+  assert.equal(counts.views, 5);
+  assert.equal(counts.reach, 0);
+  assert.equal(facebookTrackedCounts({}, new Map([["fb_reels_total_plays", 5]])).views, 5);
+});
+
+test("a share link matches the one profile post with the same caption", () => {
+  const reel = post({
+    id: "100",
+    network: "facebook",
+    accountId: "profile",
+    caption: "Leader Health\n#ad",
+    permalink: "https://www.facebook.com/reel/999/",
+  });
+  const other = post({
+    id: "200",
+    network: "facebook",
+    accountId: "profile",
+    caption: "Something else",
+    permalink: "https://www.facebook.com/reel/888/",
+  });
+  const url = "https://www.facebook.com/share/v/1DHwvWEo1M/";
+  assert.equal(selectFacebookUpdate({ postUrl: url, posts: [reel, other] }), null);
+  assert.equal(selectFacebookCaption({ caption: "Leader Health\n#ad", posts: [reel, other] })?.id, "100");
+  assert.equal(selectFacebookCaption({ caption: "Leader Health\n#ad", posts: [reel, { ...reel, id: "101" }] }), null);
 });
 
 test("a saved Facebook post stays in the monthly totals after its permalink changes", () => {

@@ -70,7 +70,7 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
       icon: "affiliates",
       active: [accounts, applications, pendingApplications, "/admin/affiliates/add", promoCodes, trackingLinks],
     },
-    { href: submissions, label: "Content", icon: "content", active: [submissions, pending, published, campaigns, campaignNew], badge: reviewBadge },
+    { href: pending, label: "Content", icon: "content", active: [submissions, pending, published, campaigns, campaignNew], badge: reviewBadge },
     { href: social, label: "Stats", icon: "stats", active: [roi, social, website, orders] },
     { href: payouts, label: "Payouts", icon: "payouts", active: [payouts] },
     { href: support, label: "Support", icon: "support", active: [support], badge: waitingTickets > 0 ? waitingTickets : undefined },

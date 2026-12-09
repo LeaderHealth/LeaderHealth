@@ -2,25 +2,27 @@ import { getStorage } from "firebase-admin/storage";
 import { FieldValue, type DocumentData, type Timestamp } from "firebase-admin/firestore";
 import { normalizeAffiliateCode } from "./code";
 import { affiliateFirebaseConfigured, affiliateFirestore } from "./firebase";
-import { awaitsManualLinkCheck, filesMatchFormat, formatUploadIssue, instagramPostUrl, liveLinkFor, postFormat, type PostFormat } from "./post-format";
+import { awaitsManualLinkCheck, captionHasAd, captionHasFacebookChoice, captionHasFacebookPage, facebookFormat, FACEBOOK_PAGE_URL, filesMatchFormat, formatPlatform, formatUploadIssue, instagramPostUrl, liveLinkFor, postFormat, storyFormat, youtubeCommunityUrl, type PostFormat } from "./post-format";
 import { IMAGE_BYTES, VIDEO_BYTES, postUploadKind } from "./post-files";
 import { deliverableFeeCents } from "./deliverable-payments";
 import { formatForOfferKind, lockedPayTerms, offerSlideBounds, type LockedPayTerms } from "./offer-post";
 import { loadMarketingOffer } from "./marketing-offers";
 import { youtubeVideoId } from "./compliance-rules";
-import { canonicalPostUrl, samePublishedPost, selectFacebookUpdate, selectTikTokUpdate, tiktokVideoId } from "./social-match";
-import { fetchFacebookPosts, fetchFacebookVideos, fetchInstagramMedia, fetchTikTokPosts, queryTikTokVideos, readInstagramMedia, readYouTubeVideo, type InstagramMediaSnapshot } from "./social-fetch";
+import { canonicalPostUrl, samePublishedPost, selectFacebookCaption, selectFacebookUpdate, selectTikTokUpdate, tiktokVideoId } from "./social-match";
+import { facebookAccountIsProfile, fetchFacebookPosts, fetchFacebookProfilePosts, fetchFacebookVideos, fetchInstagramMedia, fetchTikTokPosts, queryTikTokVideos, readFacebookPost, readInstagramMedia, readYouTubeCommunityPost, readYouTubeVideo, resolveFacebookWatchUrl, resolveTikTokVideoUrl, trackedCounts, type InstagramMediaSnapshot, type TrackedCounts } from "./social-fetch";
 import { currentTikTokConnection, currentYouTubeConnection } from "./social-sync";
 import { SocialError, loadConnectionSecrets, loadSocialAccounts, markSocialReconnect, type TikTokConnectionSecret, type YouTubeConnectionSecret } from "./social-store";
 import { formatWhen, publishDateValue } from "./format";
-import { campaignContentKinds, campaignPostIssue } from "./affiliate-campaigns";
+import { forgetAffiliateMemo } from "./memo";
+import { applyLiveMetricTick, type LiveMetricView, type LivePostCounts } from "./live-metrics";
+import { campaignPostIssue, campaignSlotPlan } from "./affiliate-campaigns";
 import { affiliateCanAttachCampaign } from "./campaign-record";
 import { loadMarketingCampaignRecords } from "./roi-store";
 import { DEFAULT_TRACKING_DAYS, MANUAL_REPORT_MS, REPORT_WINDOW_MS, manualReportDue, networkConnectedForPost, trackingDaysOf, type MetricsOrigin } from "./manual-checkpoint";
 import { rateFor, standingViewRateCents } from "./payment-rates";
 import { loadPaymentRates } from "./payment-store";
 import { agreementAccepted, loadAffiliateAgreement, utcAgreementToday } from "./agreements";
-import { agreementKindFormat, agreementMatchesPost, agreementSlotRows, kindUsedCount, postingAgreement, postsFillingMonth, type PostingAgreement } from "./post-agreement";
+import { agreementKindFormat, agreementMatchesPost, agreementSlotRows, keptAgreementFiling, kindUsedCount, livePublicationFields, postingAgreement, postSlotNumber, postsFillingMonth, slotKindIssue, type PostingAgreement } from "./post-agreement";
 export { MANUAL_REPORT_MS, REPORT_WINDOW_MS, manualReportDue, networkConnectedForPost };
 export type { MetricsOrigin };
 
@@ -29,8 +31,7 @@ const SLIDE_LIMIT = 20;
 const NOTE_LIMIT = 500;
 export const DISCLOSURE_LINE = "Paid partnership with Leader Health";
 export const BRAND_TAG = "@myleaderhealth";
-export const METRICS_STALE_MS = 6 * 60 * 60 * 1000;
-
+export { FACEBOOK_PAGE_URL, captionHasAd, captionHasFacebookChoice, captionHasFacebookPage, facebookFormat };
 const CONTENT_STATUSES = ["draft", "submitted", "revision_requested", "rejected", "approved", "withdrawn"] as const;
 export const POST_BATCH_LIMIT = 10;
 const PUBLICATION_STATUSES = ["awaiting_publication", "verification_pending", "tracking_active", "verification_failed"] as const;
@@ -174,19 +175,29 @@ export function nextContentStatus(status: ContentStatus, step: ContentStep): Con
 
 export type LinkCheck = { label: string; state: "pass" | "fail" | "unknown" };
 
-const LINK_CHECK_LABELS = ["Post found on your account", "@myleaderhealth in caption"] as const;
-
-export function instagramLinkChecks(status: PublicationStatus | null, verificationNote: string): LinkCheck[] {
-  const [found, tag] = LINK_CHECK_LABELS;
-  if (status === "tracking_active") return LINK_CHECK_LABELS.map((label) => ({ label, state: "pass" }));
+export function instagramLinkChecks(status: PublicationStatus | null, verificationNote: string, platform = "Instagram"): LinkCheck[] {
+  const facebook = platform === "Facebook" || verificationNote === verificationFailureNote("missing_tag", "facebook_post");
+  const found = "Post found on your account";
+  const tag = facebook ? "Leader Health Facebook page" : "@myleaderhealth in caption";
+  if (status === "tracking_active") return [
+    { label: found, state: "pass" },
+    { label: tag, state: "pass" },
+  ];
   if (status !== "verification_failed") return [];
-  if (verificationNote === verificationFailureNote("missing_tag")) {
+  if (verificationNote === verificationFailureNote("missing_tag") || verificationNote === verificationFailureNote("missing_tag", "facebook_post")) {
     return [
       { label: found, state: "pass" },
       { label: tag, state: "fail" },
     ];
   }
-  if (verificationNote === verificationFailureNote("not_found") || verificationNote === verificationFailureNote("missing_link") || verificationNote === verificationFailureNote("missing_disclosure")) {
+  if (verificationNote === verificationFailureNote("missing_disclosure")) {
+    return [
+      { label: found, state: "pass" },
+      { label: tag, state: "pass" },
+      { label: "#ad in caption", state: "fail" },
+    ];
+  }
+  if (verificationNote === verificationFailureNote("not_found") || verificationNote === verificationFailureNote("missing_link")) {
     return [
       { label: found, state: verificationNote === verificationFailureNote("not_found") ? "fail" : "pass" },
       { label: tag, state: "unknown" },
@@ -202,7 +213,13 @@ export function instagramCheckCopy(status: PublicationStatus | null, verificatio
       detail: "Views, likes, comments, and the shares or saves that network stores show in Stats and are used for social pay.",
     };
   }
-  if (verificationNote === verificationFailureNote("missing_tag")) {
+  if (verificationNote === verificationFailureNote("missing_tag") || verificationNote === verificationFailureNote("missing_tag", "facebook_post")) {
+    if (verificationNote === verificationFailureNote("missing_tag", "facebook_post")) {
+      return {
+        headline: "The caption needs the Leader Health Facebook page",
+        detail: "Tag Leader Health or add the page link, then check again. At least one is required.",
+      };
+    }
     return {
       headline: "The caption needs @myleaderhealth",
       detail: `Tag @myleaderhealth in the caption on ${platform}, then check again. The post does not track without that tag.`,
@@ -216,8 +233,8 @@ export function instagramCheckCopy(status: PublicationStatus | null, verificatio
   }
   if (verificationNote === verificationFailureNote("missing_disclosure")) {
     return {
-      headline: "The caption needs the sponsorship line",
-      detail: `Add “Paid partnership with Leader Health” on ${platform}, then check again.`,
+      headline: "The caption needs #ad",
+      detail: `Add #ad on ${platform}, then check again.`,
     };
   }
   if (verificationNote === verificationFailureNote("not_found")) {
@@ -292,8 +309,10 @@ export function treatmentClaims(caption: string) {
   return found.slice(0, 3);
 }
 
-export function captionIssue(caption: string) {
-  if (!captionHasBrandTag(caption)) return "tag" as const;
+export function captionIssue(caption: string, format?: string | null) {
+  const tagged = facebookFormat(format) ? captionHasFacebookChoice(caption) : captionHasBrandTag(caption);
+  if (!tagged) return "tag" as const;
+  if (!captionHasAd(caption)) return "disclosure" as const;
   return null;
 }
 
@@ -318,16 +337,12 @@ export function reviewNoteText(value: unknown) {
 export { instagramPostUrl } from "./post-format";
 
 export function instagramShortcode(value: string) {
-  const canonical = canonicalPostUrl(value);
-  if (!canonical) return null;
-  const parts = canonical.split("/").filter(Boolean);
-  const kind = parts[1];
-  const shortcode = parts[2];
-  if ((kind !== "p" && kind !== "reel" && kind !== "tv") || !shortcode || !/^[A-Za-z0-9_-]{5,40}$/.test(shortcode)) return null;
-  return shortcode;
+  const parsed = instagramPostUrl(value);
+  if (!parsed) return null;
+  return new URL(parsed).pathname.split("/").filter(Boolean)[1] ?? null;
 }
 
-export function matchInstagramPost(url: string, _code: string, posts: readonly InstagramMediaSnapshot[]) {
+export function matchInstagramPost(url: string, _code: string, posts: readonly InstagramMediaSnapshot[], submittedCaption = "") {
   const submitted = instagramPostUrl(url);
   const wanted = submitted ? canonicalPostUrl(submitted) : null;
   const shortcode = submitted ? instagramShortcode(submitted) : null;
@@ -339,6 +354,7 @@ export function matchInstagramPost(url: string, _code: string, posts: readonly I
   });
   if (!found || !/^[0-9]{5,32}$/.test(found.id)) return { ok: false as const, reason: "not_found" as const };
   if (!captionHasBrandTag(found.caption)) return { ok: false as const, reason: "missing_tag" as const };
+  if (!captionHasAd(found.caption) && !captionHasAd(submittedCaption)) return { ok: false as const, reason: "missing_disclosure" as const };
   return { ok: true as const, mediaId: found.id, metrics: postMetricFields(found) };
 }
 
@@ -351,13 +367,30 @@ export function storedMediaMatchesLink(postUrl: string | null, permalink: string
   return Boolean(submitted && submitted === saved);
 }
 
-export function verificationFailureNote(reason: VerificationFailure) {
+export function verificationFailureNote(reason: VerificationFailure, format?: string | null) {
   if (reason === "not_connected") return "Instagram is not connected. Connect it from Stats, or ask an admin to check the link.";
   if (reason === "not_found") return "That post was not found on the connected Instagram account.";
-  if (reason === "missing_disclosure") return "The caption needs “Paid partnership with Leader Health.”";
+  if (reason === "missing_disclosure") return "The caption needs #ad.";
+  if (reason === "missing_tag" && facebookFormat(format)) return `Tag Leader Health or add ${FACEBOOK_PAGE_URL}. At least one is required so the post can track.`;
   if (reason === "missing_tag") return "The caption needs @myleaderhealth so the post can track.";
   if (reason === "missing_link") return "The caption needs your tracking link. A link in your bio is not enough.";
   return "Instagram could not be reached. Ask an admin to check the link.";
+}
+
+export function connectedLinkStaysWithAffiliate(verificationNote: string) {
+  return verificationNote === verificationFailureNote("not_found")
+    || verificationNote === verificationFailureNote("missing_tag")
+    || verificationNote === verificationFailureNote("missing_tag", "facebook_post")
+    || verificationNote === verificationFailureNote("missing_disclosure")
+    || verificationNote === verificationFailureNote("missing_link")
+    || verificationNote === verificationFailureNote("unavailable");
+}
+
+export function liveHistoryLabel(format: string | null, caption: string) {
+  if (facebookFormat(format)) return "Live on Facebook";
+  if (captionHasBrandTag(caption)) return "Live. @myleaderhealth found";
+  const platform = formatPlatform(postFormat(format));
+  return platform ? `Live on ${platform}` : "Live";
 }
 
 export function postMetricFields(metrics: PostMetrics): PostMetrics {
@@ -393,7 +426,7 @@ const NEVER_STORED: Record<string, readonly (typeof SHOWN_METRIC_KEYS)[number][]
 function metricNetwork(format: PostFormat | null) {
   if (format === "tiktok") return "tiktok";
   if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "facebook_story") return "facebook";
-  if (format === "youtube_short" || format === "youtube_video") return "youtube";
+  if (format === "youtube_short" || format === "youtube_video" || format === "youtube_post") return "youtube";
   return "instagram";
 }
 
@@ -403,7 +436,7 @@ export function metricLines(metrics: PostMetrics, empty = "Not available from In
 
 export function metricLinesForFormat(metrics: PostMetrics, format: PostFormat | null) {
   const network = metricNetwork(format);
-  const unavailable = network === "instagram" ? "Not available from Instagram" : "Not available yet";
+  const unavailable = "—";
   const never = new Set(NEVER_STORED[network] ?? []);
   return SHOWN_METRIC_KEYS.map((key) => ({
     label: METRIC_LABELS[key],
@@ -417,11 +450,21 @@ export function metricsOriginLabel(source: MetricsOrigin | null, recordedAt: str
   return "";
 }
 
-export function metricsAreStale(checkedAt: string | null, now = Date.now()) {
-  if (!checkedAt) return true;
-  const time = Date.parse(checkedAt);
-  if (Number.isNaN(time)) return true;
-  return now - time >= METRICS_STALE_MS;
+export type { LiveMetricView };
+export { applyLiveMetricTick };
+
+export type MetricRefreshCandidate = {
+  publicationStatus: PublicationStatus | null;
+  format: PostFormat | null;
+  instagramMediaId: string | null;
+  tiktokVideoId: string | null;
+  postUrl: string | null;
+};
+
+export function postsDueForMetricRefresh<T extends MetricRefreshCandidate>(posts: readonly T[], limit: number) {
+  return posts
+    .filter((post) => post.publicationStatus === "tracking_active" && !storyFormat(post.format) && (Boolean(post.instagramMediaId) || Boolean(post.tiktokVideoId) || Boolean(post.postUrl)))
+    .slice(0, Math.max(0, limit));
 }
 
 export function contentFilePath(path: string) {
@@ -613,7 +656,7 @@ function submissionFrom(id: string, data: DocumentData | undefined): ContentSubm
     agreementId: typeof data.agreementId === "string" && !data.agreementId.includes("/") ? data.agreementId.slice(0, 128) : "",
     agreementLabel: typeof data.agreementLabel === "string" ? data.agreementLabel.trim().slice(0, 200) : "",
     postingMonth: typeof data.postingMonth === "string" && /^\d{4}-\d{2}$/.test(data.postingMonth) ? data.postingMonth : "",
-    agreementSlot: Number.isInteger(data.agreementSlot) && (data.agreementSlot as number) >= 1 && (data.agreementSlot as number) <= 20 ? (data.agreementSlot as number) : null,
+    agreementSlot: postSlotNumber(data.agreementSlot),
     agreementPlatform: typeof data.agreementPlatform === "string" ? data.agreementPlatform : "",
     agreementPostType: typeof data.agreementPostType === "string" ? data.agreementPostType : "",
     offerKind: typeof data.offerKind === "string" ? data.offerKind : "",
@@ -722,11 +765,11 @@ function blankMetrics() {
   return postMetricFields({ likes: null, comments: null, shares: null, saves: null, reach: null, views: null });
 }
 
-async function preparedCaption(code: string, value: unknown) {
+async function preparedCaption(code: string, value: unknown, format?: string | null) {
   if (!(await agreementAccepted(code))) throw new PostReviewError("invalid");
   const caption = captionText(value);
   if (!caption) throw new PostReviewError("invalid");
-  const issue = captionIssue(caption);
+  const issue = captionIssue(caption, format);
   if (issue) throw new PostReviewError(issue);
   return caption;
 }
@@ -771,9 +814,9 @@ export async function submitContentPost(input: { code: string; caption: unknown;
 export async function reviseContentPost(input: { id: string; code: string; caption: unknown; file: File | null }) {
   const code = normalizeAffiliateCode(input.code);
   if (!code) throw new PostReviewError("invalid");
-  const caption = await preparedCaption(code, input.caption);
   const file = input.file && input.file.size > 0 ? input.file : null;
   const post = await requireOwned(input.id, code);
+  const caption = await preparedCaption(code, input.caption, post.format);
   if (!nextContentStatus(post.contentStatus, "revise")) throw new PostReviewError("status");
   const stored = file ? await savePostFile(code, post.id, file) : null;
   const files = stored ? filesAfterLegacyUpload(post, stored) : knownFiles(post);
@@ -1031,8 +1074,8 @@ export async function submitContentBatch(input: { code: string; posts: BatchPost
   const db = requireDb();
   const ready: { caption: string; existing: ContentSubmission | null; item: BatchPostInput }[] = [];
   for (const item of input.posts) {
-    const caption = await preparedCaption(code, item.caption);
     const existing = await ownedBatchPost(item.id, code, ["draft", "submitted", "revision_requested"]);
+    const caption = await preparedCaption(code, item.caption, item.format ?? existing?.format ?? null);
     const offerId = existing?.offerId || item.offerId.trim();
     if (existing?.offerId && item.offerId.trim() && item.offerId.trim() !== existing.offerId) throw new PostReviewError("offer");
     if (existing && !existing.offerId && item.offerId.trim()) throw new PostReviewError("offer");
@@ -1078,13 +1121,13 @@ export async function submitContentBatch(input: { code: string; posts: BatchPost
       .map((post) => post.agreementSlot as number);
     const chosen = ready.map((entry) => entry.item.agreementSlot);
     if (new Set(chosen).size !== chosen.length) throw new PostReviewError("requirement");
-    const kinds = campaignContentKinds(record);
+    const kinds = campaignSlotPlan(record);
     for (const entry of ready) {
       const date = proposedPublishDate(entry.item.proposedPublishOn);
       const issue = campaignPostIssue({
         startsOn: record.startsOn,
         endsOn: record.endsOn,
-        postsRequired: record.postsRequired,
+        postsRequired: kinds.length || record.postsRequired,
         proposedOn: date,
         platform: entry.item.agreementPlatform,
         type: entry.item.agreementPostType,
@@ -1098,11 +1141,23 @@ export async function submitContentBatch(input: { code: string; posts: BatchPost
     campaignMode = true;
   }
   if (!offerBatch && !campaignMode) {
-    const period = (input.postingMonth ?? "").trim();
+    const filed = ready.length === 1 ? ready[0].existing : null;
+    const filing = keptAgreementFiling(filed, {
+      postingMonth: (input.postingMonth ?? "").trim(),
+      agreementSlot: ready[0]?.item.agreementSlot ?? null,
+      agreementPlatform: ready[0]?.item.agreementPlatform ?? "",
+      agreementPostType: ready[0]?.item.agreementPostType ?? "",
+    });
+    if (ready[0]) {
+      ready[0].item.agreementSlot = filing.agreementSlot;
+      ready[0].item.agreementPlatform = filing.agreementPlatform;
+      ready[0].item.agreementPostType = filing.agreementPostType;
+    }
+    const period = filing.postingMonth;
     const slot = postedUnder.months.find((month) => month.period === period);
     if (!slot) throw new PostReviewError("month");
     for (const entry of ready) {
-      const date = proposedPublishDate(entry.item.proposedPublishOn);
+      const date = proposedPublishDate(entry.item.proposedPublishOn) || entry.existing?.proposedPublishOn || "";
       if (!date || date.slice(0, 7) !== slot.period) throw new PostReviewError("date");
     }
     const savedPosts = await loadContentSubmissions(code);
@@ -1118,9 +1173,12 @@ export async function submitContentBatch(input: { code: string; posts: BatchPost
       postedUnder.id,
       slot.period,
       postedUnder.postTotal,
+      postedUnder.mix,
     ).find((item) => item.number === chosen);
     const occupant = row?.post && !exclude.has(row.post.id) ? row.post : null;
     if (!row || occupant) throw new PostReviewError("requirement");
+    const slotIssue = slotKindIssue(row, ready[0].item.agreementPlatform, ready[0].item.agreementPostType, ready[0].item.format);
+    if (slotIssue) throw new PostReviewError(slotIssue);
     if (postedUnder.mix.length > 0) {
       const chosenKind = ready[0].item;
       const kind = postedUnder.mix.find((item) => item.platform === chosenKind.agreementPlatform && item.type === chosenKind.agreementPostType);
@@ -1401,19 +1459,22 @@ async function finishVerification(id: string, code: string, url: string) {
       return "verification_failed" as const;
     }
     const posts = (await Promise.all(pages.map((page) => fetchInstagramMedia(page)))).flat();
-    const match = matchInstagramPost(url, code, posts);
+    const saved = await loadContentSubmission(id);
+    const match = matchInstagramPost(url, code, posts, saved?.caption ?? "");
     if (!match.ok) {
       await ref.update({ publicationStatus: "verification_failed", verificationNote: verificationFailureNote(match.reason), instagramMediaId: null });
+      return "verification_failed" as const;
+    }
+    const media = await instagramDirectRead(pages, match.mediaId);
+    if (!media) {
+      await ref.update({ publicationStatus: "verification_failed", verificationNote: verificationFailureNote("unavailable"), instagramMediaId: null });
       return "verification_failed" as const;
     }
     await ref.update({
       publicationStatus: "tracking_active",
       verificationNote: null,
       instagramMediaId: match.mediaId,
-      ...match.metrics,
-      metricsSource: "automatic",
-      metricsRecordedAt: new Date(),
-      metricsCheckedAt: new Date(),
+      ...importedMetrics(media),
       deliverableHoldStartedAt: new Date(),
       deliverableRecheckedAt: FieldValue.delete(),
       deliverableForfeitedAt: FieldValue.delete(),
@@ -1448,13 +1509,14 @@ export async function submitLiveInstagramUrl(input: { id: string; code: string; 
     verificationNote: null,
     instagramMediaId: FieldValue.delete(),
     tiktokVideoId: FieldValue.delete(),
-    ...(post.publishedAt ? {} : { publishedAt: new Date() }),
+    ...livePublicationFields(post),
     ...(fixingLive ? {} : { liveFixNote: FieldValue.delete() }),
   });
   let publicationStatus: "verification_pending" | "verification_failed" | "tracking_active";
   if (post.format === "tiktok") publicationStatus = await finishTikTokVerification(post.id, code, url);
   else if (post.format === "facebook_post" || post.format === "facebook_reel" || post.format === "facebook_video") publicationStatus = await finishFacebookVerification(post.id, code, url);
   else if (post.format === "youtube_short" || post.format === "youtube_video") publicationStatus = await finishYouTubeVerification(post.id, code, url);
+  else if (post.format === "youtube_post") publicationStatus = await finishYouTubeCommunityVerification(post.id, code, url);
   else if (awaitsManualLinkCheck(post.format)) publicationStatus = "verification_pending";
   else publicationStatus = await finishVerification(post.id, code, url);
   if (fixingLive && publicationStatus === "tracking_active") {
@@ -1494,16 +1556,40 @@ export async function markContentChecked(id: string) {
   return post;
 }
 
+async function instagramDirectRead(pages: Awaited<ReturnType<typeof instagramPages>>, mediaId: string) {
+  for (const page of pages) {
+    const media = await readInstagramMedia(page, mediaId);
+    if (media) return media;
+  }
+  return null;
+}
+
+async function facebookDirectCounts(pages: Parameters<typeof readFacebookPost>[0][], postId: string): Promise<TrackedCounts | null> {
+  for (const page of pages) {
+    const read = await readFacebookPost(page, postId);
+    const counts = read ? trackedCounts(read) : null;
+    if (counts) return counts;
+  }
+  return null;
+}
+
+async function tiktokDirectCounts(connection: TikTokConnectionSecret, videoId: string): Promise<TrackedCounts | null> {
+  const queried = await queryTikTokVideos(connection, [videoId]);
+  const video = queried.find((item) => item.id === videoId);
+  return video ? trackedCounts(video) : null;
+}
+
 async function writeFreshMetrics(post: ContentSubmission) {
   try {
     if (post.format === "tiktok") return await writeTikTokPostMetrics(post);
     if (post.format === "facebook_post" || post.format === "facebook_reel" || post.format === "facebook_video") return await writeFacebookPostMetrics(post);
     if (post.format === "youtube_short" || post.format === "youtube_video") return await writeYouTubePostMetrics(post);
+    if (post.format === "youtube_post") return await writeYouTubeCommunityMetrics(post);
     if (awaitsManualLinkCheck(post.format)) return false;
     return await writeInstagramPostMetrics(post);
   } catch (error) {
     if (error instanceof SocialError && error.code === "expired") {
-      const network = post.format === "tiktok" ? "tiktok" : post.format === "youtube_short" || post.format === "youtube_video" ? "youtube" : "facebook";
+      const network = post.format === "tiktok" ? "tiktok" : post.format === "youtube_short" || post.format === "youtube_video" || post.format === "youtube_post" ? "youtube" : "facebook";
       await markSocialReconnect(post.code, network, true);
       return false;
     }
@@ -1533,7 +1619,8 @@ async function finishTikTokVerification(id: string, code: string, url: string) {
     if (!connection) return "verification_pending" as const;
     const current = await currentTikTokConnection(connection);
     const videos = await fetchTikTokPosts(current);
-    const match = selectTikTokUpdate({ videoId: null, postUrl: url, videos });
+    const resolved = await resolveTikTokVideoUrl(url);
+    const match = selectTikTokUpdate({ videoId: null, postUrl: resolved ?? url, videos });
     if (!match) {
       await ref.update({ publicationStatus: "verification_failed", verificationNote: verificationFailureNote("not_found"), tiktokVideoId: null });
       await markSocialReconnect(code, "tiktok", false);
@@ -1544,18 +1631,24 @@ async function finishTikTokVerification(id: string, code: string, url: string) {
       await markSocialReconnect(code, "tiktok", false);
       return "verification_failed" as const;
     }
+    const saved = await loadContentSubmission(id);
+    if (!captionHasAd(match.video.caption) && !captionHasAd(saved?.caption ?? "")) {
+      await ref.update({ publicationStatus: "verification_failed", verificationNote: verificationFailureNote("missing_disclosure"), tiktokVideoId: match.videoId });
+      await markSocialReconnect(code, "tiktok", false);
+      return "verification_failed" as const;
+    }
+    const counts = await tiktokDirectCounts(current, match.videoId);
+    if (!counts) {
+      await ref.update({ publicationStatus: "verification_failed", verificationNote: verificationFailureNote("unavailable"), tiktokVideoId: match.videoId });
+      await markSocialReconnect(code, "tiktok", false);
+      return "verification_failed" as const;
+    }
     await ref.update({
       publicationStatus: "tracking_active",
       verificationNote: null,
+      postUrl: resolved ?? url,
       tiktokVideoId: match.videoId,
-      ...importedMetrics({
-        likes: match.video.likes,
-        comments: match.video.comments,
-        shares: match.video.shares,
-        saves: null,
-        reach: null,
-        views: match.video.impressions,
-      }),
+      ...importedMetrics(counts),
       deliverableHoldStartedAt: new Date(),
       deliverableRecheckedAt: FieldValue.delete(),
       deliverableForfeitedAt: FieldValue.delete(),
@@ -1580,30 +1673,66 @@ async function finishFacebookVerification(id: string, code: string, url: string)
   try {
     const secrets = await loadConnectionSecrets(code);
     const pages = secrets.flatMap((secret) => (secret.network === "facebook" ? secret.pages : []));
-    if (pages.length === 0) return "verification_pending" as const;
-    const posts = (await Promise.all(pages.map((page) => facebookPagePosts(page)))).flat();
-    const match = selectFacebookUpdate({ postUrl: url, posts });
+    const profile = facebookProfileLogin(secrets);
+    if (pages.length === 0 && !profile) return "verification_pending" as const;
+    const pagePosts = pages.length === 0 ? [] : (await Promise.all(pages.map((page) => facebookPagePosts(page)))).flat();
+    const profilePosts = profile ? await facebookProfileFeed(profile) : [];
+    const posts = [...pagePosts, ...profilePosts];
+    const savedForMatch = await loadContentSubmission(id);
+    const lookupUrl = (await resolveFacebookWatchUrl(url)) ?? url;
+    const match = selectFacebookUpdate({ postUrl: lookupUrl, posts }) ?? selectFacebookCaption({ caption: savedForMatch?.caption ?? "", posts });
     if (!match) {
+      const profiles = pages.length === 0 ? [true] : await Promise.all(pages.map((page) => facebookAccountIsProfile(page)));
+      if (profiles.every(Boolean)) {
+        const saved = await loadContentSubmission(id);
+        const caption = saved?.caption ?? "";
+        if (!captionHasFacebookChoice(caption)) {
+          await ref.update({ publicationStatus: "verification_failed", verificationNote: verificationFailureNote("missing_tag", "facebook_post") });
+          await markSocialReconnect(code, "facebook", false);
+          return "verification_failed" as const;
+        }
+        if (!captionHasAd(caption)) {
+          await ref.update({ publicationStatus: "verification_failed", verificationNote: verificationFailureNote("missing_disclosure") });
+          await markSocialReconnect(code, "facebook", false);
+          return "verification_failed" as const;
+        }
+        await ref.update({
+          publicationStatus: "tracking_active",
+          verificationNote: null,
+          deliverableHoldStartedAt: new Date(),
+          deliverableRecheckedAt: FieldValue.delete(),
+          deliverableForfeitedAt: FieldValue.delete(),
+          deliverableForfeitNote: FieldValue.delete(),
+        });
+        await markSocialReconnect(code, "facebook", false);
+        return "tracking_active" as const;
+      }
       await ref.update({ publicationStatus: "verification_failed", verificationNote: verificationFailureNote("not_found") });
       await markSocialReconnect(code, "facebook", false);
       return "verification_failed" as const;
     }
-    if (!captionHasBrandTag(match.caption)) {
-      await ref.update({ publicationStatus: "verification_failed", verificationNote: verificationFailureNote("missing_tag") });
+    if (!captionHasFacebookChoice(match.caption, match.tagIds ?? [])) {
+      await ref.update({ publicationStatus: "verification_failed", verificationNote: verificationFailureNote("missing_tag", "facebook_post") });
+      await markSocialReconnect(code, "facebook", false);
+      return "verification_failed" as const;
+    }
+    const saved = savedForMatch ?? await loadContentSubmission(id);
+    if (!captionHasAd(match.caption) && !captionHasAd(saved?.caption ?? "")) {
+      await ref.update({ publicationStatus: "verification_failed", verificationNote: verificationFailureNote("missing_disclosure") });
+      await markSocialReconnect(code, "facebook", false);
+      return "verification_failed" as const;
+    }
+    const fromProfile = profilePosts.some((post) => post.id === match.id);
+    const counts = (fromProfile ? trackedCounts(match) : await facebookDirectCounts(pages, match.id)) ?? trackedCounts(match);
+    if (!counts) {
+      await ref.update({ publicationStatus: "verification_failed", verificationNote: verificationFailureNote("unavailable") });
       await markSocialReconnect(code, "facebook", false);
       return "verification_failed" as const;
     }
     await ref.update({
       publicationStatus: "tracking_active",
       verificationNote: null,
-      ...importedMetrics({
-        likes: match.likes,
-        comments: match.comments,
-        shares: match.shares,
-        saves: null,
-        reach: match.reach,
-        views: match.impressions,
-      }),
+      ...importedMetrics(counts),
       deliverableHoldStartedAt: new Date(),
       deliverableRecheckedAt: FieldValue.delete(),
       deliverableForfeitedAt: FieldValue.delete(),
@@ -1619,6 +1748,27 @@ async function finishFacebookVerification(id: string, code: string, url: string)
   }
 }
 
+function facebookProfileLogin(secrets: Awaited<ReturnType<typeof loadConnectionSecrets>>) {
+  for (const secret of secrets) {
+    if (secret.network !== "facebook" || !secret.profileAccessToken || !secret.profileAccountId) continue;
+    return {
+      accountId: secret.profileAccountId,
+      accountName: secret.profileAccountName || secret.profileAccountId,
+      accessToken: secret.profileAccessToken,
+    };
+  }
+  return null;
+}
+
+async function facebookProfileFeed(profile: { accountId: string; accountName: string; accessToken: string }) {
+  try {
+    return await fetchFacebookProfilePosts(profile);
+  } catch (error) {
+    if (error instanceof SocialError && error.code === "expired") throw error;
+    return [];
+  }
+}
+
 async function facebookPagePosts(page: Parameters<typeof fetchFacebookPosts>[0]) {
   const [feed, videos] = await Promise.all([
     fetchFacebookPosts(page).catch((error) => {
@@ -1631,6 +1781,72 @@ async function facebookPagePosts(page: Parameters<typeof fetchFacebookPosts>[0])
     }),
   ]);
   return [...feed, ...videos];
+}
+
+function youtubeCommunityId(url: string) {
+  const canonical = youtubeCommunityUrl(url);
+  if (!canonical) return null;
+  return new URL(canonical).pathname.split("/").filter(Boolean)[1] ?? null;
+}
+
+async function finishYouTubeCommunityVerification(id: string, code: string, url: string) {
+  const ref = requireDb().collection("contentSubmissions").doc(id);
+  const postId = youtubeCommunityId(url);
+  if (!postId) return "verification_pending" as const;
+  try {
+    const secrets = await loadConnectionSecrets(code);
+    const connection = secrets.find((item): item is YouTubeConnectionSecret => item.network === "youtube");
+    if (!connection) return "verification_pending" as const;
+    const current = await currentYouTubeConnection(connection);
+    const community = await readYouTubeCommunityPost(current.accessToken, postId);
+    if (!community) {
+      await markSocialReconnect(code, "youtube", false);
+      return "verification_pending" as const;
+    }
+    if (!captionHasBrandTag(community.caption)) {
+      await ref.update({ publicationStatus: "verification_failed", verificationNote: verificationFailureNote("missing_tag") });
+      await markSocialReconnect(code, "youtube", false);
+      return "verification_failed" as const;
+    }
+    const saved = await loadContentSubmission(id);
+    if (!captionHasAd(community.caption) && !captionHasAd(saved?.caption ?? "")) {
+      await ref.update({ publicationStatus: "verification_failed", verificationNote: verificationFailureNote("missing_disclosure") });
+      await markSocialReconnect(code, "youtube", false);
+      return "verification_failed" as const;
+    }
+    await ref.update({
+      publicationStatus: "tracking_active",
+      verificationNote: null,
+      ...importedMetrics({ likes: null, comments: null, shares: null, saves: null, reach: null, views: null }),
+      deliverableHoldStartedAt: new Date(),
+      deliverableRecheckedAt: FieldValue.delete(),
+      deliverableForfeitedAt: FieldValue.delete(),
+      deliverableForfeitNote: FieldValue.delete(),
+    });
+    await markSocialReconnect(code, "youtube", false);
+    return "tracking_active" as const;
+  } catch (error) {
+    if (error instanceof SocialError && error.code === "expired") await markSocialReconnect(code, "youtube", true);
+    await ref.update({ publicationStatus: "verification_pending", verificationNote: verificationFailureNote("not_connected") });
+    if (!(error instanceof SocialError)) console.error("[affiliate] youtube community post check failed", error instanceof Error ? error.message : "unknown");
+    return "verification_pending" as const;
+  }
+}
+
+async function writeYouTubeCommunityMetrics(post: ContentSubmission) {
+  const postId = post.postUrl ? youtubeCommunityId(post.postUrl) : null;
+  if (!postId) return false;
+  const secrets = await loadConnectionSecrets(post.code);
+  const connection = secrets.find((item): item is YouTubeConnectionSecret => item.network === "youtube");
+  if (!connection) {
+    await requireDb().collection("contentSubmissions").doc(post.id).update(connectionMissedCheck());
+    return false;
+  }
+  const current = await currentYouTubeConnection(connection);
+  await readYouTubeCommunityPost(current.accessToken, postId);
+  await requireDb().collection("contentSubmissions").doc(post.id).update({ metricsCheckedAt: new Date() });
+  await markSocialReconnect(post.code, "youtube", false);
+  return false;
 }
 
 async function finishYouTubeVerification(id: string, code: string, url: string) {
@@ -1653,6 +1869,12 @@ async function finishYouTubeVerification(id: string, code: string, url: string) 
     }
     if (!captionHasBrandTag(video.caption)) {
       await ref.update({ publicationStatus: "verification_failed", verificationNote: verificationFailureNote("missing_tag") });
+      await markSocialReconnect(code, "youtube", false);
+      return "verification_failed" as const;
+    }
+    const saved = await loadContentSubmission(id);
+    if (!captionHasAd(video.caption) && !captionHasAd(saved?.caption ?? "")) {
+      await ref.update({ publicationStatus: "verification_failed", verificationNote: verificationFailureNote("missing_disclosure") });
       await markSocialReconnect(code, "youtube", false);
       return "verification_failed" as const;
     }
@@ -1686,25 +1908,24 @@ async function writeFacebookPostMetrics(post: ContentSubmission) {
   if (!post.postUrl) return false;
   const secrets = await loadConnectionSecrets(post.code);
   const pages = secrets.flatMap((secret) => (secret.network === "facebook" ? secret.pages : []));
-  if (pages.length === 0) {
+  const profile = facebookProfileLogin(secrets);
+  if (pages.length === 0 && !profile) {
     await requireDb().collection("contentSubmissions").doc(post.id).update(connectionMissedCheck());
     return false;
   }
-  const posts = (await Promise.all(pages.map((page) => facebookPagePosts(page)))).flat();
-  const match = selectFacebookUpdate({ postUrl: post.postUrl, posts });
-  if (!match) {
+  const pagePosts = pages.length === 0 ? [] : (await Promise.all(pages.map((page) => facebookPagePosts(page)))).flat();
+  const profilePosts = profile ? await facebookProfileFeed(profile) : [];
+  const posts = [...pagePosts, ...profilePosts];
+  const lookupUrl = (await resolveFacebookWatchUrl(post.postUrl)) ?? post.postUrl;
+  const match = selectFacebookUpdate({ postUrl: lookupUrl, posts }) ?? selectFacebookCaption({ caption: post.caption, posts });
+  const fromProfile = match ? profilePosts.some((item) => item.id === match.id) : false;
+  const counts = !match ? null : (fromProfile ? trackedCounts(match) : await facebookDirectCounts(pages, match.id)) ?? trackedCounts(match);
+  if (!counts) {
     await requireDb().collection("contentSubmissions").doc(post.id).update({ metricsCheckedAt: new Date() });
     await markSocialReconnect(post.code, "facebook", false);
     return false;
   }
-  await requireDb().collection("contentSubmissions").doc(post.id).update(importedMetrics({
-    likes: match.likes,
-    comments: match.comments,
-    shares: match.shares,
-    saves: null,
-    reach: match.reach,
-    views: match.impressions,
-  }));
+  await requireDb().collection("contentSubmissions").doc(post.id).update(importedMetrics(counts));
   await markSocialReconnect(post.code, "facebook", false);
   return true;
 }
@@ -1746,27 +1967,29 @@ async function writeTikTokPostMetrics(post: ContentSubmission) {
     return false;
   }
   const current = await currentTikTokConnection(connection);
+  const resolvedUrl = post.postUrl ? await resolveTikTokVideoUrl(post.postUrl) : null;
+  const postUrl = resolvedUrl ?? post.postUrl;
   const savedVideos = await loadTikTokVideos(current, post.tiktokVideoId);
-  const saved = selectTikTokUpdate({ videoId: post.tiktokVideoId, postUrl: post.postUrl, videos: savedVideos });
-  const savedMatchesLink = Boolean(saved && (!post.postUrl || samePublishedPost(post.postUrl, saved.video.permalink)));
+  const saved = selectTikTokUpdate({ videoId: post.tiktokVideoId, postUrl, videos: savedVideos });
+  const savedMatchesLink = Boolean(saved && (!postUrl || samePublishedPost(postUrl, saved.video.permalink)));
   const videos = savedMatchesLink ? savedVideos : await fetchTikTokPosts(current);
-  const match = savedMatchesLink ? saved : selectTikTokUpdate({ videoId: null, postUrl: post.postUrl, videos });
+  const match = savedMatchesLink ? saved : selectTikTokUpdate({ videoId: null, postUrl, videos });
   const ref = requireDb().collection("contentSubmissions").doc(post.id);
   if (!match) {
     await ref.update({ metricsCheckedAt: new Date() });
     await markSocialReconnect(post.code, "tiktok", false);
     return false;
   }
+  const counts = await tiktokDirectCounts(current, match.videoId);
+  if (!counts) {
+    await ref.update({ metricsCheckedAt: new Date() });
+    await markSocialReconnect(post.code, "tiktok", false);
+    return false;
+  }
   await ref.update({
     tiktokVideoId: match.videoId,
-    ...importedMetrics({
-      likes: match.video.likes,
-      comments: match.video.comments,
-      shares: match.video.shares,
-      saves: null,
-      reach: null,
-      views: match.video.impressions,
-    }),
+    ...(resolvedUrl ? { postUrl: resolvedUrl } : {}),
+    ...importedMetrics(counts),
   });
   await markSocialReconnect(post.code, "tiktok", false);
   return true;
@@ -1810,9 +2033,14 @@ async function writeInstagramPostMetrics(post: ContentSubmission) {
     await requireDb().collection("contentSubmissions").doc(post.id).update({ metricsCheckedAt: new Date() });
     return false;
   }
+  const media = await instagramDirectRead(pages, match.mediaId);
+  if (!media || !storedMediaMatchesLink(post.postUrl, media.permalink)) {
+    await requireDb().collection("contentSubmissions").doc(post.id).update({ metricsCheckedAt: new Date() });
+    return false;
+  }
   await requireDb().collection("contentSubmissions").doc(post.id).update({
     instagramMediaId: match.mediaId,
-    ...importedMetrics(match.metrics),
+    ...importedMetrics(media),
   });
   await markSocialReconnect(post.code, "facebook", false);
   return true;
@@ -1929,11 +2157,59 @@ export async function applyMetricChange(input: { id: string; views: unknown; lik
   return post;
 }
 
+export async function refreshPostMetricsNow(input: { id: string; code: string }): Promise<LiveMetricView | null> {
+  try {
+    const code = normalizeAffiliateCode(input.code);
+    if (!code) return null;
+    const post = await requireOwned(input.id, code);
+    if (post.publicationStatus !== "tracking_active" || post.metricsSource !== "automatic") return null;
+    if (!(await writeFreshMetrics(post))) return null;
+    const fresh = await requireOwned(input.id, code);
+    forgetAffiliateMemo([`submissions:${code}`, "submissions:all"]);
+    return {
+      metrics: metricLinesForFormat(fresh, fresh.format),
+      metricsNote: metricsOriginLabel(fresh.metricsSource, fresh.metricsRecordedAt),
+    };
+  } catch (error) {
+    console.error("[affiliate] post metrics refresh failed", error instanceof Error ? error.message : "unknown");
+    return null;
+  }
+}
+
+export async function refreshOwnedLiveMetrics(code: string): Promise<LivePostCounts[] | null> {
+  try {
+    const normalized = normalizeAffiliateCode(code);
+    if (!normalized) return null;
+    const posts = await loadContentSubmissions(normalized);
+    const due = postsDueForMetricRefresh(posts, 40).filter((post) => post.metricsSource === "automatic");
+    const updated: LivePostCounts[] = [];
+    for (const post of due) {
+      try {
+        if (!(await writeFreshMetrics(post))) continue;
+        const fresh = await requireOwned(post.id, normalized);
+        updated.push({
+          id: fresh.id,
+          views: fresh.views,
+          likes: fresh.likes,
+          comments: fresh.comments,
+          shares: fresh.shares,
+          saves: fresh.saves,
+        });
+      } catch (error) {
+        console.error("[affiliate] post metrics refresh failed", error instanceof Error ? error.message : "unknown");
+      }
+    }
+    if (updated.length > 0) forgetAffiliateMemo([`submissions:${normalized}`, "submissions:all"]);
+    return updated;
+  } catch (error) {
+    console.error("[affiliate] post metrics refresh failed", error instanceof Error ? error.message : "unknown");
+    return null;
+  }
+}
+
 export async function refreshDueMetrics(code?: string, limit = 8) {
   const posts = code ? await loadContentSubmissions(code) : await loadContentSubmissions();
-  const due = posts
-    .filter((post) => post.publicationStatus === "tracking_active" && (Boolean(post.instagramMediaId) || Boolean(post.tiktokVideoId) || Boolean(post.postUrl)) && metricsAreStale(post.metricsCheckedAt))
-    .slice(0, limit);
+  const due = postsDueForMetricRefresh(posts, limit);
   let updated = 0;
   for (const post of due) {
     try {

@@ -15,12 +15,12 @@ const steps = {
     ],
   },
   facebook: {
-    title: "Connect a Facebook Page",
+    title: "Connect Facebook",
     lines: [
-      "A Facebook window opens. Continue as yourself.",
-      "The first screen shows your name and picture. Continue.",
-      "On the next screen, allow access to your Page.",
-      "Leader Health reads that Page's posts and stats: views, likes, comments, and shares. Leader Health does not post for you.",
+      "A Facebook window opens. Sign in with the Facebook account that manages your Page.",
+      "Continue as yourself.",
+      "Allow access to the Page you post on. Leader Health connects that Page.",
+      "Leader Health reads views, likes, comments, and shares from posts on that Page. A profile post can be marked live. Views import when that post is published on the Page. Leader Health does not post for you.",
     ],
   },
   tiktok: {

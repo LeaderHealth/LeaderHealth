@@ -16,6 +16,7 @@ export type SocialPost = {
   accountId: string;
   accountName: string;
   caption: string;
+  tagIds?: readonly string[];
   links: readonly string[];
   permalink: string;
   createdAt: string;
@@ -63,7 +64,7 @@ export function samePublishedPost(left: string | null, right: string | null) {
   const a = canonicalPostUrl(left);
   const b = canonicalPostUrl(right);
   if (a && b && a === b) return true;
-  const videoId = (value: string) => value.match(/\/video\/(\d{8,30})/)?.[1] ?? null;
+  const videoId = (value: string) => value.match(/\/(?:video|photo)\/(\d{8,30})/)?.[1] ?? null;
   const leftId = videoId(left);
   const rightId = videoId(right);
   return Boolean(leftId && leftId === rightId);
@@ -109,10 +110,13 @@ export function facebookLinkToken(value: string) {
     return null;
   }
   const query = url.searchParams.get("v") || url.searchParams.get("fbid") || url.searchParams.get("story_fbid") || "";
-  if (/^[0-9A-Za-z._-]{3,64}$/.test(query)) return query;
+  if (/^[0-9A-Za-z._-]{3,128}$/.test(query)) return query;
   const parts = url.pathname.split("/").filter(Boolean);
-  if (parts[0] === "reel" && parts[1]) return parts[1];
-  if ((parts[1] === "posts" || parts[1] === "videos") && parts[2]) return parts[2];
+  if ((parts[0] === "reel" || parts[0] === "reels") && parts[1]) return parts[1];
+  if ((parts[1] === "reel" || parts[1] === "reels") && parts[2]) return parts[2];
+  if (parts[0] === "groups" && parts[3]) return parts[3];
+  if ((parts[1] === "posts" || parts[1] === "videos") && parts[2]) return /^vb\.[0-9]+$/.test(parts[2]) && parts[3] ? parts[3] : parts[2];
+  if (parts[1] === "photos") return parts[parts.length - 1] ?? null;
   if (parts[0] === "share" && parts[2]) return parts[2];
   return null;
 }
@@ -126,6 +130,17 @@ export function selectFacebookUpdate(input: { postUrl: string; posts: readonly S
     if (post.id === token || post.id.endsWith(`_${token}`)) return true;
     return facebookLinkToken(post.permalink) === token;
   }) ?? null;
+}
+
+export function selectFacebookCaption(input: { caption: string; posts: readonly SocialPost[] }) {
+  const wanted = compactCaption(input.caption);
+  if (!wanted) return null;
+  const matches = input.posts.filter((post) => post.network === "facebook" && compactCaption(post.caption) === wanted);
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function compactCaption(value: string) {
+  return value.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 export function selectTikTokUpdate(input: { videoId: string | null; postUrl: string | null; videos: readonly SocialPost[] }) {

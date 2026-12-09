@@ -1,8 +1,15 @@
+import { AGREEMENT_PLATFORMS, AGREEMENT_POST_TYPES, type AgreementPlatform } from "./agreement-partnership";
 import { normalizeAffiliateCode } from "./code";
 import { publishDateValue } from "./format";
 
 export const CAMPAIGN_PLATFORMS = ["Instagram", "TikTok", "YouTube", "Facebook"] as const;
-export const CAMPAIGN_CONTENT_TYPES = ["Reel", "Video", "Image post", "Carousel", "Story"] as const;
+export const CAMPAIGN_CONTENT_TYPES = ["Reel", "Video", "Image post", "Carousel", "Story", "Post", "Short"] as const;
+
+export type CampaignPostMixItem = {
+  platform: string;
+  type: string;
+  count: number;
+};
 export const DEFAULT_CAMPAIGN_DISCLOSURE = "Paid partnership with Leader Health";
 export const DEFAULT_CAMPAIGN_LINK_INSTRUCTIONS = "A tracking link in the caption is not required.";
 export const REQUIRED_CAMPAIGN_TAG = "@myleaderhealth";
@@ -33,6 +40,7 @@ export type MarketingCampaignRecord = {
   platforms: string[];
   contentTypes: string[];
   postsRequired: number;
+  postMix: CampaignPostMixItem[];
   guidelines: string;
   disclosure: string;
   linkInstructions: string;
@@ -54,6 +62,7 @@ export type CampaignFlowInput = {
   platforms: unknown;
   contentTypes: unknown;
   posts: unknown;
+  postMix?: unknown;
   guidelines: unknown;
   disclosure: unknown;
   linkInstructions: unknown;
@@ -73,6 +82,7 @@ export type CampaignBrief = {
   platforms: string[];
   contentTypes: string[];
   postsRequired: number;
+  postMix: CampaignPostMixItem[];
   guidelines: string;
   disclosure: string;
   linkInstructions: string;
@@ -138,6 +148,7 @@ export function blankCampaignRecord(name: string): MarketingCampaignRecord {
     platforms: [],
     contentTypes: [],
     postsRequired: 0,
+    postMix: [],
     guidelines: "",
     disclosure: "",
     linkInstructions: "",
@@ -171,6 +182,57 @@ function postsCount(value: unknown) {
   const raw = typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : "";
   if (!/^\d+$/.test(raw)) return 0;
   return Math.min(100, Number(raw));
+}
+
+function mixWord(type: string, count: number) {
+  const word = type.toLowerCase();
+  if (count === 1) return word;
+  if (word === "story") return "stories";
+  return word.endsWith("s") ? word : `${word}s`;
+}
+
+export function campaignMixLine(items: readonly CampaignPostMixItem[]) {
+  const shown = items.filter((item) => item.count > 0);
+  if (shown.length === 0) return "Posts";
+  return shown.map((item) => `${item.count} ${item.platform} ${mixWord(item.type, item.count)}`).join(" and ");
+}
+
+export function parseCampaignMix(value: unknown): CampaignPostMixItem[] {
+  if (!Array.isArray(value)) return [];
+  const rows: CampaignPostMixItem[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const platform = (item as { platform?: unknown }).platform;
+    const type = (item as { type?: unknown }).type;
+    const count = (item as { count?: unknown }).count;
+    if (typeof platform !== "string" || !AGREEMENT_PLATFORMS.includes(platform as AgreementPlatform)) continue;
+    if (typeof type !== "string" || !AGREEMENT_POST_TYPES[platform as AgreementPlatform].includes(type)) continue;
+    if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > 100) continue;
+    const found = rows.find((row) => row.platform === platform && row.type === type);
+    if (found) found.count = Math.min(100, found.count + count);
+    else rows.push({ platform, type, count });
+  }
+  return [...rows].sort((left, right) => {
+    const platforms = AGREEMENT_PLATFORMS.indexOf(left.platform as AgreementPlatform) - AGREEMENT_PLATFORMS.indexOf(right.platform as AgreementPlatform);
+    if (platforms !== 0) return platforms;
+    return AGREEMENT_POST_TYPES[left.platform as AgreementPlatform].indexOf(left.type) - AGREEMENT_POST_TYPES[right.platform as AgreementPlatform].indexOf(right.type);
+  });
+}
+
+function mixPlatforms(mix: readonly CampaignPostMixItem[]) {
+  return CAMPAIGN_PLATFORMS.filter((platform) => mix.some((item) => item.platform === platform));
+}
+
+function mixTypes(mix: readonly CampaignPostMixItem[]) {
+  return CAMPAIGN_CONTENT_TYPES.filter((type) => mix.some((item) => item.type === type));
+}
+
+function mixTotal(mix: readonly CampaignPostMixItem[]) {
+  return mix.reduce((sum, item) => sum + item.count, 0);
+}
+
+function mixGap(platforms: readonly string[], mix: readonly CampaignPostMixItem[]) {
+  return platforms.filter((platform) => !mix.some((item) => item.platform === platform));
 }
 
 function paymentCents(value: unknown) {
@@ -214,9 +276,17 @@ export function campaignSendError(input: CampaignFlowInput) {
   const endsOn = optionalDay(input.endsOn);
   if (!startsOn) missing.push("a start date");
   if (!endsOn) missing.push("an end date");
-  if (picked(input.platforms, CAMPAIGN_PLATFORMS).length === 0) missing.push("a platform");
-  if (picked(input.contentTypes, CAMPAIGN_CONTENT_TYPES).length === 0) missing.push("a content type");
-  if (postsCount(input.posts) < 1) missing.push("the number of posts");
+  const platforms = picked(input.platforms, CAMPAIGN_PLATFORMS);
+  const explicit = Array.isArray(input.postMix);
+  const mix = explicit ? parseCampaignMix(input.postMix) : [];
+  if (platforms.length === 0) missing.push("a platform");
+  if (explicit) {
+    if (mix.length === 0 || mixGap(platforms, mix).length > 0) missing.push("a post on each platform");
+    else if (mixTotal(mix) > 100) missing.push("100 posts or fewer");
+  } else {
+    if (picked(input.contentTypes, CAMPAIGN_CONTENT_TYPES).length === 0) missing.push("a content type");
+    if (postsCount(input.posts) < 1) missing.push("the number of posts");
+  }
   if (!text(input.guidelines)) missing.push("guidelines");
   if (paymentCents(input.amount) == null) missing.push("a base payment");
   const rows = affiliateRows(input.affiliates);
@@ -234,6 +304,8 @@ export function campaignStepError(step: number, input: CampaignFlowInput) {
   const startsOn = optionalDay(input.startsOn);
   const endsOn = optionalDay(input.endsOn);
   const posts = postsCount(input.posts);
+  const explicit = Array.isArray(input.postMix);
+  const mix = explicit ? parseCampaignMix(input.postMix) : [];
   const amount = paymentCents(input.amount);
   const rows = affiliateRows(input.affiliates);
   if (step === 0) {
@@ -245,8 +317,14 @@ export function campaignStepError(step: number, input: CampaignFlowInput) {
     return "";
   }
   if (step === 1) {
-    if (picked(input.contentTypes, CAMPAIGN_CONTENT_TYPES).length === 0) return "Pick at least one content type.";
-    if (posts < 1) return "Posts required must be 1 or more.";
+    if (explicit) {
+      const selected = picked(input.platforms, CAMPAIGN_PLATFORMS);
+      if (mix.length === 0 || mixGap(selected, mix).length > 0) return "Add at least one post on each platform.";
+      if (mixTotal(mix) > 100) return "Posts required must be 100 or fewer.";
+    } else {
+      if (picked(input.contentTypes, CAMPAIGN_CONTENT_TYPES).length === 0) return "Pick at least one content type.";
+      if (posts < 1) return "Posts required must be 1 or more.";
+    }
     if (!text(input.guidelines)) return "Add guidelines so affiliates know what to make.";
     return "";
   }
@@ -273,6 +351,8 @@ export function readCampaignFlow(input: CampaignFlowInput, options?: { skipSendC
     return { error: "Enter campaign dates as YYYY-MM-DD, with the end on or after the start." };
   }
   const rows = affiliateRows(input.affiliates);
+  const explicit = Array.isArray(input.postMix);
+  const mix = explicit ? parseCampaignMix(input.postMix) : [];
   const amount = paymentCents(input.amount);
   const affiliatePay: CampaignAffiliatePay[] = [];
   for (const row of rows) {
@@ -288,9 +368,10 @@ export function readCampaignFlow(input: CampaignFlowInput, options?: { skipSendC
       goals: text(input.goals),
       assignedCodes: rows.map((row) => row.code),
       status: input.mode === "draft" ? "draft" : "sent",
-      platforms: picked(input.platforms, CAMPAIGN_PLATFORMS),
-      contentTypes: picked(input.contentTypes, CAMPAIGN_CONTENT_TYPES),
-      postsRequired: postsCount(input.posts),
+      platforms: explicit ? mixPlatforms(mix) : picked(input.platforms, CAMPAIGN_PLATFORMS),
+      contentTypes: explicit ? mixTypes(mix) : picked(input.contentTypes, CAMPAIGN_CONTENT_TYPES),
+      postsRequired: explicit ? mixTotal(mix) : postsCount(input.posts),
+      postMix: explicit ? mix : [],
       guidelines: text(input.guidelines),
       disclosure: text(input.disclosure),
       linkInstructions: text(input.linkInstructions),

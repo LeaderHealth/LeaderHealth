@@ -6,6 +6,7 @@ import { FilterDatePicker } from "@/components/affiliate/FilterDatePicker";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { FilterDropdown } from "@/components/affiliate/FilterDropdown";
 import { MediaExpand, MediaPreview } from "@/components/affiliate/MediaExpand";
+import { FACEBOOK_PAGE_URL } from "@/lib/affiliate/post-format";
 
 export type ReviewSlide = {
   index: number;
@@ -15,6 +16,7 @@ export type ReviewSlide = {
   caption: string;
   cover: boolean;
   disclosure: boolean;
+  ad: boolean;
   tagged: boolean;
   tracking: boolean;
   claims: string[];
@@ -401,8 +403,12 @@ export function PostReviewQueue({ posts, initialId, notice, view }: { posts: Rev
                     <p className="mt-2 text-[13px] text-brown">Required to request changes or decline. Saved replies:</p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <button type="button" className="text-[13px] underline underline-offset-4" onClick={() => addReply(selected.suggestedNote || "Please remove the treatment claim. We can’t make treatment claims in affiliate posts.")}>Treatment claim</button>
-                      <button type="button" className="text-[13px] underline underline-offset-4" onClick={() => addReply("Please add “Paid partnership with Leader Health” in the caption. A link in your bio is not enough.")}>Missing disclosure</button>
-                      <button type="button" className="text-[13px] underline underline-offset-4" onClick={() => addReply("Please tag @myleaderhealth in the caption. The post will not track without that tag.")}>Missing @myleaderhealth</button>
+                      <button type="button" className="text-[13px] underline underline-offset-4" onClick={() => addReply("Please add #ad in the caption.")}>Missing #ad</button>
+                      {/facebook/i.test(`${selected.platform} ${selected.kind}`) ? (
+                        <button type="button" className="text-[13px] underline underline-offset-4" onClick={() => addReply(`Please tag the Leader Health Facebook page, or add ${FACEBOOK_PAGE_URL}. The post will not track without that.`)}>Missing Facebook page</button>
+                      ) : (
+                        <button type="button" className="text-[13px] underline underline-offset-4" onClick={() => addReply("Please tag @myleaderhealth in the caption. The post will not track without that tag.")}>Missing @myleaderhealth</button>
+                      )}
                       <button type="button" className="text-[13px] underline underline-offset-4" onClick={() => addReply("Please resend the video as an MP4, MOV, or WebM under 200 MB. A video saved from TikTok is fine when it is an MP4. Photos need to be under 200 MB.")}>Media quality</button>
                     </div>
                   </div>

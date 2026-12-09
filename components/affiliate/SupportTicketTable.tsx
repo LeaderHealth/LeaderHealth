@@ -185,7 +185,7 @@ const sideCopy = {
 } as const;
 
 /** A support ticket list. Search, filters, and sort run in the browser and stay in the URL. */
-export function SupportTicketTable({ rows, base, now, side = "affiliate" }: { rows: SupportRow[]; base: string; now: number; side?: SupportSide }) {
+export function SupportTicketTable({ rows, base, now, side = "affiliate", children }: { rows: SupportRow[]; base: string; now: number; side?: SupportSide; children?: ReactNode }) {
   const copy = sideCopy[side];
   const canCreate = side === "affiliate";
   const params = useSearchParams();
@@ -317,7 +317,7 @@ export function SupportTicketTable({ rows, base, now, side = "affiliate" }: { ro
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-b-[28px]">
+      <div className={children ? "overflow-hidden" : "overflow-hidden rounded-b-[28px]"}>
         {shown.length ? (
           <>
             <div className={`hidden border-b border-ink/10 px-5 py-2 ${columns}`}>
@@ -370,6 +370,7 @@ export function SupportTicketTable({ rows, base, now, side = "affiliate" }: { ro
           </div>
         )}
       </div>
+      {children}
     </section>
   );
 }

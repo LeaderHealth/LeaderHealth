@@ -60,6 +60,7 @@ test("a missing share or save stays empty and is not counted", () => {
   assert.equal(boardPlatform("youtube_short", ""), "youtube");
   assert.equal(boardKind("youtube_short", 1, "youtube"), "Short");
   assert.equal(boardKind("youtube_video", 1, "youtube"), "Video");
+  assert.equal(boardKind("youtube_post", 1, "youtube"), "Community post");
   assert.equal(boardKind("facebook_reel", 1, "facebook"), "Reel");
   assert.equal(boardKind("facebook_video", 1, "facebook"), "Video");
 });

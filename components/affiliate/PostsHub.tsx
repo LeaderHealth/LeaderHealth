@@ -3,15 +3,16 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { usePopupEnter } from "./usePopupMotion";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { cancelMetricChangeAction, confirmManualMetricsAction, requestMetricChangeAction, saveManualMetricsAction, submitLiveLinkAction, submitPostsAction, withdrawPostAction } from "@/app/affiliates/post-actions";
+import { cancelMetricChangeAction, confirmManualMetricsAction, refreshLivePostMetrics, requestMetricChangeAction, saveManualMetricsAction, submitLiveLinkAction, submitPostsAction, withdrawPostAction } from "@/app/affiliates/post-actions";
 import { MediaExpand, MediaPreview } from "@/components/affiliate/MediaExpand";
 import { SocialConnectLink } from "@/components/affiliate/SocialConnectPrompt";
 import { SlidingTabs } from "@/components/affiliate/SlidingTabs";
 import { POST_FILE_ACCEPT, VIDEO_FILE_ACCEPT, postUploadIssue } from "@/lib/affiliate/post-files";
-import { awaitsManualLinkCheck, formatTitle, formatUploadIssue, liveLinkFor, singleMediaFormat, storyFormat, type PostFormat } from "@/lib/affiliate/post-format";
+import { applyLiveMetricTick, type LiveMetricView } from "@/lib/affiliate/live-metrics";
+import { awaitsManualLinkCheck, captionHasAd, captionHasFacebookChoice, captionHasFacebookPage, captionHasFacebookPageName, FACEBOOK_PAGE_URL, facebookFormat, formatTitle, formatUploadIssue, liveLinkFor, singleMediaFormat, storyFormat, type PostFormat } from "@/lib/affiliate/post-format";
 import { AgreementMonthPosts } from "@/components/affiliate/MyAgreement";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { agreementKindFormat, kindUsedCount, mixSentence, openPostingMonth, postKindTitle, postPlaceLabel, postTypeLabel, postingMonthDateBounds, postingMonthOption, type AgreementBoardSlot, type PostingAgreement } from "@/lib/affiliate/post-agreement";
@@ -150,6 +151,7 @@ export type HubPost = {
   detail: string;
   metrics: { label: string; value: string }[];
   metricsNote: string;
+  automaticMetrics: boolean;
   counts: { views: number | null; likes: number | null; comments: number | null; shares: number | null; saves: number | null };
   hasManual: boolean;
   changeRequest: { views: number | null; likes: number | null; comments: number | null; shares: number | null; saves: number | null; note: string } | null;
@@ -216,10 +218,15 @@ function hasBrandTag(caption: string) {
   return caption.toLowerCase().includes("@myleaderhealth");
 }
 
+function captionHasRequiredTag(caption: string, format: PostFormat | null) {
+  if (facebookFormat(format)) return captionHasFacebookChoice(caption);
+  return hasBrandTag(caption);
+}
+
 function networkOfFormat(format: PostFormat | null) {
   if (format === "tiktok") return "tiktok";
   if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "facebook_story") return "facebook";
-  if (format === "youtube_short" || format === "youtube_video") return "youtube";
+  if (format === "youtube_short" || format === "youtube_video" || format === "youtube_post") return "youtube";
   if (format === "instagram_post" || format === "instagram_reel" || format === "instagram_story") return "instagram";
   return "";
 }
@@ -229,7 +236,12 @@ function accountConnected(format: PostFormat | null, networks: readonly string[]
   return network !== "" && networks.includes(network);
 }
 
-function brandTagLine(connected: boolean, carousel: boolean, campaign = false) {
+function brandTagLine(connected: boolean, carousel: boolean, campaign = false, facebook = false) {
+  if (facebook) {
+    const where = carousel ? "in a slide caption" : "in the caption";
+    const reason = connected ? "so the post can track." : campaign ? "This campaign requires the Leader Health page." : "Your agreement requires the Leader Health page.";
+    return `Tag the Leader Health page or add its link ${where} ${reason}`;
+  }
   if (connected) {
     return carousel
       ? "Tag @myleaderhealth in a slide caption so the post can track."
@@ -277,6 +289,20 @@ type CampaignComposeBrief = {
   kinds: { platform: string; type: string; format: PostFormat }[];
   slots: { platform: string; type: string; format: PostFormat }[];
 };
+
+function campaignKindOptions(brief: CampaignComposeBrief, posts: HubPost[], campaign: string) {
+  const open = new Set(openCampaignNumbers(brief.postsRequired, posts, campaign));
+  return brief.kinds.map((kind) => {
+    const numbers = brief.slots.flatMap((slot, index) => (slot.platform === kind.platform && slot.type === kind.type ? [index + 1] : []));
+    return {
+      ...kind,
+      count: numbers.length,
+      left: numbers.filter((number) => open.has(number)).length,
+      title: kindTitle(kind.platform, kind.type),
+      detail: kindDetail(kind.platform, kind.type),
+    };
+  });
+}
 
 function campaignSlotGroups(brief: CampaignComposeBrief, open: number[]) {
   const total = Math.max(1, brief.postsRequired);
@@ -389,11 +415,14 @@ function actionCopy(post: HubPost) {
   if (post.liveFixNote && post.publication !== "verification_pending") return { hint: "Update the live post, then paste the link", cta: "Paste the link", color: "#9B2C1F" };
   if (post.status === "revision_requested") return { hint: "Changes requested · see the note", cta: "Edit and resubmit", color: "#9B2C1F" };
   if (post.publication === "verification_failed") {
-    const hint = post.headline.toLowerCase().includes("tracking link")
-      ? "Link check failed · tracking link missing"
-      : post.headline.toLowerCase().includes("sponsorship")
-        ? "Link check failed · sponsorship line missing"
-        : "Link check failed · see what to fix";
+    const headline = post.headline.toLowerCase();
+    const hint = headline.includes("#ad")
+      ? "Link check failed · the caption needs #ad"
+      : headline.includes("tracking link")
+        ? "Link check failed · tracking link missing"
+        : headline.includes("sponsorship")
+          ? "Link check failed · sponsorship line missing"
+          : "Link check failed · see what to fix";
     return { hint, cta: "Fix and check again", color: "#9B2C1F" };
   }
   return { hint: "Ready to publish · publish it, then add the link", cta: publishGuide(post.format).cta, color: "#4A3A37" };
@@ -465,9 +494,10 @@ function applySlides(card: Card, slides: Slide[]): Card {
   return { ...card, slides };
 }
 
-function includesLabel(text: string, disclosureLine: string, trackingUrl: string, code: string) {
+function includesLabel(text: string, disclosureLine: string, trackingUrl: string, code: string, format: PostFormat | null = null) {
   const parts: string[] = [];
-  if (hasBrandTag(text)) parts.push("@myleaderhealth");
+  if (facebookFormat(format) ? captionHasFacebookChoice(text) : hasBrandTag(text)) parts.push(facebookFormat(format) ? "the Leader Health page" : "@myleaderhealth");
+  if (captionHasAd(text)) parts.push("#ad");
   if (hasDisclosure(text, disclosureLine)) parts.push("the sponsorship line");
   if (hasTracking(text, trackingUrl, code)) parts.push("your tracking link");
   if (parts.length === 0) return "";
@@ -490,7 +520,8 @@ function cardProblem(card: Card, kind: string | null = null) {
   const joined = joinedCaption(card);
   if (joined.length > CAPTION_LIMIT) return "These captions together need to stay under 2,200 characters.";
   const missing: string[] = [];
-  if (!hasBrandTag(joined)) missing.push("@myleaderhealth");
+  if (!captionHasRequiredTag(joined, card.format)) missing.push(facebookFormat(card.format) ? "the Leader Health tag or its page link" : "@myleaderhealth");
+  if (!captionHasAd(joined)) missing.push("#ad");
   if (card.slides.length === 0) missing.push(kind === "Carousel" ? "at least two photos or videos" : kind === "Image post" ? "a photo" : card.format === "instagram_post" ? "at least one photo or video" : singleMediaFormat(card.format) ? "a photo or video" : "a video");
   else if (kind === "Carousel" && card.slides.length < 2) missing.push("at least two photos or videos");
   return missing.length ? `needs ${joinList(missing)}` : "";
@@ -537,6 +568,17 @@ function kindDetail(platform: string, type: string) {
   if (type === "Story") return `One photo or video you’ll share to your ${platform} story.`;
   if (platform === "Facebook" && type === "Post") return "One photo or video you’ll post on Facebook.";
   return `One video you’ll post on ${platform}.`;
+}
+
+function firstOpenKindSlot(posting: PostingAgreement, platform: string, type: string, open: readonly number[]) {
+  let number = 0;
+  for (const item of posting.mix) {
+    for (let index = 0; index < item.count; index += 1) {
+      number += 1;
+      if (item.platform === platform && item.type === type && open.includes(number)) return number;
+    }
+  }
+  return null;
 }
 
 function agreementKinds(posting: PostingAgreement | null, sent: HubPost[], period: string) {
@@ -597,7 +639,7 @@ function publishGuide(format: PostFormat | null) {
       open: "Open TikTok",
       label: "Paste your TikTok link",
       hint: "Open the video, tap Share, then Copy link.",
-      placeholder: "tiktok.com/@you/video/…",
+      placeholder: "vm.tiktok.com/… or tiktok.com/@you/video/…",
       error: "That doesn’t look like a TikTok link. It should look like tiktok.com/@you/video/… or vm.tiktok.com/…",
       hold: "Don’t post it on TikTok yet.",
       pending: "An admin confirms the TikTok link. This stays here until that check is done.",
@@ -612,11 +654,25 @@ function publishGuide(format: PostFormat | null) {
       open: "Open Facebook",
       label: `Paste your Facebook ${kind} link`,
       hint: "Open the post, then copy its link.",
-      placeholder: "facebook.com/… or fb.watch/…",
+      placeholder: "facebook.com/…, m.facebook.com/…, or fb.watch/…",
       error: "That doesn’t look like a Facebook post, reel, or video link.",
       hold: "Don’t post it on Facebook yet.",
       pending: "An admin confirms the Facebook link. This stays here until that check is done.",
       cta: "Add Facebook link",
+    };
+  }
+  if (format === "youtube_post") {
+    return {
+      step: "Publish the community post on YouTube",
+      href: "https://studio.youtube.com/",
+      open: "Open YouTube",
+      label: "Paste your YouTube community post link",
+      hint: "Open the community post, tap Share, then Copy link.",
+      placeholder: "youtube.com/post/…",
+      error: "That doesn’t look like a YouTube community post link. It should look like youtube.com/post/…",
+      hold: "Don’t post it on YouTube yet.",
+      pending: "An admin confirms the YouTube link. This stays here until that check is done.",
+      cta: "Add YouTube community post link",
     };
   }
   if (format === "youtube_short" || format === "youtube_video") {
@@ -627,7 +683,7 @@ function publishGuide(format: PostFormat | null) {
       open: "Open YouTube",
       label: short ? "Paste your YouTube Short link" : "Paste your YouTube link",
       hint: short ? "Open the Short, tap Share, then Copy link." : "Open the video, tap Share, then Copy link.",
-      placeholder: short ? "youtube.com/shorts/…" : "youtube.com/watch?v=…",
+      placeholder: short ? "youtube.com/shorts/…" : "youtube.com/watch?v=… or youtu.be/…",
       error: short ? "That doesn’t look like a YouTube Short link. It should look like youtube.com/shorts/…" : "That doesn’t look like a YouTube link. It should look like youtube.com/watch?v=… or youtu.be/…",
       hold: "Don’t post it on YouTube yet.",
       pending: "An admin confirms the YouTube link. This stays here until that check is done.",
@@ -641,7 +697,7 @@ function publishGuide(format: PostFormat | null) {
       open: "Open Instagram",
       label: "Paste your reel link",
       hint: "Open the reel, tap ···, then Copy link.",
-      placeholder: "instagram.com/reel/…",
+      placeholder: "instagram.com/reel/… or instagram.com/reels/…",
       error: "That doesn’t look like an Instagram reel link. It should look like instagram.com/reel/…",
       hold: "Don’t post it on Instagram yet.",
       pending: "This stays here until the caption on Instagram tags @myleaderhealth.",
@@ -894,7 +950,7 @@ export function PostsHub({
     }
   }
 
-  function openCompose(seed?: HubPost, campaign = seed?.campaign ?? "", slotNumber?: number) {
+  function openCompose(seed?: HubPost, campaign = seed?.campaign ?? "", slotNumber?: number, kind?: { platform: string; type: string }) {
     const months = posting?.months ?? [];
     const today = new Date().toISOString().slice(0, 10);
     const replacement = seed?.status === "rejected" && months.some((month) => month.period === seed.postingMonth) ? seed.postingMonth : "";
@@ -903,7 +959,7 @@ export function PostsHub({
     setComposeMonth(period);
     const kept = seed?.agreementSlot && seed.agreementSlot >= 1 ? seed.agreementSlot : null;
     setRequirement(slotNumber && open.includes(slotNumber) ? slotNumber : kept && (open.includes(kept) || seed?.status === "revision_requested" || seed?.status === "draft") ? kept : open[0] ?? null);
-    const keptKind = seed?.agreementPlatform && seed.agreementPostType ? { platform: seed.agreementPlatform, type: seed.agreementPostType } : null;
+    const keptKind = seed?.agreementPlatform && seed.agreementPostType ? { platform: seed.agreementPlatform, type: seed.agreementPostType } : kind ?? null;
     setPostKind(keptKind);
     const named = campaigns.includes(campaign) ? campaign : "";
     const locked = Boolean(slotNumber) || Boolean(seed);
@@ -937,7 +993,9 @@ export function PostsHub({
                       ]
                     : [],
               }
-            : undefined,
+            : kind
+              ? { format: agreementKindFormat(kind.platform, kind.type) }
+              : undefined,
         ),
       ];
     });
@@ -1021,7 +1079,7 @@ export function PostsHub({
   }
 
   function openAgreementSlot(slot: AgreementBoardSlot) {
-    if (slot.id.startsWith("empty-") || slot.href.includes("compose=1")) openCompose(undefined, "", slot.number);
+    if (slot.id.startsWith("empty-") || slot.href.includes("compose=1")) openCompose(undefined, "", slot.number, slot.platform && slot.type ? { platform: slot.platform, type: slot.type } : undefined);
     else openDetail(slot.id);
   }
 
@@ -1357,9 +1415,40 @@ function Composer({
     setLimitNote("");
   }
 
+  function currentSlotMatches(platform: string, type: string) {
+    if (!requirement) return false;
+    if (campaignBrief) {
+      const slot = campaignBrief.slots[requirement - 1];
+      return slot?.platform === platform && slot?.type === type;
+    }
+    if (!posting) return false;
+    let number = 0;
+    for (const item of posting.mix) {
+      for (let index = 0; index < item.count; index += 1) {
+        number += 1;
+        if (number === requirement) return item.platform === platform && item.type === type;
+      }
+    }
+    return false;
+  }
+
+  function openSlotFor(platform: string, type: string) {
+    if (campaignBrief) {
+      const open = new Set(openCampaignNumbers(campaignBrief.postsRequired, posts, campaign));
+      const index = campaignBrief.slots.findIndex((slot, slotIndex) => slot.platform === platform && slot.type === type && open.has(slotIndex + 1));
+      return index >= 0 ? index + 1 : null;
+    }
+    if (!posting) return null;
+    return firstOpenKindSlot(posting, platform, type, openNumbers(postingMonth));
+  }
+
   function chooseKind(key: string, platform: string, type: string, format?: PostFormat | null) {
     const resolved = format ?? agreementKindFormat(platform, type);
     if (!resolved) return;
+    if (!currentSlotMatches(platform, type)) {
+      const number = openSlotFor(platform, type);
+      if (number) onEnter?.(campaignBrief ? "" : postingMonth, number, { platform, type });
+    }
     onPostKind({ platform, type });
     chooseFormat(key, resolved);
   }
@@ -1631,7 +1720,12 @@ function Composer({
                               key={`${pickMonth.period}-${kind.platform}-${kind.type}`}
                               type="button"
                               disabled={kind.left === 0}
-                              onClick={() => { setPostingMonth(pickMonth.period); onEnter?.(pickMonth.period, pickNumbers[0], { platform: kind.platform, type: kind.type }); }}
+                              onClick={() => {
+                                const number = firstOpenKindSlot(posting, kind.platform, kind.type, pickNumbers);
+                                if (!number) return;
+                                setPostingMonth(pickMonth.period);
+                                onEnter?.(pickMonth.period, number, { platform: kind.platform, type: kind.type });
+                              }}
                               className={placeClass(false, kind.left === 0)}
                             >
                               <span className="text-[15px] font-semibold">{kind.title}</span>
@@ -1676,7 +1770,7 @@ function Composer({
         </label>
       ) : null}
       {cards.length === 1 && !cards[0]?.format ? (
-        needsKind ? <KindChoices kinds={campaignBrief ? campaignBrief.kinds.map((kind) => ({ ...kind, count: campaignBrief.postsRequired, left: openCampaignNumbers(campaignBrief.postsRequired, posts, campaign).length, title: kindTitle(kind.platform, kind.type), detail: kindDetail(kind.platform, kind.type) })) : agreementKinds(posting, posts, postingMonth)} source={campaignBrief ? "campaign" : "agreement"} onChoose={(kind) => chooseKind(cards[0].key, kind.platform, kind.type, kind.format)} /> : <FormatPicker onChoose={(format) => chooseFormat(cards[0].key, format)} />
+        needsKind ? <KindChoices kinds={campaignBrief ? campaignKindOptions(campaignBrief, posts, campaign) : agreementKinds(posting, posts, postingMonth)} source={campaignBrief ? "campaign" : "agreement"} onChoose={(kind) => chooseKind(cards[0].key, kind.platform, kind.type, kind.format)} /> : <FormatPicker onChoose={(format) => chooseFormat(cards[0].key, format)} />
       ) : (
       <>
       <Progress current={0} />
@@ -1751,7 +1845,7 @@ function Composer({
               {carousel ? (
                 <div className="flex flex-col gap-3">
                   {card.slides.map((slide, slideIndex) => {
-                    const label = includesLabel(slide.caption, disclosureLine, trackingUrl, affiliateCode);
+                    const label = includesLabel(slide.caption, disclosureLine, trackingUrl, affiliateCode, card.format);
                     return (
                       <div key={slide.key} className="flex flex-col gap-3 rounded-2xl border border-[#E8DEDC] bg-white p-3">
                         <div className="flex items-center gap-2.5">
@@ -1836,7 +1930,7 @@ function Composer({
               {single && !card.slides.length ? null : <p className="text-[13px] leading-relaxed text-brown">{limitCopy}</p>}
               {!carousel && card.slides[0]?.fileIssue ? <p className="text-[13px] text-[#9B2C1F]">{card.slides[0].fileIssue}</p> : null}
               {carousel ? (
-                <p className="text-[13px] leading-relaxed text-brown">{accountConnected(card.format, connectedNetworks) ? "Each slide has its own caption, and every slide caption is reviewed. Tag @myleaderhealth so the post can track. The sponsorship line and tracking link are optional. Slide 1 is best, since the cover is seen first." : `Each slide has its own caption, and every slide caption is reviewed. Tag @myleaderhealth. ${campaignMode ? "This campaign requires this tag." : "Your agreement requires this tag."} The sponsorship line and tracking link are optional. Slide 1 is best, since the cover is seen first.`}</p>
+                <p className="text-[13px] leading-relaxed text-brown">{facebookFormat(card.format) ? (accountConnected(card.format, connectedNetworks) ? "Each slide has its own caption, and every slide caption is reviewed. Tag the Leader Health Facebook page or add its link so the post can track. The sponsorship line and tracking link are optional. Slide 1 is best, since the cover is seen first." : `Each slide has its own caption, and every slide caption is reviewed. Tag the Leader Health Facebook page or add its link. ${campaignMode ? "This campaign requires the Leader Health page." : "Your agreement requires the Leader Health page."} The sponsorship line and tracking link are optional. Slide 1 is best, since the cover is seen first.`) : accountConnected(card.format, connectedNetworks) ? "Each slide has its own caption, and every slide caption is reviewed. Tag @myleaderhealth so the post can track. The sponsorship line and tracking link are optional. Slide 1 is best, since the cover is seen first." : `Each slide has its own caption, and every slide caption is reviewed. Tag @myleaderhealth. ${campaignMode ? "This campaign requires this tag." : "Your agreement requires this tag."} The sponsorship line and tracking link are optional. Slide 1 is best, since the cover is seen first.`}</p>
               ) : null}
             </div>
             {carousel ? null : (
@@ -1847,6 +1941,7 @@ function Composer({
             )}
             <CaptionChecker
               story={storyFormat(card.format)}
+              facebook={facebookFormat(card.format)}
               carousel={carousel}
               connected={accountConnected(card.format, connectedNetworks)}
               campaign={campaignMode}
@@ -1858,7 +1953,7 @@ function Composer({
             />
             </>
             ) : (
-              needsKind ? <KindChoices kinds={campaignBrief ? campaignBrief.kinds.map((kind) => ({ ...kind, count: campaignBrief.postsRequired, left: openCampaignNumbers(campaignBrief.postsRequired, posts, campaign).length, title: kindTitle(kind.platform, kind.type), detail: kindDetail(kind.platform, kind.type) })) : agreementKinds(posting, posts, postingMonth)} source={campaignBrief ? "campaign" : "agreement"} onChoose={(kind) => chooseKind(card.key, kind.platform, kind.type, kind.format)} /> : <FormatPicker onChoose={(format) => chooseFormat(card.key, format)} />
+              needsKind ? <KindChoices kinds={campaignBrief ? campaignKindOptions(campaignBrief, posts, campaign) : agreementKinds(posting, posts, postingMonth)} source={campaignBrief ? "campaign" : "agreement"} onChoose={(kind) => chooseKind(card.key, kind.platform, kind.type, kind.format)} /> : <FormatPicker onChoose={(format) => chooseFormat(card.key, format)} />
             )}
           </article>
         );
@@ -1988,7 +2083,7 @@ function KindChoices({
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {kinds.map((kind) => (
-          <button key={`${kind.platform}-${kind.type}`} type="button" onClick={() => onChoose(kind)} className="flex min-h-28 flex-col gap-1.5 rounded-[18px] border border-[#E8DEDC] bg-white p-4 text-left transition-colors duration-200 hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+          <button key={`${kind.platform}-${kind.type}`} type="button" disabled={kind.left === 0} onClick={() => onChoose(kind)} className="flex min-h-28 flex-col gap-1.5 rounded-[18px] border border-[#E8DEDC] bg-white p-4 text-left transition-colors duration-200 hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-60">
             <span className="text-[15px] font-semibold">{kind.title}</span>
             <span className="text-sm leading-normal text-brown">{kind.detail}</span>
             <span className="text-[13px] font-medium">{kind.left} of {kind.count} left{source === "campaign" ? "" : " this month"}</span>
@@ -2014,6 +2109,7 @@ function FormatPicker({ onChoose }: { onChoose: (format: PostFormat) => void }) 
 
 function CaptionChecker({
   story = false,
+  facebook = false,
   carousel,
   connected,
   campaign = false,
@@ -2024,6 +2120,7 @@ function CaptionChecker({
   onInsert,
 }: {
   story?: boolean;
+  facebook?: boolean;
   carousel: boolean;
   connected: boolean;
   campaign?: boolean;
@@ -2033,21 +2130,77 @@ function CaptionChecker({
   code: string;
   onInsert: (line: string, gap: "\n" | "\n\n") => void;
 }) {
-  const tagAt = captions.findIndex((text) => hasBrandTag(text));
+  const tagAt = captions.findIndex((text) => facebook ? captionHasFacebookChoice(text) : hasBrandTag(text));
+  const pageNameAt = captions.findIndex((text) => captionHasFacebookPageName(text));
+  const pageLinkAt = captions.findIndex((text) => captionHasFacebookPage(text));
+  const adAt = captions.findIndex((text) => captionHasAd(text));
   const disclosureAt = captions.findIndex((text) => hasDisclosure(text, disclosureLine));
   const trackingAt = captions.findIndex((text) => hasTracking(text, trackingUrl, code));
+  const storyLine = facebook
+    ? `Tag Leader Health or add its page link on the story. At least one is required. ${campaign ? "This campaign requires it." : "Your agreement requires it."}`
+    : `Add an @myleaderhealth mention to the story. ${campaign ? "This campaign requires this tag." : "Your agreement requires this tag."}`;
+  const insertLabel = carousel ? "Add to slide 1" : "Insert";
   return (
     <div className="flex flex-col gap-1 rounded-[14px] bg-white px-4 py-3">
-      <p className="text-sm font-medium">{story ? `Add an @myleaderhealth mention to the story. ${campaign ? "This campaign requires this tag." : "Your agreement requires this tag."}` : brandTagLine(connected, carousel, campaign)}</p>
+      <p className="text-sm font-medium">{story ? storyLine : brandTagLine(connected, carousel, campaign, facebook)}</p>
+      {facebook ? (
+        <>
+          <p className="text-[13px] text-brown">At least one is required.</p>
+          <RequirementRow
+            ok={pageNameAt >= 0}
+            optional={tagAt >= 0 && pageNameAt < 0}
+            label="Leader Health"
+            found={carousel && pageNameAt >= 0 ? `Found in slide ${pageNameAt + 1}’s caption.` : ""}
+            caution={carousel && pageNameAt > 0 ? "Slide 1 is better, so it’s seen first." : ""}
+            action={
+              pageNameAt >= 0 ? null : (
+                <button type="button" className={`${quietButtonClass} h-9 px-3.5 text-[13px]`} onClick={() => onInsert("Leader Health", "\n")}>
+                  {insertLabel}
+                </button>
+              )
+            }
+          />
+          <RequirementRow
+            ok={pageLinkAt >= 0}
+            optional={tagAt >= 0 && pageLinkAt < 0}
+            label={FACEBOOK_PAGE_URL}
+            mono
+            found={carousel && pageLinkAt >= 0 ? `Found in slide ${pageLinkAt + 1}’s caption.` : ""}
+            caution={carousel && pageLinkAt > 0 ? "Slide 1 is better, so it’s seen first." : ""}
+            action={
+              pageLinkAt >= 0 ? null : (
+                <button type="button" className={`${quietButtonClass} h-9 px-3.5 text-[13px]`} onClick={() => onInsert(FACEBOOK_PAGE_URL, "\n")}>
+                  {insertLabel}
+                </button>
+              )
+            }
+          />
+        </>
+      ) : (
+        <RequirementRow
+          ok={tagAt >= 0}
+          label="@myleaderhealth"
+          found={carousel && tagAt >= 0 ? `Found in slide ${tagAt + 1}’s caption.` : ""}
+          caution={carousel && tagAt > 0 ? "Slide 1 is better, so it’s seen first." : ""}
+          action={
+            tagAt >= 0 ? null : (
+              <button type="button" className={`${quietButtonClass} h-9 px-3.5 text-[13px]`} onClick={() => onInsert("@myleaderhealth", "\n")}>
+                {carousel ? "Add to slide 1" : "Insert"}
+              </button>
+            )
+          }
+        />
+      )}
+      <div className="h-px bg-[#F0E8E6]" />
       <RequirementRow
-        ok={tagAt >= 0}
-        label="@myleaderhealth"
-        found={carousel && tagAt >= 0 ? `Found in slide ${tagAt + 1}’s caption.` : ""}
-        caution={carousel && tagAt > 0 ? "Slide 1 is better, so it’s seen first." : ""}
+        ok={adAt >= 0}
+        label="#ad"
+        found={carousel && adAt >= 0 ? `Found in slide ${adAt + 1}’s caption.` : ""}
+        caution={carousel && adAt > 0 ? "Slide 1 is better, so it’s seen first." : ""}
         action={
-          tagAt >= 0 ? null : (
-            <button type="button" className={`${quietButtonClass} h-9 px-3.5 text-[13px]`} onClick={() => onInsert("@myleaderhealth", "\n")}>
-              {carousel ? "Add to slide 1" : "Insert"}
+          adAt >= 0 ? null : (
+            <button type="button" className={`${quietButtonClass} h-9 px-3.5 text-[13px]`} onClick={() => onInsert("#ad", "\n")}>
+              {insertLabel}
             </button>
           )
         }
@@ -2087,12 +2240,13 @@ function CaptionChecker({
   );
 }
 
-function RequirementRow({ ok, label, mono, optional = false, found, caution, action }: { ok: boolean; label: string; mono?: boolean; optional?: boolean; found: string; caution: string; action: ReactNode }) {
+function RequirementRow({ ok, label, detail, mono, optional = false, found, caution, action }: { ok: boolean; label: string; detail?: string; mono?: boolean; optional?: boolean; found: string; caution: string; action: ReactNode }) {
   return (
     <div className="flex items-start gap-3 py-2.5">
       <span className="mt-0.5">{ok ? <CheckMark /> : optional ? <span className="grid size-5 place-items-center text-sm text-[#B3A5A2]">–</span> : <EmptyMark />}</span>
       <div className="min-w-0 flex-1">
         <p className={mono ? "break-all font-mono text-sm" : "text-sm"}>{label}{optional ? " · optional" : ""}</p>
+        {detail ? <p className="mt-0.5 break-all text-[13px] text-brown">{detail}</p> : null}
         {found ? <p className="mt-0.5 text-[13px] text-brown">{found}</p> : null}
         {caution ? <p className="mt-0.5 text-[13px] text-[#7A4E00]">{caution}</p> : null}
       </div>
@@ -2175,18 +2329,50 @@ function PostDetail({
     saves: post.counts.saves == null ? "" : String(post.counts.saves),
   }));
   const [countDraft, setCountDraft] = useState<{ views: string; likes: string; comments: string; shares: string; saves: string } | null>(null);
+  const [liveView, setLiveView] = useState<{ id: string; view: LiveMetricView } | null>(null);
   const countConfirmRef = useRef<HTMLDivElement>(null);
+  const livePull = post.publication === "tracking_active" && post.automaticMetrics && !post.askManual;
+  const shownMetrics = liveView?.id === post.id ? liveView.view.metrics : post.metrics;
+  const shownNote = liveView?.id === post.id ? liveView.view.metricsNote : post.metricsNote;
+  useEffect(() => {
+    if (!livePull) return;
+    let stopped = false;
+    let running = false;
+    async function tick() {
+      if (stopped || running) return;
+      running = true;
+      try {
+        const next = await refreshLivePostMetrics(post.id);
+        if (stopped) return;
+        setLiveView((current) => {
+          const base = current?.id === post.id ? current.view : { metrics: post.metrics, metricsNote: post.metricsNote };
+          return { id: post.id, view: applyLiveMetricTick(base, next) };
+        });
+      } catch {
+        // A failed tick keeps the figures already on screen.
+      } finally {
+        running = false;
+      }
+    }
+    void tick();
+    const timer = setInterval(() => void tick(), 30_000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [livePull, post.id, post.metrics, post.metricsNote]);
   usePopupEnter(countDraft != null, countConfirmRef);
   const joinedEdit = carousel
     ? editSlides.map((slide) => slide.caption.trim()).filter(Boolean).join("\n\n")
     : editCaption;
-  const tagged = hasBrandTag(joinedEdit);
+  const tagged = captionHasRequiredTag(joinedEdit, post.format);
+  const hasAd = captionHasAd(joinedEdit);
   const singleIssue = !carousel && editFile ? (post.format ? formatUploadIssue(post.format, editFile) : fileIssue(editFile)) : "";
   const fileProblem = carousel ? editSlides.find((slide) => slide.issue)?.issue ?? "" : singleIssue;
   const changed = carousel
     ? editSlides.some((slide, index) => slide.caption !== (post.slides[index]?.caption ?? "") || Boolean(slide.file))
     : editCaption !== post.caption || Boolean(editFile);
-  const canResubmit = tagged && changed && !pending && !fileProblem && joinedEdit.length <= CAPTION_LIMIT && posting != null;
+  const canResubmit = tagged && hasAd && changed && !pending && !fileProblem && joinedEdit.length <= CAPTION_LIMIT && posting != null;
   const editHint = agreementsUnavailable
     ? "Your agreement could not be loaded. Try again before resubmitting."
     : !posting
@@ -2196,7 +2382,9 @@ function PostDetail({
     : joinedEdit.length > CAPTION_LIMIT
       ? "These captions together need to stay under 2,200 characters."
       : !tagged
-        ? brandTagLine(accountConnected(post.format, connectedNetworks), carousel)
+        ? brandTagLine(accountConnected(post.format, connectedNetworks), carousel, false, facebookFormat(post.format))
+        : !hasAd
+          ? "Add #ad in the caption."
         : changed
           ? "Ready to resubmit."
           : "Make the requested change before resubmitting.";
@@ -2234,10 +2422,12 @@ function PostDetail({
     data.set("id0", post.id);
     if (posting) data.set("agreement", posting.id);
     if (!post.offerId) {
-      const month = posting?.months.some((item) => item.period === post.postingMonth)
-        ? post.postingMonth
-        : openPostingMonth(posting?.months ?? [], new Date().toISOString().slice(0, 10));
+      const filed = /^\d{4}-\d{2}$/.test(post.postingMonth) ? post.postingMonth : "";
+      const month = filed || openPostingMonth(posting?.months ?? [], new Date().toISOString().slice(0, 10));
       if (month) data.set("postingMonth", month);
+      if (post.agreementSlot) data.set("requirement", String(post.agreementSlot));
+      if (post.agreementPlatform) data.set("agreementPlatform", post.agreementPlatform);
+      if (post.agreementPostType) data.set("agreementPostType", post.agreementPostType);
     }
     if (post.format) data.set("format0", post.format);
     if (carousel) {
@@ -2334,7 +2524,7 @@ function PostDetail({
                     const source = post.slides[index];
                     const media = slide.file ? (slide.file.type.startsWith("video/") ? "video" : "photo") : (source?.media ?? "photo");
                     const preview = slide.file ? slide.previewUrl : (source?.href ?? "");
-                    const label = includesLabel(slide.caption, disclosureLine, trackingUrl, affiliateCode);
+                    const label = includesLabel(slide.caption, disclosureLine, trackingUrl, affiliateCode, post.format);
                     return (
                       <div key={source?.href ?? index} className="flex flex-col gap-3 rounded-2xl border border-[#E8DEDC] bg-white p-3">
                         <div className="flex items-center gap-2.5">
@@ -2503,7 +2693,7 @@ function PostDetail({
           ) : null}
           <p className="text-sm leading-relaxed text-[#4A3A37]">{post.detail}</p>
           <div className="flex flex-wrap gap-2.5">
-            <CopyControl value={post.headline.toLowerCase().includes("sponsorship") ? disclosureLine : trackingUrl} label={post.headline.toLowerCase().includes("sponsorship") ? "Copy sponsorship line" : "Copy tracking link"} />
+            <CopyControl value={post.headline.toLowerCase().includes("#ad") ? "#ad" : post.headline.toLowerCase().includes("sponsorship") ? disclosureLine : trackingUrl} label={post.headline.toLowerCase().includes("#ad") ? "Copy #ad" : post.headline.toLowerCase().includes("sponsorship") ? "Copy sponsorship line" : "Copy tracking link"} />
             {post.postUrl && !post.headline.toLowerCase().includes("not found") ? (
               <form action={submitLiveLinkAction}>
                 <input type="hidden" name="id" value={post.id} />
@@ -2538,9 +2728,9 @@ function PostDetail({
           <h3 className="text-[17px] font-semibold">{post.headline}</h3>
           {post.postUrl ? <a href={externalHref(post.postUrl)} className="text-sm underline underline-offset-4">{post.postUrl}</a> : null}
           <p className="text-sm text-[#4A3A37]">{post.detail}</p>
-          {post.metrics.length > 0 && !post.askManual ? (
+          {shownMetrics.length > 0 && !post.askManual ? (
             <dl className="grid grid-cols-2 gap-3 text-sm">
-              {post.metrics.map((metric) => (
+              {shownMetrics.map((metric) => (
                 <div key={metric.label}>
                   <dt className="text-[#7A5C58]">{metric.label}</dt>
                   <dd className="mt-1 text-ink">{metric.value}</dd>
@@ -2629,7 +2819,7 @@ function PostDetail({
             )
           ) : (
             <>
-              {post.metricsNote ? <p className="text-sm text-[#4A3A37]">{post.metricsNote}</p> : null}
+              {shownNote ? <p className="text-sm text-[#4A3A37]">{shownNote}</p> : null}
               <Link href="/affiliates/stats" className="inline-flex h-11 items-center self-start rounded-full bg-ink px-[22px] text-sm font-medium text-white">View stats</Link>
               {post.hasManual ? <MetricChangeForm post={post} /> : null}
             </>

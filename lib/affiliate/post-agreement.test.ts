@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agreementBoardPeriod, agreementKindFormat, agreementMatchesPost, agreementMonthBoard, agreementSlotRows, agreementSlotState, kindUsedCount, mixSentence, monthCanTake, placedSlotNumber, postIdentity, postPlaceLabel, postTypeLabel, postingAgreement, postingMonthDateBounds, type AgreementBoardPost, type AgreementForPost, type AgreementKindUse, type MonthFillPost } from "./post-agreement";
+import { agreementBoardPeriod, agreementKindFormat, agreementMatchesPost, agreementMonthBoard, agreementSlotRows, agreementSlotState, keptAgreementFiling, kindUsedCount, livePublicationFields, mixSentence, monthCanTake, placedSlotNumber, postIdentity, postPlaceLabel, postSlotNumber, postTypeLabel, postingAgreement, postingMonthDateBounds, postsFillingMonth, slotKindIssue, POST_SLOT_LIMIT, type AgreementBoardPost, type AgreementForPost, type AgreementKindUse, type MonthFillPost } from "./post-agreement";
 
 const today = "2026-11-17";
 
@@ -78,9 +78,9 @@ test("each month of a multi-month agreement keeps its own set of posts", () => {
   assert.equal(chosen?.postTotal, 4);
   assert.deepEqual(chosen?.months.map((month) => month.period), ["2026-12"]);
   const december = chosen?.months[0];
-  assert.equal(december?.used, 2);
-  assert.equal(monthCanTake(december, 2), true);
-  assert.equal(monthCanTake(december, 3), false);
+  assert.equal(december?.used, 1);
+  assert.equal(monthCanTake(december, 3), true);
+  assert.equal(monthCanTake(december, 4), false);
   assert.equal(postingAgreement([agreement({ effectiveOn: "2026-11-16", expiresOn: "2026-11-20" })], today)?.months.length, 0);
   const boardPost = (patch: Partial<AgreementBoardPost>): AgreementBoardPost => ({
     id: "p",
@@ -151,6 +151,14 @@ test("a sent post counts toward the agreement type it matches", () => {
   assert.equal(postTypeLabel({ agreementPlatform: "", agreementPostType: "", format: "facebook_story", fileCount: 1 }), "Facebook story");
   assert.equal(agreementKindFormat("YouTube", "Short"), "youtube_short");
   assert.equal(agreementKindFormat("YouTube", "Video"), "youtube_video");
+  assert.equal(agreementKindFormat("YouTube", "Community post"), "youtube_post");
+  assert.equal(agreementKindFormat("YouTube", "Post"), null);
+  assert.equal(agreementKindFormat("Facebook", "Post"), "facebook_post");
+  const community = sent({ id: "community", format: "youtube_post" });
+  assert.equal(kindUsedCount([community], "agree1", "2026-11", "YouTube", "Community post"), 1);
+  assert.equal(kindUsedCount([community], "agree1", "2026-11", "YouTube", "Video"), 0);
+  assert.equal(kindUsedCount([community], "agree1", "2026-11", "YouTube", "Short"), 0);
+  assert.equal(kindUsedCount([community], "agree1", "2026-11", "Facebook", "Post"), 0);
   const posts = [sent({ id: "video" }), sent({ id: "carousel", format: "instagram_post", fileCount: 3 })];
   assert.equal(kindUsedCount(posts, "agree1", "2026-11", "TikTok", "Video"), 1);
   assert.equal(kindUsedCount(posts, "agree1", "2026-11", "Instagram", "Carousel"), 1);
@@ -210,9 +218,103 @@ test("post labels match the agreement slot and mix", () => {
     row({ id: "video-b", format: "tiktok", submittedAt: "2026-11-05T00:00:00.000Z" }),
   ], "agree1", "2026-11", 4, kinds);
   assert.equal(filled.filter((item) => item.post).length, 4);
+  const empty = agreementMonthBoard({ agreementId: "agree1", postTotal: 4, period: "2026-11", monthLabel: "November", posts: [], kinds });
+  assert.equal(empty[0]?.title, "Instagram reel");
+  assert.equal(empty[2]?.title, "TikTok video");
+  assert.equal(empty[2]?.type, "Video");
+  const titled = agreementMonthBoard({
+    agreementId: "agree1",
+    postTotal: 4,
+    period: "2026-11",
+    monthLabel: "November",
+    posts: [row({ id: "reel-a", format: "instagram_reel", title: "Morning routine" })],
+    kinds,
+  });
+  assert.equal(titled[0]?.title, "Morning routine");
+  assert.equal(titled[0]?.platform, "Instagram");
+  assert.equal(titled[1]?.title, "Instagram reel");
+  const januaryMix = [
+    { platform: "Instagram", type: "Reel", count: 2 },
+    { platform: "Instagram", type: "Image post", count: 2 },
+    { platform: "Instagram", type: "Carousel", count: 2 },
+    { platform: "Instagram", type: "Story", count: 2 },
+    { platform: "TikTok", type: "Video", count: 2 },
+  ];
+  const liveEarly = agreementMonthBoard({
+    agreementId: "agree1",
+    postTotal: 10,
+    period: "2027-01",
+    monthLabel: "January",
+    posts: [row({
+      id: "tiktok-live",
+      contentStatus: "approved",
+      publicationStatus: "tracking_active",
+      publishedAt: "2026-12-07T16:00:00.000Z",
+      postingMonth: "2027-01",
+      title: "@myleaderhealth",
+      agreementSlot: 9,
+      format: "tiktok",
+      agreementPlatform: "TikTok",
+      agreementPostType: "Video",
+    })],
+    kinds: januaryMix,
+  });
+  assert.equal(liveEarly[8]?.number, 9);
+  assert.equal(liveEarly[8]?.label, "Verified");
+  assert.equal(liveEarly[8]?.title, "@myleaderhealth");
+  assert.equal(liveEarly[9]?.number, 10);
+  assert.equal(liveEarly[9]?.label, "Not started");
+  assert.equal(postsFillingMonth([row({
+    id: "tiktok-live",
+    publishedAt: "2026-12-07T16:00:00.000Z",
+    postingMonth: "2027-01",
+    agreementSlot: 9,
+  })], "agree1", "2027-01"), 1);
+  const kept = keptAgreementFiling(
+    { postingMonth: "2027-01", agreementSlot: 9, agreementPlatform: "TikTok", agreementPostType: "Video" },
+    { postingMonth: "2026-12", agreementSlot: null, agreementPlatform: "", agreementPostType: "" },
+  );
+  assert.deepEqual(kept, { postingMonth: "2027-01", agreementSlot: 9, agreementPlatform: "TikTok", agreementPostType: "Video" });
+  const fresh = keptAgreementFiling(null, { postingMonth: "2027-01", agreementSlot: 9, agreementPlatform: "TikTok", agreementPostType: "Video" });
+  assert.equal(fresh.agreementSlot, 9);
+  const stamp = livePublicationFields({ publishedAt: null, postingMonth: "2027-01" }, new Date("2026-12-07T16:00:00.000Z"));
+  assert.equal(stamp.postingMonth, "2027-01");
+  assert.equal(stamp.publishedAt?.toISOString(), "2026-12-07T16:00:00.000Z");
   assert.equal(mixSentence([
     { platform: "Instagram", type: "Carousel", count: 2 },
     { platform: "TikTok", type: "Video", count: 2 },
     { platform: "Instagram", type: "Story", count: 1 },
   ]), "2 Instagram carousels, 2 TikTok videos, and 1 Instagram story");
+});
+
+test("a later agreement slot keeps its own post type", () => {
+  const mix = [
+    { platform: "Instagram", type: "Reel", count: 2 },
+    { platform: "Instagram", type: "Image post", count: 2 },
+    { platform: "Instagram", type: "Carousel", count: 2 },
+    { platform: "Instagram", type: "Story", count: 2 },
+    { platform: "TikTok", type: "Video", count: 2 },
+    { platform: "Facebook", type: "Post", count: 2 },
+    { platform: "Facebook", type: "Reel", count: 2 },
+    { platform: "Facebook", type: "Story", count: 2 },
+    { platform: "Facebook", type: "Video", count: 2 },
+    { platform: "YouTube", type: "Short", count: 2 },
+    { platform: "YouTube", type: "Video", count: 2 },
+  ];
+  const board = agreementMonthBoard({ agreementId: "agree1", postTotal: 22, period: "2027-01", monthLabel: "January", posts: [], kinds: mix });
+  assert.equal(board.length, 22);
+  assert.equal(postSlotNumber(POST_SLOT_LIMIT + 1), null);
+  const expected = mix.flatMap((item) => Array.from({ length: item.count }, () => item));
+  board.forEach((slot, index) => {
+    const item = expected[index];
+    const format = agreementKindFormat(item.platform, item.type);
+    assert.equal(slot.number, index + 1);
+    assert.equal(postSlotNumber(String(slot.number)), slot.number);
+    assert.equal(slot.platform, item.platform);
+    assert.equal(slot.type, item.type);
+    assert.equal(slotKindIssue(slot, item.platform, item.type, format), "");
+    const other = expected.find((candidate) => candidate.platform !== item.platform);
+    assert.ok(other);
+    assert.equal(slotKindIssue(slot, other.platform, other.type, agreementKindFormat(other.platform, other.type)), "kind");
+  });
 });

@@ -19,6 +19,7 @@ export type SocialAccountView = {
   accountId: string;
   accountName: string;
   needsReconnect: boolean;
+  profile?: boolean;
 };
 
 export type FacebookPageSecret = {
@@ -35,6 +36,9 @@ export type FacebookConnectionSecret = {
   network: "facebook";
   pages: FacebookPageSecret[];
   userAccessToken: string | null;
+  profileAccountId?: string | null;
+  profileAccountName?: string | null;
+  profileAccessToken?: string | null;
 };
 
 export type TikTokConnectionSecret = {
@@ -123,12 +127,15 @@ function viewsFrom(data: DocumentData | undefined): SocialAccountView[] {
     if (!accountId) return [];
     return [{ code, network: data.network, accountId, accountName: labelOf(data.accountName) ?? accountId, needsReconnect: data.needsReconnect === true }];
   }
-  if (data.network !== "facebook" || !Array.isArray(data.pages)) return [];
-  return data.pages.flatMap((page) => {
+  if (data.network !== "facebook") return [];
+  const pages = Array.isArray(data.pages) ? data.pages : [];
+  const profileId = accountIdOf(data.profileAccountId);
+  const profileToken = tokenOf(data.profileAccessToken);
+  const accounts = pages.flatMap((page) => {
     const secret = pageSecret(page);
     if (!secret) return [];
     const accounts: SocialAccountView[] = [
-      { code, network: "facebook", accountId: secret.accountId, accountName: secret.accountName, needsReconnect: data.needsReconnect === true },
+      { code, network: "facebook", accountId: secret.accountId, accountName: secret.accountName, needsReconnect: data.needsReconnect === true, profile: Boolean(profileId && profileToken && secret.accountId === profileId) },
     ];
     if (secret.instagramAccountId) {
       accounts.push({
@@ -141,6 +148,17 @@ function viewsFrom(data: DocumentData | undefined): SocialAccountView[] {
     }
     return accounts;
   });
+  if (profileId && profileToken && !accounts.some((account) => account.network === "facebook")) {
+    accounts.push({
+      code,
+      network: "facebook",
+      accountId: profileId,
+      accountName: labelOf(data.profileAccountName) ?? profileId,
+      needsReconnect: data.needsReconnect === true,
+      profile: true,
+    });
+  }
+  return accounts;
 }
 
 function secretFrom(data: DocumentData | undefined): ConnectionSecret | null {
@@ -174,13 +192,11 @@ function secretFrom(data: DocumentData | undefined): ConnectionSecret | null {
       expiresAt: typeof data.expiresAt === "string" ? data.expiresAt : null,
     };
   }
-  if (data.network !== "facebook" || !Array.isArray(data.pages)) return null;
-  const pages = data.pages.flatMap((page) => {
-    const secret = pageSecret(page);
-    return secret ? [secret] : [];
-  });
-  if (pages.length === 0) return null;
-  return { code, network: "facebook", pages, userAccessToken: tokenOf(data.userAccessToken) };
+  if (data.network !== "facebook") return null;
+  const pages = retainedFacebookPages(data);
+  const profile = retainedFacebookProfile(data);
+  if (pages.length === 0 && !profile.profileAccessToken) return null;
+  return { code, network: "facebook", pages, userAccessToken: tokenOf(data.userAccessToken), ...profile };
 }
 
 export function reportingAccounts(accounts: readonly SocialAccountView[]) {
@@ -211,6 +227,25 @@ export async function loadConnectionSecrets(code: string) {
   });
 }
 
+export function retainedFacebookPages(existing: DocumentData | null | undefined) {
+  if (!existing || !Array.isArray(existing.pages)) return [];
+  return existing.pages.flatMap((page) => {
+    const secret = pageSecret(page);
+    return secret ? [secret] : [];
+  });
+}
+
+export function retainedFacebookProfile(existing: DocumentData | null | undefined) {
+  const profileAccountId = accountIdOf(existing?.profileAccountId);
+  const profileAccessToken = tokenOf(existing?.profileAccessToken);
+  if (!profileAccountId || !profileAccessToken) return { profileAccountId: null, profileAccountName: null, profileAccessToken: null };
+  return {
+    profileAccountId,
+    profileAccountName: labelOf(existing?.profileAccountName) ?? profileAccountId,
+    profileAccessToken,
+  };
+}
+
 export async function saveFacebookConnection(code: string, connection: { userAccessToken: string | null; pages: FacebookPageSecret[] }) {
   const normalized = normalizeAffiliateCode(code);
   const stored = connection.pages.flatMap((page) => {
@@ -228,11 +263,36 @@ export async function saveFacebookConnection(code: string, connection: { userAcc
     ];
   });
   if (!normalized || stored.length === 0) throw new SocialError("invalid");
-  await requireDb().collection("socialConnections").doc(documentId(normalized, "facebook")).set({
+  const ref = requireDb().collection("socialConnections").doc(documentId(normalized, "facebook"));
+  const snap = await ref.get();
+  await ref.set({
     code: normalized,
     network: "facebook",
     pages: stored,
     userAccessToken: tokenOf(connection.userAccessToken),
+    ...retainedFacebookProfile(snap.exists ? snap.data() : null),
+    needsReconnect: false,
+    updatedAt: new Date(),
+  });
+}
+
+export async function saveFacebookProfile(code: string, profile: { accountId: string; accountName: string; accessToken: string }) {
+  const normalized = normalizeAffiliateCode(code);
+  const accountId = accountIdOf(profile.accountId);
+  const accessToken = tokenOf(profile.accessToken);
+  if (!normalized || !accountId || !accessToken) throw new SocialError("invalid");
+  const ref = requireDb().collection("socialConnections").doc(documentId(normalized, "facebook"));
+  const snap = await ref.get();
+  const existing = snap.exists ? snap.data() : null;
+  const pages = retainedFacebookPages(existing);
+  await ref.set({
+    code: normalized,
+    network: "facebook",
+    pages,
+    userAccessToken: tokenOf(existing?.userAccessToken),
+    profileAccountId: accountId,
+    profileAccountName: labelOf(profile.accountName) ?? accountId,
+    profileAccessToken: accessToken,
     needsReconnect: false,
     updatedAt: new Date(),
   });

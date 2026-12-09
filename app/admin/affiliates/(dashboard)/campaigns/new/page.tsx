@@ -3,8 +3,9 @@ import Link from "next/link";
 import { copyCampaignDraftAction } from "@/app/admin/affiliates/actions";
 import { CampaignCreate, type CampaignEditSeed, type CampaignPerformanceRates } from "@/components/affiliate/CampaignCreate";
 import { currentCampaignPayCents, loadAffiliateAgreements } from "@/lib/affiliate/agreements";
+import { equivalentCampaignMix } from "@/lib/affiliate/campaign-mix";
 import { campaignListRows } from "@/lib/affiliate/campaign-list";
-import type { MarketingCampaignRecord } from "@/lib/affiliate/campaign-record";
+import { CAMPAIGN_PLATFORMS, type MarketingCampaignRecord } from "@/lib/affiliate/campaign-record";
 import { formatCents } from "@/lib/affiliate/format";
 import { rateFor, standingViewRateCents } from "@/lib/affiliate/payment-rates";
 import { loadPaymentRates } from "@/lib/affiliate/payment-store";
@@ -41,6 +42,8 @@ function campaignSeed(
     if (saved !== record.baseAmountCents) customPrice.push(code);
     else if (agreed > 0 && agreed !== record.baseAmountCents) campaignChoice.push(code);
   }
+  const postMix = equivalentCampaignMix(record);
+  const platforms = postMix.length ? CAMPAIGN_PLATFORMS.filter((platform) => postMix.some((item) => item.platform === platform)) : record.platforms;
   return {
     previousName: record.name,
     listStatus,
@@ -49,9 +52,8 @@ function campaignSeed(
     goals: record.goals,
     startsOn: record.startsOn,
     endsOn: record.endsOn,
-    platforms: record.platforms,
-    contentTypes: record.contentTypes,
-    posts: record.postsRequired > 0 ? String(record.postsRequired) : "",
+    platforms,
+    postMix,
     guidelines: record.guidelines,
     disclosure: record.disclosure,
     linkInstructions: record.linkInstructions,

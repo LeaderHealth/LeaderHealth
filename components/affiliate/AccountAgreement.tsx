@@ -27,7 +27,7 @@ const inkButton = `inline-flex h-[46px] items-center justify-center rounded-full
 const quietButton = `inline-flex h-[46px] items-center justify-center rounded-full border border-[#CDBDBA] bg-white px-5 text-[15px] font-medium text-ink hover:bg-background ${focusRing}`;
 const fieldClass = `h-[54px] w-full rounded-[14px] border bg-white px-4 text-[17px] text-ink ${focusRing}`;
 
-const RULES = ["@myleaderhealth in the caption, so the post can track", "“Paid partnership with Leader Health” in the caption, optional", "Their own tracking link in the caption, optional", "Approval from an admin before it goes live"];
+const RULES = ["@myleaderhealth in the caption, so the post can track", "On Facebook, tag Leader Health or include the page link. At least one is required", "#ad in every caption", "“Paid partnership with Leader Health” in the caption, optional", "Their own tracking link in the caption, optional", "Approval from an admin before it goes live"];
 const STEPS = ["1 Basics", "2 Pay and posts", "3 Content", "4 Review and send"];
 const BLANK_SEED: AgreementDraftSeed = {
   title: "",
@@ -1450,7 +1450,7 @@ function ReadAgreement({
       <div className="flex flex-col gap-1 border-t border-[#F0E8E6] pt-3">
         <span className="text-sm text-[#6B5A57]">Guidelines</span>
         <span className="whitespace-pre-line text-[15px] leading-relaxed">{agreement.guidelines || "—"}</span>
-        <span className="text-sm text-[#6B5A57]">Plus @myleaderhealth in the caption so the post can track, and admin approval on every post. The sponsorship line and tracking link are optional.</span>
+        <span className="text-sm text-[#6B5A57]">Plus @myleaderhealth in the caption so the post can track. On Facebook, tag Leader Health or include https://www.facebook.com/profile.php?id=61565482605064. At least one is required. Every caption includes #ad. Admin approval is required on every post. The sponsorship line and tracking link are optional.</span>
       </div>
 
       <div className="flex flex-col gap-1 border-t border-[#F0E8E6] pt-3">

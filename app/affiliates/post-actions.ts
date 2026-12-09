@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { refreshSavedPage } from "@/lib/affiliate/refresh";
 import { currentAffiliate } from "@/app/affiliates/current";
 import { noteComplianceEvent } from "@/lib/affiliate/compliance-log";
-import { POST_BATCH_LIMIT, PostReviewError, assignPostCampaign, cancelMetricChange, confirmManualMetrics, requestMetricChange, saveContentDrafts, saveManualMetrics, submitContentBatch, submitLiveInstagramUrl, withdrawContentPost, type BatchPostInput, type PostFileSlot } from "@/lib/affiliate/post-review";
+import { POST_BATCH_LIMIT, PostReviewError, assignPostCampaign, cancelMetricChange, confirmManualMetrics, refreshOwnedLiveMetrics, refreshPostMetricsNow, requestMetricChange, saveContentDrafts, saveManualMetrics, submitContentBatch, submitLiveInstagramUrl, withdrawContentPost, type BatchPostInput, type PostFileSlot } from "@/lib/affiliate/post-review";
 import { postFormat } from "@/lib/affiliate/post-format";
 
 const LINK = "/affiliates/posts";
@@ -170,6 +170,18 @@ export async function submitLiveLinkAction(formData: FormData) {
   });
   refresh(affiliate.code, formData);
   redirect(donePath(formData, `notice=${verified ? "tracked" : waiting ? "pending" : "check"}`));
+}
+
+export async function refreshLivePostMetrics(id: string) {
+  const affiliate = await currentAffiliate();
+  if (!affiliate) return null;
+  return refreshPostMetricsNow({ id, code: affiliate.code });
+}
+
+export async function refreshLiveDashboardMetrics() {
+  const affiliate = await currentAffiliate();
+  if (!affiliate) return null;
+  return refreshOwnedLiveMetrics(affiliate.code);
 }
 
 export async function saveManualMetricsAction(formData: FormData) {
