@@ -330,7 +330,7 @@ export function WomenHormoneTherapy() {
                   <span className="font-serif-italic">Surprises</span>.
                 </h2>
                 <p className="mt-5 max-w-3xl text-[16px] leading-relaxed text-white/95">
-                  HRT is an ongoing process. Dosing and application evolve with your journey. For $50/month (billed quarterly), all labs and clinician visits are included. Medications are billed separately per your treatment plan. Everything ships and bills quarterly. Your card is charged automatically until you cancel. To cancel, email support@myleaderhealth.com.
+                  HRT is an ongoing process. Dosing and application evolve with your journey. For $69/month (billed quarterly), all labs and clinician visits are included. Medications are billed separately per your treatment plan. Everything ships and bills quarterly. Your card is charged automatically until you cancel. To cancel, email support@myleaderhealth.com.
                 </p>
                 <div className="mt-10 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                   {treatments.map((item) => (
@@ -379,10 +379,10 @@ export function WomenHormoneTherapy() {
                 <div>
                   <h2 className="text-[34px] leading-[1.08] font-medium tracking-[-0.04em] text-balance text-white sm:text-[44px]">
                     Straightforward <span className="font-serif-italic">pricing</span>. No{" "}
-                    <span className="font-serif-italic">surprises</span>. $50/month.
+                    <span className="font-serif-italic">surprises</span>. $69/month.
                   </h2>
                   <p className="mt-5 text-[16px] leading-relaxed text-white/95">
-                    HRT is an ongoing process — your dosing and treatment adapt as your body changes. At $50/month (billed quarterly), all follow-up labs and clinician visits are covered. Medications are billed separately and shipped directly to your door.
+                    HRT is an ongoing process — your dosing and treatment adapt as your body changes. At $69/month (billed quarterly), all follow-up labs and clinician visits are covered. Medications are billed separately and shipped directly to your door.
                   </p>
                   <p className="mt-6 text-[16px] font-medium text-white">Here&apos;s what&apos;s included:</p>
                   <ul className="mt-3 space-y-2">
