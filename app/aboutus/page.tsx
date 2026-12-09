@@ -203,21 +203,6 @@ export default function AboutPage() {
                 <RevealPhoto className="absolute inset-0">
                   <Image src={item.src} alt={item.alt} fill className="object-cover" sizes="(min-width: 1200px) 300px, 45vw" />
                 </RevealPhoto>
-                {item.badge ? (
-                  <span
-                    className="absolute bottom-4 left-4 rounded-full bg-[rgba(253,252,248,0.42)] px-4 py-3 font-sans text-[9px] font-semibold tracking-[0.08em] text-[#331110] uppercase min-[1200px]:text-[11px]"
-                    style={{
-                      backdropFilter: "blur(22px)",
-                      WebkitBackdropFilter: "blur(22px)",
-                      backgroundImage:
-                        "linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 48%)",
-                      boxShadow:
-                        "inset 0 1px 0 rgba(255, 255, 255, 0.72), inset 0 0 0 1px rgba(255, 255, 255, 0.38)",
-                    }}
-                  >
-                    Compounded medication
-                  </span>
-                ) : null}
               </RevealItem>
             ))}
           </RevealGroup>
