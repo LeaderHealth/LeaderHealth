@@ -1,17 +1,19 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore } from "react";
-import { isSellableLine, UNAVAILABLE_TREATMENT, withCheckoutCharge } from "@/lib/cart/items";
+import { isSellableLine, UNAVAILABLE_TREATMENT } from "@/lib/cart/items";
 import { cartRuleIssue } from "@/lib/cart/rules";
+import { createCartStore } from "@/lib/cart/session";
 import { cartCount, cartSubtotal, type CartItem } from "@/lib/cart/types";
 
-const STORAGE_KEY = "lh-cart-v1";
+const { subscribe, getSnapshot: getCartSnapshot, getServerSnapshot, commit: commitCart } = createCartStore();
 
 type CartContextValue = {
   items: CartItem[];
   count: number;
   subtotal: number;
   ready: boolean;
+  expired: boolean;
   isOpen: boolean;
   rejection: string | null;
   openCart: () => void;
@@ -24,53 +26,8 @@ type CartContextValue = {
 
 const CartContext = createContext<CartContextValue | null>(null);
 
-const EMPTY_ITEMS: CartItem[] = [];
-const SERVER_CART = { items: EMPTY_ITEMS, ready: false };
-
-type CartSnapshot = { items: CartItem[]; ready: boolean };
-
-let cartSnapshot: CartSnapshot | null = null;
-const cartListeners = new Set<() => void>();
-
-function parseStored(raw: string | null): CartItem[] {
-  if (!raw) return EMPTY_ITEMS;
-  try {
-    const parsed = JSON.parse(raw) as CartItem[];
-    return Array.isArray(parsed)
-      ? parsed.filter((item) => item?.id && item?.name && isSellableLine(item)).map(withCheckoutCharge)
-      : EMPTY_ITEMS;
-  } catch {
-    return EMPTY_ITEMS;
-  }
-}
-
-function emitCart() {
-  cartListeners.forEach((listener) => listener());
-}
-
-function subscribeCart(listener: () => void) {
-  cartListeners.add(listener);
-  return () => cartListeners.delete(listener);
-}
-
-function getCartSnapshot(): CartSnapshot {
-  if (!cartSnapshot) cartSnapshot = { items: parseStored(localStorage.getItem(STORAGE_KEY)), ready: true };
-  return cartSnapshot;
-}
-
-function commitCart(items: CartItem[]) {
-  cartSnapshot = { items, ready: true };
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-  } catch {
-    /* Persistence is best-effort; the in-memory cart still updates. */
-  }
-  emitCart();
-}
-
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const cart = useSyncExternalStore(subscribeCart, getCartSnapshot, () => SERVER_CART);
-  const { items, ready } = cart;
+  const { items, ready, expired } = useSyncExternalStore(subscribe, getCartSnapshot, getServerSnapshot);
   const [isOpen, setIsOpen] = useState(false);
   const [rejection, setRejection] = useState<string | null>(null);
 
@@ -137,8 +94,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       count: cartCount(items),
       subtotal: cartSubtotal(items),
       ready,
+      expired,
       isOpen,
-      rejection,
+      rejection: expired ? null : rejection,
       openCart: () => setIsOpen(true),
       closeCart: () => setIsOpen(false),
       addItem,
@@ -146,7 +104,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setQuantity,
       clear,
     }),
-    [items, ready, isOpen, rejection, addItem, removeItem, setQuantity, clear],
+    [items, ready, expired, isOpen, rejection, addItem, removeItem, setQuantity, clear],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
