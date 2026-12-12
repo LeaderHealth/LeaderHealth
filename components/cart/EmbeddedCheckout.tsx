@@ -1,37 +1,35 @@
 "use client";
 
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { paymentListener, setStatusCheck } from "@/lib/cart/settled";
+import { portalListener, setStatusCheck } from "@/lib/cart/settled";
 import { PORTAL_URL } from "@/lib/content/site";
-import { useCart } from "./CartProvider";
 
-export function CheckoutStatus({ paid, empty, resume }: {
-  paid?: boolean;
+export function CheckoutStatus({ empty, resume, existingFrame }: {
   empty?: boolean;
   resume?: () => void;
+  existingFrame?: boolean;
 }) {
   return (
     <div role="status" className="space-y-4 px-6 py-32 text-center text-ink">
-      <p>{paid ? "Payment confirmed." : empty ? "Your cart is empty." : "We can’t confirm your payment status here."}</p>
-      {!paid && <p>If you submitted payment, check your order before paying again.</p>}
+      <p>{empty ? "Your cart is empty." : "We can’t confirm your payment status here."}</p>
+      <p>If you submitted payment, check your order before paying again.</p>
       <a className="block underline" href={PORTAL_URL} target="_blank" rel="noopener noreferrer">Check order status in your portal</a>
-      {empty || paid ? <a className="block underline" href="/shop-all-products">Return to shop</a> : (
-        <button className="underline" onClick={resume}>I haven’t submitted payment</button>
+      {empty ? <a className="block underline" href="/shop-all-products">Return to shop</a> : resume && (
+        <button className="underline" onClick={resume}>
+          {existingFrame ? "View current checkout without reloading" : "I haven’t submitted payment"}
+        </button>
       )}
     </div>
   );
 }
 
-export function EmbeddedCheckout({ src, onPaid }: { src: string; onPaid: () => void }) {
-  const { clear, closeCart } = useCart();
+export function EmbeddedCheckout({ src, onHandoff }: { src: string; onHandoff: () => void }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const loaded = useRef(false);
   const [check, setCheck] = useState(false);
 
-  const confirm = useEffectEvent((portal: string | null) => {
-    onPaid();
-    clear();
-    closeCart();
+  const handoff = useEffectEvent((portal: string | null) => {
+    onHandoff();
     if (portal) window.location.replace(portal);
   });
 
@@ -39,7 +37,7 @@ export function EmbeddedCheckout({ src, onPaid }: { src: string; onPaid: () => v
     const frame = frameRef.current;
     if (!frame) return;
     setStatusCheck(true);
-    const onMessage = paymentListener(frame, (portal) => confirm(portal));
+    const onMessage = portalListener(frame, (portal) => handoff(portal));
     window.addEventListener("message", onMessage);
     return () => {
       delete document.documentElement.dataset.checkoutLeft;
@@ -63,7 +61,7 @@ export function EmbeddedCheckout({ src, onPaid }: { src: string; onPaid: () => v
     }
     delete document.documentElement.dataset.checkoutLeft;
     // A reload, failed payment, or portal navigation can all look identical.
-    // Keep listening for a late paid message, but never settle on navigation.
+    // Keep listening for the portal handoff, but never settle on navigation.
     if (loaded.current) setCheck(true);
     loaded.current = true;
   }
@@ -80,7 +78,7 @@ export function EmbeddedCheckout({ src, onPaid }: { src: string; onPaid: () => v
   );
   return (
     <>
-      {check && <CheckoutStatus resume={() => setCheck(false)} />}
+      {check && <CheckoutStatus existingFrame resume={() => setCheck(false)} />}
       <div hidden={check} inert={check}>
         <p className="px-4 py-2 text-center text-sm text-ink">
           Already submitted payment?{" "}

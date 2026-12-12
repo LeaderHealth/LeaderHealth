@@ -1,7 +1,7 @@
 import { portalHandoffUrl } from "./portalHandoff";
 
-/** The embedded checkout posts this to the parent once payment succeeds. */
-export const CHECKOUT_PAID_MESSAGE = "lh-checkout-paid";
+/** Despite the wire name, this is only a portal handoff, not proof of an order or payment. */
+export const PORTAL_HANDOFF_MESSAGE = "lh-checkout-paid";
 
 // A tab returning to an interrupted checkout should check the order first.
 // This hint is never evidence of payment. Do not persist the portal link.
@@ -26,14 +26,14 @@ export function setStatusCheck(value: boolean) {
   }
 }
 
-/** One listener per mounted frame. A message from a replaced frame is not for this order. */
-export function paymentListener(frame: HTMLIFrameElement, onPaid: (portal: string | null) => void) {
+/** One handoff per mounted frame. Never clear a cart from this event. */
+export function portalListener(frame: HTMLIFrameElement, onHandoff: (portal: string | null) => void) {
   const origin = new URL(frame.src).origin;
-  let paid = false;
+  let handled = false;
   return (event: MessageEvent) => {
-    if (paid || !frame.contentWindow || event.source !== frame.contentWindow) return;
-    if (event.origin !== origin || event.data?.type !== CHECKOUT_PAID_MESSAGE) return;
-    paid = true;
-    onPaid(portalHandoffUrl(event.data.url));
+    if (handled || !frame.contentWindow || event.source !== frame.contentWindow) return;
+    if (event.origin !== origin || event.data?.type !== PORTAL_HANDOFF_MESSAGE) return;
+    handled = true;
+    onHandoff(portalHandoffUrl(event.data.url));
   };
 }

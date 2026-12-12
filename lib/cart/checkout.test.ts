@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { SuccessView } from "@/app/checkout/success/SuccessView";
+import { labProductAliases } from "@/lib/content/products";
+import { PORTAL_URL } from "@/lib/content/site";
 import { cartItemFromSlug } from "./items";
-import { CHECKOUT_PAID_MESSAGE, paymentListener } from "./settled";
-import { syncCheckout } from "./sync";
+import { PORTAL_HANDOFF_MESSAGE, portalListener } from "./settled";
+import { cartOnlySrc, checkoutIntent, linkedItemName, syncCheckout } from "./sync";
 
 const src = "https://checkout.test/checkout?embed=1&ref=abc&utm_campaign=SAVE&product=old";
 const line = cartItemFromSlug("men-trt-enclomiphene")!;
@@ -55,13 +60,38 @@ test("a newly resolved campaign fills an empty handoff without overriding an exp
   assert.equal(existing.searchParams.get("utm_campaign"), "SAVE");
 });
 
-test("only the active checkout frame's explicit paid message settles and redirects, once", (t) => {
+test("a different direct product requires a choice; cart=1 still uses the saved selection", async (t) => {
+  const lab = cartItemFromSlug("labs-complete-panel", "For Women")!;
+  const labId = lab.clientProductId!;
+  const link = `https://checkout.test/checkout?embed=1&product=${labId}&ref=lab&utm_source=lab&utm_campaign=LAB`;
+  assert.equal(linkedItemName(labId), "Complete Lab · For Women");
+  assert.equal(linkedItemName(id), "Enclomiphene");
+  assert.equal(checkoutIntent([labId], false, [line]), "choose");
+  assert.equal(checkoutIntent([labId], false, [lab, line]), "choose");
+  assert.equal(checkoutIntent([labId], true, [line]), "cart");
+  assert.equal(checkoutIntent([labId], true, []), "cart");
+  assert.equal(checkoutIntent([labId], false, []), "link");
+  assert.equal(checkoutIntent([labId], false, [cartItemFromSlug("labs-complete-panel", "For Men")!]), "choose");
+  const alias = Object.keys(labProductAliases).find((key) => labProductAliases[key] === labId)!;
+  assert.equal(checkoutIntent([alias, id], false, [line, lab]), "link");
+  assert.equal(checkoutIntent([id], false, [{ ...line, quantity: 2 }]), "choose");
+  assert.equal(cartOnlySrc(link), "https://checkout.test/checkout?embed=1");
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    ok: true, url: `/checkout?product=${id}&ref=cart&utm_source=cart&utm_campaign=SAVED`,
+  }));
+  const frame = new URL(await syncCheckout([line], cartOnlySrc(link), new AbortController().signal));
+  assert.deepEqual(frame.searchParams.getAll("product"), [id]);
+  assert.equal(frame.searchParams.get("ref"), "cart");
+  assert.equal(frame.searchParams.get("utm_campaign"), "SAVED");
+});
+
+test("the legacy paid event only hands off to the portal, once and only from the active checkout", (t) => {
   const frame = { src, contentWindow: {} } as HTMLIFrameElement;
   const portal = "https://myportal.leaderhealth.clinic/login";
-  const paid = t.mock.fn();
-  const receive = paymentListener(frame, paid);
+  const handoff = t.mock.fn();
+  const receive = portalListener(frame, handoff);
   const event = {
-    origin: new URL(src).origin, source: frame.contentWindow, data: { type: CHECKOUT_PAID_MESSAGE, url: portal },
+    origin: new URL(src).origin, source: frame.contentWindow, data: { type: PORTAL_HANDOFF_MESSAGE, url: portal },
   };
   for (const message of [
     { ...event, origin: "https://other.test" },
@@ -70,20 +100,40 @@ test("only the active checkout frame's explicit paid message settles and redirec
     { ...event, data: { type: "checkout-loaded" } },
     { ...event, data: { url: portal } },
   ]) receive(message as MessageEvent);
-  assert.equal(paid.mock.callCount(), 0);
+  assert.equal(handoff.mock.callCount(), 0);
   receive(event as MessageEvent);
   receive(event as MessageEvent);
-  assert.equal(paid.mock.callCount(), 1);
-  assert.deepEqual(paid.mock.calls[0].arguments, [portal]);
+  assert.equal(handoff.mock.callCount(), 1);
+  assert.deepEqual(handoff.mock.calls[0].arguments, [portal]);
 });
 
-test("a valid payment with no usable portal link still confirms without redirecting", (t) => {
+test("a missing or invalid portal link leaves the order unconfirmed without redirecting", (t) => {
   for (const url of [null, "https://other.test/login"]) {
     const frame = { src, contentWindow: {} } as HTMLIFrameElement;
-    const paid = t.mock.fn();
-    paymentListener(frame, paid)({
-      origin: new URL(src).origin, source: frame.contentWindow, data: { type: CHECKOUT_PAID_MESSAGE, url },
+    const handoff = t.mock.fn();
+    portalListener(frame, handoff)({
+      origin: new URL(src).origin, source: frame.contentWindow, data: { type: PORTAL_HANDOFF_MESSAGE, url },
     } as MessageEvent);
-    assert.deepEqual(paid.mock.calls[0].arguments, [null]);
+    assert.deepEqual(handoff.mock.calls[0].arguments, [null]);
+  }
+});
+
+test("the success URL never claims payment or reveals a stale receipt, even with a stored charged order", (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "sessionStorage", original);
+    else Reflect.deleteProperty(globalThis, "sessionStorage");
+  });
+  const previous = JSON.stringify({
+    charged: true, orderId: "old-order", email: "previous@example.test", magicLink: `${PORTAL_URL}?token=previous`,
+  });
+  for (const raw of [null, previous]) {
+    const getItem = t.mock.fn(() => raw);
+    Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: { getItem } });
+    const html = renderToStaticMarkup(createElement(SuccessView));
+    assert.match(html, /Check your order status/);
+    assert.ok(html.includes(`href="${PORTAL_URL}"`));
+    assert.doesNotMatch(html, /order received|received payment|payment confirmed|old-order|previous/i);
+    assert.equal(getItem.mock.callCount(), 0);
   }
 });
