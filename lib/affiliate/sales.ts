@@ -14,11 +14,11 @@ function trackedAffiliate(order: PaidOrder, pendingCode: string, activeIds: Set<
 async function settleRecordedOrder(order: ClientOrder) {
   const incoming = refundObservations(order);
   if (incoming.length === 0) return;
-  await applyOrderRefund({ orderId: order.orderId, incoming });
+  await applyOrderRefund({ orderId: order.orderId, amountCents: order.amountCents, incoming });
 }
 
 async function recordPaidOrder(order: ClientOrder, pendingCode: string, ids: Set<string>, promos: PromoCodeRow[] | null) {
-  if (!attributableOrderStatus(order.paymentStatus)) return "unpaid" as const;
+  if (order.fullyRefunded || !attributableOrderStatus(order.paymentStatus)) return "unpaid" as const;
   const promo = promoByCode(promos ?? [], order.promoCode);
   // A personal promo takes precedence over the tracked referral. Do not guess
   // its owner during a catalog outage or finalize a partial order summary.
@@ -39,6 +39,7 @@ async function recordPaidOrder(order: ClientOrder, pendingCode: string, ids: Set
     promoCode: order.promoCode,
     productIds: order.productIds,
   });
+  if (recorded === "refunded") return "unpaid" as const;
   return recorded ? "recorded" as const : deferAffiliateSettlement(order.orderId);
 }
 
@@ -67,10 +68,11 @@ export async function attributePaidGenHealthOrder(orderId: string, paidNotificat
   if (!id) return "ignored" as const;
   const order = await getOrderSettlement(id);
   if (!order) return paidNotification ? deferAffiliateSettlement(id) : "unpaid" as const;
+  await settleRecordedOrder(order);
+  if (order.fullyRefunded) return "unpaid" as const;
   const pending = await pendingAffiliateCode(id);
   const ids = await activeAffiliateIds();
   const result = await recordPaidOrder(order, pending ?? "", ids, order.promoCode ? await promoCatalog() : []);
-  await settleRecordedOrder(order);
   // The order list is reconciled every run. Don't enqueue every organic sale
   // for an additional per-order lookup when there is no affiliate signal.
   if (result === "unmatched" && paidNotification && (pending || order.source || order.promoCode)) {
@@ -87,7 +89,7 @@ export async function syncOrderRefund(orderId: string) {
   if (!order) return "ignored" as const;
   const incoming = refundObservations(order);
   if (incoming.length === 0) return "unchanged" as const;
-  const applied = await applyOrderRefund({ orderId: order.orderId, incoming });
+  const applied = await applyOrderRefund({ orderId: order.orderId, amountCents: order.amountCents, incoming });
   return applied ? "adjusted" as const : "unchanged" as const;
 }
 
@@ -107,15 +109,15 @@ export async function syncAttributedGenHealthSales() {
   }
 
   try {
-    const pending = await loadUncommissionedPendingOrders();
     const orders = await listClientOrders();
-    const promos = await promoCatalog();
+    // List rows discover candidates and refund signals only. A summary can
+    // omit an entire treatment line, so only the detail loop may create credit.
     for (const order of orders) {
-      const pendingCode = pending.get(order.orderId)?.code ?? "";
-      if (!pendingCode && !order.source && !order.promoCode) continue;
-      await recordPaidOrder(order, pendingCode, ids, promos);
+      await settleRecordedOrder(order);
+      if (!order.fullyRefunded && attributableOrderStatus(order.paymentStatus) && (ids.has(order.source) || order.promoCode)) {
+        await deferAffiliateSettlement(order.orderId);
+      }
     }
-    for (const order of orders) await settleRecordedOrder(order);
   } catch (error) {
     reportHandledAffiliateError("[affiliate] Gen Health sales sync failed", error);
   }
@@ -128,8 +130,8 @@ export async function syncAttributedGenHealthSales() {
       try {
         const order = await getOrderSettlement(orderId);
         if (!order) continue;
-        await recordPaidOrder(order, pendingCode, ids, promos);
         await settleRecordedOrder(order);
+        await recordPaidOrder(order, pendingCode, ids, promos);
       } catch (error) {
         reportHandledAffiliateError(`[affiliate] Gen Health order lookup failed ${orderId}`, error);
       }

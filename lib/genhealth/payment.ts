@@ -142,12 +142,12 @@ function orderTime(order: Record<string, unknown>) {
 }
 
 function refundsOf(order: Record<string, unknown>): OrderRefund[] {
-  // The same refund can appear in both shapes. Deduplicate before inferring
-  // a full refund from the sum, not only when posting adjustments.
+  // Never synthesize an ID from list position. The two lists can overlap,
+  // change ordering or start supplying IDs on a later response.
   const rows = new Map<string, OrderRefund>();
   for (const list of [order.refunds, order.refundList]) {
     if (!Array.isArray(list)) continue;
-    list.forEach((item, index) => {
+    list.forEach((item) => {
       const record = asRecord(item);
       if (!record) return;
       const amount =
@@ -156,8 +156,8 @@ function refundsOf(order: Record<string, unknown>): OrderRefund[] {
         amountCents(record.refundedAmount) ??
         amountCents(record.refundAmount);
       if (amount == null || amount <= 0) return;
-      const id = asString(record.id) || asString(record.refundId) || asString(record.refund_id) || `refund-${index + 1}`;
-      if (!rows.has(id)) rows.set(id, { id, amountCents: amount });
+      const id = asString(record.id) || asString(record.refundId) || asString(record.refund_id);
+      rows.set(`${id}:${amount}`, { id, amountCents: amount });
     });
   }
   return [...rows.values()];
@@ -184,11 +184,14 @@ function mapClientOrder(order: Record<string, unknown>): ClientOrder | null {
   const paymentStatus = asString(order.paymentStatus).toLowerCase();
   const orderId = asString(order.orderId);
   const createdAt = orderTime(order);
-  if (!orderId || !createdAt) return null;
+  if (!orderId) return null;
   const amount = amountCents(order.amount);
   const refunds = refundsOf(order);
   const refundedAmountCents = refundedAmountOf(order);
-  const refundedFromList = refunds.reduce((sum, refund) => sum + refund.amountCents, 0);
+  const full = fullyRefunded(paymentStatus, refundedAmountCents, amount);
+  // A terminal refund needs no purchase date. Never invent a sale date for
+  // an order that could actually be credited.
+  if (!createdAt && !full) return null;
   const hasRefund = paymentStatus.includes("refund") || (refundedAmountCents != null && refundedAmountCents > 0) || refunds.length > 0;
   if (!attributableOrderStatus(paymentStatus) && !hasRefund) return null;
   return {
@@ -196,13 +199,13 @@ function mapClientOrder(order: Record<string, unknown>): ClientOrder | null {
     amountCents: amount,
     productName: productName(order),
     productIds: productIds(order),
-    createdAt,
+    createdAt: createdAt ?? new Date(),
     source: fallbackSource(order),
     promoCode: orderPromoCode(order),
     paymentStatus,
     refundedAmountCents,
     refunds,
-    fullyRefunded: fullyRefunded(paymentStatus, refundedAmountCents ?? (refundedFromList > 0 ? refundedFromList : null), amount),
+    fullyRefunded: full,
   };
 }
 

@@ -1,6 +1,6 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
-import { type DocumentData, type Timestamp } from "firebase-admin/firestore";
+import { isDeepStrictEqual, promisify } from "node:util";
+import { type DocumentData, type Timestamp, type Transaction } from "firebase-admin/firestore";
 import { cookies } from "next/headers";
 import { AFFILIATE_INVITE_DAYS } from "@/lib/affiliate/email";
 import { affiliateCampaign, affiliateTrackingPath } from "@/lib/affiliate/link";
@@ -22,12 +22,13 @@ import { affiliateFirebaseConfigured, affiliateFirestore } from "./firebase";
 import { commissionForRecordedOrder } from "./order-kind";
 import { payoutAmountCents } from "./payouts";
 import {
+  type RefundEvidence,
   type RefundObservation,
   type RefundStatus,
   adjustmentDocId,
-  planRefundAdjustments,
-  refundStatusOf,
-  totalRefundedAmount,
+  mergeRefundEvidence,
+  reconcileRefunds,
+  recordedRefundEvidence,
 } from "./refunds";
 
 const scrypt = promisify(scryptCallback);
@@ -317,6 +318,25 @@ export async function logClick(input: { code: string; path: string; visitorId: s
   });
 }
 
+function refundFields(evidence: RefundEvidence, commissionRefundedCents: number) {
+  return {
+    refundEvidence: evidence,
+    refundedAmountCents: evidence.totalCents,
+    commissionRefundedCents,
+    refundStatus: evidence.full ? "full" : evidence.totalCents > 0 ? "partial" : "none",
+  };
+}
+
+function postRefundDelta(tx: Transaction, orderId: string, code: string, evidence: RefundEvidence, delta: number) {
+  if (delta <= 0) return;
+  const key = evidence.full ? "status:full" : `cumulative:${evidence.totalCents}`;
+  const ref = affiliateFirestore().collection("commissionAdjustments").doc(adjustmentDocId(orderId, key));
+  tx.create(ref, {
+    key, orderId, code, refundedAmountCents: evidence.totalCents, commissionCents: delta,
+    cumulative: true, full: evidence.full, createdAt: new Date(),
+  });
+}
+
 export async function recordAffiliateConversion(input: {
   code: string;
   orderId: string;
@@ -347,6 +367,9 @@ export async function recordAffiliateConversion(input: {
       if (closePending && !existing.data()?.dryRun) tx.update(pendingRef, { commissioned: true });
       return "duplicate" as const;
     }
+    const previous: RefundEvidence | undefined = pending.data()?.refundEvidence;
+    if (previous?.full) return "refunded" as const;
+    if (previous?.reviewReason) return false;
     const affiliate = await tx.get(affiliateRef);
     if (!affiliate.exists || affiliate.data()?.active !== true) return false;
     const affiliateData = affiliate.data();
@@ -361,6 +384,17 @@ export async function recordAffiliateConversion(input: {
       amountCents,
     });
     const commissionCents = recorded.commissionCents;
+    // Refunds and first credit serialize on the same two order documents.
+    // A known partial is netted in this commit, never posted as a gross credit.
+    const { evidence, delta } = reconcileRefunds({
+      originalAmountCents: amountCents, originalCommissionCents: commissionCents,
+      commissionPercent: commissionMode === "fixed" ? null : commissionPercent,
+      previous, deducted: 0, incoming: [],
+    });
+    if (evidence.full) {
+      tx.update(pendingRef, { refundEvidence: evidence });
+      return "refunded" as const;
+    }
     const promoCode = storedCampaign(input.promoCode, "");
     const campaign = textOrNull(pending.data()?.campaign);
     const viaPromoLink = promoCode && campaign && campaign.toLowerCase() === promoCode.toLowerCase();
@@ -374,6 +408,7 @@ export async function recordAffiliateConversion(input: {
       commissionPercent,
       commissionFixedCents,
       commissionCents,
+      ...(previous ? refundFields(evidence, delta) : {}),
       dryRun: input.dryRun,
       ...(promoCode ? { promoCode, ...(viaPromoLink ? { viaPromoLink: true } : {}) } : {}),
       createdAt:
@@ -382,17 +417,18 @@ export async function recordAffiliateConversion(input: {
           : new Date(),
     });
     if (!input.dryRun) {
+      postRefundDelta(tx, orderId, code, evidence, delta);
       if (closePending) tx.update(pendingRef, { commissioned: true });
       tx.update(affiliateRef, {
         paidConversionCount: asNumber(affiliate.data()?.paidConversionCount) + 1,
-        commissionCents: asNumber(affiliate.data()?.commissionCents) + commissionCents,
+        commissionCents: asNumber(affiliate.data()?.commissionCents) + commissionCents - delta,
       });
     }
     return true;
   });
 }
 
-export async function applyOrderRefund(input: { orderId: string; incoming: readonly RefundObservation[] }) {
+export async function applyOrderRefund(input: { orderId: string; incoming: readonly RefundObservation[]; amountCents?: number | null }) {
   if (!affiliateFirebaseConfigured() || input.incoming.length === 0) return false;
   const orderId = orderDocId(input.orderId);
   if (!orderId) return false;
@@ -402,69 +438,55 @@ export async function applyOrderRefund(input: { orderId: string; incoming: reado
   return db.runTransaction(async (tx) => {
     const conversion = await tx.get(conversionRef);
     const data = conversion.data();
-    if (!conversion.exists || !data || data.dryRun === true) return false;
-    const existing = await tx.get(db.collection("commissionAdjustments").where("orderId", "==", orderId));
-    const recorded = existing.docs.flatMap((doc) => {
-      const row = doc.data();
-      const key = typeof row.key === "string" ? row.key : "";
-      if (!key) return [];
-      return [
-        {
-          key,
+    if (!data) {
+      const ref = db.collection("pendingOrders").doc(orderId);
+      const pending = await tx.get(ref);
+      const previous = pending.data()?.refundEvidence;
+      if (previous?.full) return false;
+      const refundEvidence = mergeRefundEvidence(previous, input.incoming, input.amountCents ?? null);
+      if (isDeepStrictEqual(previous, refundEvidence)) return false;
+      if (pending.exists) tx.update(ref, { refundEvidence });
+      else tx.set(ref, { orderId, commissioned: false, createdAt: new Date().toISOString(), refundEvidence });
+      return false;
+    }
+    if (data.dryRun === true || data.refundEvidence?.full) return false;
+    const originalAmount = typeof data.amountCents === "number" ? data.amountCents : null;
+    let previous: RefundEvidence | undefined = data.refundEvidence;
+    let deducted = asNumber(data.commissionRefundedCents);
+    if (!previous) {
+      // Seed only this order from any existing adjustments; never reprice its sale.
+      const existing = await tx.get(db.collection("commissionAdjustments").where("orderId", "==", orderId));
+      const recorded = existing.docs.map((doc) => {
+        const row = doc.data();
+        return {
+          key: typeof row.key === "string" ? row.key : "",
           refundedAmountCents: asNumber(row.refundedAmountCents),
           commissionCents: asNumber(row.commissionCents),
           cumulative: row.cumulative === true,
-        },
-      ];
-    });
-    const originalAmount = typeof data.amountCents === "number" ? data.amountCents : null;
-    const originalCommission = asNumber(data.commissionCents);
-    const storedPercent = typeof data.commissionPercent === "number" && Number.isFinite(data.commissionPercent) ? data.commissionPercent : null;
-    const commissionPercent = (data.commissionMode === "percent" || data.commissionMode === "default") && storedPercent != null && storedPercent > 0 ? storedPercent : undefined;
-    const plans = planRefundAdjustments({
-      originalAmountCents: originalAmount,
-      originalCommissionCents: originalCommission,
-      recorded,
+        };
+      });
+      previous = recordedRefundEvidence(recorded, originalAmount);
+      previous.totalCents = Math.max(previous.totalCents, asNumber(data.refundedAmountCents));
+      deducted = Math.max(deducted, recorded.reduce((sum, row) => sum + row.commissionCents, 0));
+    }
+    const { evidence, delta } = reconcileRefunds({
+      originalAmountCents: originalAmount, originalCommissionCents: asNumber(data.commissionCents),
+      commissionPercent: data.commissionMode === "fixed" ? null : asNumber(data.commissionPercent),
+      previous, deducted,
       incoming: input.incoming,
-      commissionPercent,
     });
-    if (plans.length === 0) return false;
+    if (!delta && isDeepStrictEqual(previous, evidence)) return false;
     const affiliateCode = typeof data.code === "string" ? data.code : "";
-    const affiliateRef = affiliateCode ? db.collection("affiliates").doc(affiliateCode) : null;
+    const affiliateRef = delta && affiliateCode ? db.collection("affiliates").doc(affiliateCode) : null;
     const affiliate = affiliateRef ? await tx.get(affiliateRef) : null;
-    let addedCommission = 0;
-    for (const plan of plans) {
-      const ref = db.collection("commissionAdjustments").doc(adjustmentDocId(orderId, plan.key));
-      tx.set(ref, {
-        key: plan.key,
-        orderId,
-        code: affiliateCode,
-        refundedAmountCents: plan.refundedAmountCents,
-        commissionCents: plan.commissionCents,
-        cumulative: plan.cumulative,
-        full: plan.full,
-        createdAt: new Date(),
-      });
-      addedCommission += plan.commissionCents;
-      recorded.push(plan);
-    }
-    const commissionRefundedCents = recorded.reduce((sum, refund) => sum + asNumber(refund.commissionCents), 0);
-    tx.update(conversionRef, {
-      refundedAmountCents: totalRefundedAmount(recorded),
-      commissionRefundedCents,
-      refundStatus: refundStatusOf({
-        originalAmountCents: originalAmount,
-        originalCommissionCents: originalCommission,
-        refundedAmountCents: totalRefundedAmount(recorded),
-        commissionRefundedCents,
-      }),
-    });
-    if (affiliateRef && affiliate?.exists && addedCommission > 0) {
+    postRefundDelta(tx, orderId, affiliateCode, evidence, delta);
+    tx.update(conversionRef, refundFields(evidence, deducted + delta));
+    if (affiliateRef && affiliate?.exists) {
       tx.update(affiliateRef, {
-        commissionCents: Math.max(0, asNumber(affiliate.data()?.commissionCents) - addedCommission),
+        commissionCents: Math.max(0, asNumber(affiliate.data()?.commissionCents) - delta),
       });
     }
-    return true;
+    return delta > 0 || evidence.totalCents !== previous.totalCents || evidence.full !== previous.full;
   });
 }
 
@@ -480,7 +502,7 @@ export async function savePendingAffiliateOrder(input: { code: string; orderId: 
   return db.runTransaction(async (tx) => {
     const existing = await tx.get(orderRef);
     // A paid notification can arrive before checkout supplies the referral.
-    if (existing.exists && (existing.data()?.code || existing.data()?.commissioned !== false)) return "exists" as const;
+    if (existing.exists && (existing.data()?.code || existing.data()?.commissioned !== false || existing.data()?.refundEvidence?.full)) return "exists" as const;
     if ((await tx.get(db.collection("conversions").doc(orderId))).exists) return "exists" as const;
     const affiliate = await tx.get(affiliateRef);
     if (!affiliate.exists || affiliate.data()?.active !== true) return "inactive" as const;
@@ -501,6 +523,7 @@ export async function deferAffiliateSettlement(orderId: string) {
     // Never reopen a settled order on a stale delivery or overwrite its referral.
     if ((await tx.get(db.collection("conversions").doc(id))).exists) return "recorded" as const;
     const pending = await tx.get(ref);
+    if (pending.data()?.refundEvidence?.full) return "unpaid" as const;
     if (!pending.exists) tx.set(ref, { orderId: id, commissioned: false, createdAt: new Date().toISOString() });
     return "pending" as const;
   });
@@ -529,6 +552,7 @@ export async function loadUncommissionedPendingOrders(options?: { includeUnattri
   const snap = await affiliateFirestore().collection("pendingOrders").where("commissioned", "==", false).get();
   for (const doc of snap.docs) {
     const data = doc.data();
+    if (data.refundEvidence?.full) continue;
     const code = normalizeAffiliateCode(data.code);
     const orderId = orderDocId(doc.id);
     const createdAt = pendingStamp(data.createdAt) || doc.createTime?.toDate().toISOString() || "";
