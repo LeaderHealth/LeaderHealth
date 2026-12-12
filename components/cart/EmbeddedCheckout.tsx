@@ -1,20 +1,35 @@
 "use client";
 
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { portalListener, setStatusCheck } from "@/lib/cart/settled";
-import { PORTAL_URL } from "@/lib/content/site";
+import { portalListener, setCheckoutCheckpoint } from "@/lib/cart/settled";
+import { PORTAL_URL, site } from "@/lib/content/site";
 
-export function CheckoutStatus({ empty, resume, existingFrame }: {
+export function CheckoutStatus({ empty, resume, existingFrame, handoff }: {
   empty?: boolean;
   resume?: () => void;
   existingFrame?: boolean;
+  handoff?: boolean;
 }) {
+  const [reviewed, setReviewed] = useState(false);
   return (
-    <div role="status" className="space-y-4 px-6 py-32 text-center text-ink">
+    <div role="status" className="mx-auto max-w-xl space-y-4 px-6 py-32 text-center text-ink">
       <p>{empty ? "Your cart is empty." : "We can’t confirm your payment status here."}</p>
       <p>If you submitted payment, check your order before paying again.</p>
       <a className="block underline" href={PORTAL_URL} target="_blank" rel="noopener noreferrer">Check order status in your portal</a>
-      {empty ? <a className="block underline" href="/shop-all-products">Return to shop</a> : resume && (
+      {empty ? <a className="block underline" href="/shop-all-products">Return to shop</a> : handoff ? (
+        <>
+          <p>
+            If the status is unclear, <a className="underline" href={`mailto:${site.email}`}>contact support</a> before continuing.
+          </p>
+          <label className="block">
+            <input type="checkbox" className="mr-2" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
+            I checked my portal or contacted support. This purchase won’t duplicate an existing order or pending charge.
+          </label>
+          <button disabled={!reviewed} className="underline disabled:opacity-50" onClick={resume}>
+            Return to checkout
+          </button>
+        </>
+      ) : resume && (
         <button className="underline" onClick={resume}>
           {existingFrame ? "View current checkout without reloading" : "I haven’t submitted payment"}
         </button>
@@ -36,7 +51,7 @@ export function EmbeddedCheckout({ src, onHandoff }: { src: string; onHandoff: (
   useLayoutEffect(() => {
     const frame = frameRef.current;
     if (!frame) return;
-    setStatusCheck(true);
+    setCheckoutCheckpoint("visit");
     const onMessage = portalListener(frame, (portal) => handoff(portal));
     window.addEventListener("message", onMessage);
     return () => {

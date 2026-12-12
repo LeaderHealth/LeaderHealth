@@ -6,12 +6,12 @@ import { SuccessView } from "@/app/checkout/success/SuccessView";
 import { labProductAliases } from "@/lib/content/products";
 import { PORTAL_URL } from "@/lib/content/site";
 import { cartItemFromSlug } from "./items";
-import { PORTAL_HANDOFF_MESSAGE, portalListener } from "./settled";
+import { checkoutCheckpoint, PORTAL_HANDOFF_MESSAGE, portalListener, setCheckoutCheckpoint } from "./settled";
 import { cartOnlySrc, checkoutIntent, linkedItemName, syncCheckout } from "./sync";
 
-const src = "https://checkout.test/checkout?embed=1&ref=abc&utm_campaign=SAVE&product=old";
 const line = cartItemFromSlug("men-trt-enclomiphene")!;
 const id = line.clientProductId!.replace(/^.*_prod_/, "prod_");
+const src = `https://checkout.test/checkout?embed=1&ref=abc&utm_campaign=SAVE&product=${id}`;
 
 test("sync rejects stale quantities, failed requests, mismatched and incomplete summaries before retry", async (t) => {
   const signal = new AbortController().signal;
@@ -68,18 +68,18 @@ test("a different direct product requires a choice; cart=1 still uses the saved 
   assert.equal(linkedItemName(id), "Enclomiphene");
   assert.equal(checkoutIntent([labId], false, [line]), "choose");
   assert.equal(checkoutIntent([labId], false, [lab, line]), "choose");
-  assert.equal(checkoutIntent([labId], true, [line]), "cart");
-  assert.equal(checkoutIntent([labId], true, []), "cart");
+  assert.equal(checkoutIntent([labId], true, [line]), "cart-only");
+  assert.equal(checkoutIntent([labId], true, []), "cart-only");
   assert.equal(checkoutIntent([labId], false, []), "link");
   assert.equal(checkoutIntent([labId], false, [cartItemFromSlug("labs-complete-panel", "For Men")!]), "choose");
   const alias = Object.keys(labProductAliases).find((key) => labProductAliases[key] === labId)!;
-  assert.equal(checkoutIntent([alias, id], false, [line, lab]), "link");
+  assert.equal(checkoutIntent([alias, id], false, [line, lab]), "cart");
   assert.equal(checkoutIntent([id], false, [{ ...line, quantity: 2 }]), "choose");
   assert.equal(cartOnlySrc(link), "https://checkout.test/checkout?embed=1");
   t.mock.method(globalThis, "fetch", async () => Response.json({
     ok: true, url: `/checkout?product=${id}&ref=cart&utm_source=cart&utm_campaign=SAVED`,
   }));
-  const frame = new URL(await syncCheckout([line], cartOnlySrc(link), new AbortController().signal));
+  const frame = new URL(await syncCheckout([line], link, new AbortController().signal));
   assert.deepEqual(frame.searchParams.getAll("product"), [id]);
   assert.equal(frame.searchParams.get("ref"), "cart");
   assert.equal(frame.searchParams.get("utm_campaign"), "SAVED");
@@ -116,6 +116,29 @@ test("a missing or invalid portal link leaves the order unconfirmed without redi
     } as MessageEvent);
     assert.deepEqual(handoff.mock.calls[0].arguments, [null]);
   }
+});
+
+test("a handoff survives a failed storage write before portal navigation and cannot be downgraded by a visit", (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  t.after(() => {
+    setCheckoutCheckpoint(null);
+    if (original) Object.defineProperty(globalThis, "sessionStorage", original);
+    else Reflect.deleteProperty(globalThis, "sessionStorage");
+  });
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: {
+    getItem: () => "visit",
+    setItem: () => { throw new Error("storage full"); },
+    removeItem: () => {},
+  } });
+  setCheckoutCheckpoint(null);
+  const frame = { src, contentWindow: {} } as HTMLIFrameElement;
+  const navigate = t.mock.fn(() => assert.equal(checkoutCheckpoint(), "handoff"));
+  portalListener(frame, navigate)({
+    origin: new URL(src).origin, source: frame.contentWindow, data: { type: PORTAL_HANDOFF_MESSAGE, url: PORTAL_URL },
+  } as MessageEvent);
+  assert.equal(navigate.mock.callCount(), 1);
+  setCheckoutCheckpoint("visit");
+  assert.equal(checkoutCheckpoint(), "handoff");
 });
 
 test("the success URL never claims payment or reveals a stale receipt, even with a stored charged order", (t) => {

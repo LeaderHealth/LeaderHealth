@@ -25,14 +25,17 @@ export function linkedItemName(raw: string) {
   return "Linked item";
 }
 
-/** A deep link is not a cart update. Compare the whole selection, including plan and lab variant. */
+/** Resolve once at arrival, before edits/expiry. Matching links follow cart edits.
+ * A copied cart URL can select the cart, but not attach an unrelated campaign. */
 export function checkoutIntent(ids: string[], fromCart: boolean, items: CartItem[]) {
-  if (fromCart || !ids.length) return "cart";
-  if (!items.length) return "link";
-  if (cartRuleIssue(items) || items.length !== ids.length) return "choose";
+  if (!ids.length) return "cart";
+  if (!items.length && !fromCart) return "link";
   const linked = ids.map(productKey).sort();
   const saved = items.map((item) => productKey(item.clientProductId ?? "")).sort();
-  return saved.every((id, index) => id && id === linked[index]) ? "link" : "choose";
+  if (!cartRuleIssue(items) && saved.length === linked.length && saved.every((id, index) => id && id === linked[index])) {
+    return "cart";
+  }
+  return fromCart ? "cart-only" : "choose";
 }
 
 /** Starting from a conflicting link must not carry its products or referral into the cart request. */
@@ -65,6 +68,9 @@ export async function syncCheckout(items: CartItem[], src: string, signal: Abort
   if (ids.length !== items.length || checkoutProductIssue(ids)) throw new Error("Invalid checkout summary");
 
   const frame = new URL(src);
+  if (checkoutIntent(frame.searchParams.getAll("product"), true, items) === "cart-only") {
+    for (const field of checkoutTrackingFields) frame.searchParams.delete(field);
+  }
   // A referral cookie may have arrived between the page request and the lookup.
   // Never overwrite an explicit campaign already verified by the checkout page.
   if (!frame.searchParams.has("ref")) {

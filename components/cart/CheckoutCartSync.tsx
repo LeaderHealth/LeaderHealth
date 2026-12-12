@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AffiliateCapture } from "@/components/affiliate/AffiliateCapture";
 import { cartRuleIssue, checkoutProductIssue } from "@/lib/cart/rules";
-import { needsStatusCheck } from "@/lib/cart/settled";
+import { checkoutCheckpoint, setCheckoutCheckpoint } from "@/lib/cart/settled";
 import { cartOnlySrc, checkoutIntent, checkoutTrackingFields, linkedItemName, syncCheckout } from "@/lib/cart/sync";
 import type { CartItem } from "@/lib/cart/types";
 import { useCart } from "./CartProvider";
@@ -18,13 +19,13 @@ function updateCartAddress(frameSrc?: string) {
   if (host.pathname !== "/checkout") return;
   host.searchParams.set("cart", "1");
   host.searchParams.delete("product");
+  for (const field of checkoutTrackingFields) host.searchParams.delete(field);
   if (frameSrc) {
     const params = new URL(frameSrc).searchParams;
     for (const id of params.getAll("product")) host.searchParams.append("product", id);
     for (const field of checkoutTrackingFields) {
       const value = params.get(field);
       if (value) host.searchParams.set(field, value);
-      else host.searchParams.delete(field);
     }
   }
   if (host.href !== window.location.href) window.history.replaceState(null, "", host);
@@ -40,6 +41,10 @@ function CheckoutSource({ src, linkSrc = src, fromCart }: Props) {
   const ids = new URL(src).searchParams.getAll("product");
   const [intent] = useState(() => checkoutIntent(ids, fromCart, items));
   const [choice, setChoice] = useState(intent);
+  useEffect(() => {
+    if (choice === "cart-only") window.history.replaceState(null, "", "/checkout?cart=1");
+  }, [choice]);
+
   if (choice === "choose") {
     return (
       <div className="mx-auto max-w-xl space-y-5 px-6 py-32 text-center text-ink">
@@ -48,52 +53,45 @@ function CheckoutSource({ src, linkSrc = src, fromCart }: Props) {
         <p>Checkout link: {ids.map(linkedItemName).join(", ")}</p>
         <p>Saved cart: {items.map((item) => [item.name, item.variant].filter(Boolean).join(" · ")).join(", ") || "Empty"}</p>
         <button className="block w-full underline" onClick={() => setChoice("link")}>Review linked items only</button>
-        <button className="block w-full underline" disabled={!items.length} onClick={() => {
-          window.history.replaceState(null, "", "/checkout?cart=1");
-          setChoice("cart");
-        }}>Use my saved cart instead</button>
+        <button className="block w-full underline" disabled={!items.length} onClick={() => setChoice("cart-only")}>
+          Use my saved cart instead
+        </button>
       </div>
     );
   }
 
-  if (choice === "link") {
-    return <CheckoutSession src={intent === "choose" ? linkSrc : src} fromCart={false} linked />;
-  }
-  return <CheckoutSession src={intent === "choose" ? cartOnlySrc(src) : src} fromCart={fromCart || intent === "choose"} />;
+  return (
+    <>
+      {(intent === "cart" || intent === "link") && <AffiliateCapture checkout />}
+      {choice === "link" && (
+        <p className="px-6 pt-6 text-center text-ink">Only the linked items are in this checkout. Your cart is separate.</p>
+      )}
+      <CheckoutSession
+        src={choice === "cart-only" ? cartOnlySrc(src) : intent === "choose" ? linkSrc : src}
+        fromCart={fromCart || choice === "cart-only"}
+        linked={choice === "link"}
+      />
+    </>
+  );
 }
 
 function CheckoutSession({ src, fromCart, linked }: Props & { linked?: boolean }) {
   const { items: cartItems, expired, openCart } = useCart();
   const items = linked ? noCart : cartItems;
-  const [check, setCheck] = useState(needsStatusCheck);
-  const [handoff, setHandoff] = useState(false);
   const [snapshot, setSnapshot] = useState({ items, cart: fromCart || items.length > 0, attempt: 0 });
 
   // Activity inside a cross-origin frame is invisible to the storefront. Expiry
   // must not discard an active checkout, but a real edit must remove it at once.
   if (!expired && snapshot.items !== items) {
     setSnapshot({ items, cart: snapshot.cart || items.length > 0, attempt: snapshot.attempt + 1 });
-    if (items.length && !snapshot.items.length) {
-      setHandoff(false);
-      setCheck(false);
-    }
   }
-  useEffect(() => {
-    function onPageShow(event: PageTransitionEvent) {
-      if (event.persisted) setCheck(true);
-    }
-    window.addEventListener("pageshow", onPageShow);
-    return () => window.removeEventListener("pageshow", onPageShow);
-  }, []);
 
   const empty = snapshot.cart && !snapshot.items.length;
   useEffect(() => {
     if (empty) updateCartAddress();
   }, [empty]);
 
-  if (handoff || check || empty) {
-    return <CheckoutStatus empty={empty} resume={handoff ? undefined : () => setCheck(false)} />;
-  }
+  if (empty) return <CheckoutStatus empty />;
   const issue = snapshot.cart ? cartRuleIssue(snapshot.items) : checkoutProductIssue(new URL(src).searchParams.getAll("product"));
   if (issue) {
     return (
@@ -107,22 +105,42 @@ function CheckoutSession({ src, fromCart, linked }: Props & { linked?: boolean }
   // Every cart commit (even quantity or plan only) gets a new request + frame.
   // Even before an effect runs, an old summary cannot accept payment for new items.
   return (
-    <CheckoutAttempt
+    <CheckoutGate
       key={snapshot.attempt}
       items={snapshot.items}
       src={src}
       retry={() => setSnapshot({ ...snapshot, attempt: snapshot.attempt + 1 })}
-      onHandoff={() => setHandoff(true)}
     />
   );
 }
 
-function CheckoutAttempt({ items, src, retry, onHandoff }: {
+type AttemptProps = {
   items: CartItem[];
   src: string;
   retry: () => void;
-  onHandoff: () => void;
-}) {
+};
+
+/** Remount this gate on each edit so a new frame cannot bypass a prior handoff. */
+function CheckoutGate(props: AttemptProps) {
+  const [checkpoint, setCheckpoint] = useState(checkoutCheckpoint);
+  useEffect(() => {
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) setCheckpoint(checkoutCheckpoint() ?? "visit");
+    }
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  if (checkpoint) {
+    return <CheckoutStatus handoff={checkpoint === "handoff"} resume={() => {
+      setCheckoutCheckpoint(null);
+      setCheckpoint(null);
+    }} />;
+  }
+  return <CheckoutAttempt {...props} onHandoff={() => setCheckpoint("handoff")} />;
+}
+
+function CheckoutAttempt({ items, src, retry, onHandoff }: AttemptProps & { onHandoff: () => void }) {
   const { openCart, expired } = useCart();
   const [frameSrc, setFrameSrc] = useState<string | null>(items.length ? null : src);
   const [failed, setFailed] = useState(false);
