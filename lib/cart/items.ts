@@ -1,4 +1,4 @@
-import { idsForLab, labs, listedClientProductIds, listedVariants, presentListedProduct, products, type Lab, type Product } from "@/lib/content/products";
+import { canonicalLabProductId, idsForLab, labs, listedVariants, presentListedProduct, products, type Lab, type Product } from "@/lib/content/products";
 import { cartLineId, parsePriceAmount, type CartItem } from "./types";
 
 export const UNAVAILABLE_TREATMENT = "This treatment isn't available.";
@@ -27,13 +27,18 @@ export function isSellableLine(line: { slug: string; variant?: string; clientPro
   const lab = labs.find((item) => item.slug === line.slug);
   if (lab) {
     if (!line.clientProductId) return true;
+    if (line.variant === "For Men" || line.variant === "For Women") {
+      const gender = line.variant === "For Men" ? "Men" : "Women";
+      return lab.clientProductIds?.[gender] === canonicalLabProductId(line.clientProductId);
+    }
     return idsForLab(lab).includes(line.clientProductId);
   }
   const product = products.find((item) => item.slug === line.slug);
   if (!product || product.listed === false) return false;
-  if (line.variant && !listedVariants(product).some((variant) => variant.name === line.variant)) return false;
-  if (line.clientProductId && !listedClientProductIds().has(line.clientProductId)) return false;
-  return true;
+  const variants = listedVariants(product);
+  const options = line.variant ? variants.filter((variant) => variant.name === line.variant) : [product, ...variants];
+  return options.some((option) => !line.clientProductId ||
+    option.clientProductId === line.clientProductId || option.threeMonthProductId === line.clientProductId);
 }
 
 type Variant = NonNullable<Product["variants"]>[number];

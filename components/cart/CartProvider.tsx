@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore } from "react";
 import { isSellableLine, UNAVAILABLE_TREATMENT } from "@/lib/cart/items";
-import { cartRuleIssue } from "@/lib/cart/rules";
+import { cartRuleIssue, QUANTITY_LIMIT_MESSAGE } from "@/lib/cart/rules";
 import { createCartStore } from "@/lib/cart/session";
 import { cartCount, cartSubtotal, type CartItem } from "@/lib/cart/types";
 
@@ -38,19 +38,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     const current = getCartSnapshot().items;
-    const existing = current.find((entry) => entry.id === item.id);
-    const next = existing
-      ? current.map((entry) =>
-          entry.id === item.id
-            ? {
-                ...entry,
-                quantity: entry.quantity + (item.quantity || 1),
-                clientProductId: item.clientProductId ?? entry.clientProductId,
-              }
-            : entry,
-        )
-      : [...current, { ...item, quantity: item.quantity || 1 }];
-    const issue = cartRuleIssue(next);
+    const next = [...current, item];
+    const issue = current.some((entry) => entry.id === item.id) ? QUANTITY_LIMIT_MESSAGE : cartRuleIssue(next);
     if (issue) {
       setRejection(issue);
       if (options?.open !== false) setIsOpen(true);

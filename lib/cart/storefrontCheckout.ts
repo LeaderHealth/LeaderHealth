@@ -1,9 +1,11 @@
 import { affiliateCampaign, applyAffiliateTracking } from "@/lib/affiliate/link";
 import { canonicalLabProductId } from "@/lib/content/products";
+import { cartRuleIssue, checkoutProductIssue } from "./rules";
 
 export type HandoffLine = {
   slug: string;
   name: string;
+  quantity: number;
   variant?: string;
   clientProductId?: string;
 };
@@ -117,8 +119,8 @@ function storedCatalogId(stored: string | undefined, products: CheckoutProduct[]
 }
 
 export function matchCheckoutProduct(line: HandoffLine, products: CheckoutProduct[]) {
-  const resolved = storedCatalogId(line.clientProductId, products);
-  if (resolved) return resolved;
+  // A missing plan must not fall back to a similarly named, differently priced one.
+  if (line.clientProductId) return storedCatalogId(line.clientProductId, products);
 
   const label = (line.variant || line.name).trim();
   const query = fold(label);
@@ -145,6 +147,8 @@ export function resolveCartHandoff(
   lines: HandoffLine[],
   products: CheckoutProduct[],
 ): HandoffResult {
+  const issue = cartRuleIssue(lines);
+  if (issue) return { ok: false, item: lines[0].name, error: issue };
   const ids: string[] = [];
   for (const line of lines) {
     const item = line.name.trim() || line.slug;
@@ -152,6 +156,8 @@ export function resolveCartHandoff(
     if (!id) return { ok: false, item, error: `Couldn't match ${item} to a checkout product.` };
     ids.push(id);
   }
+  const productIssue = checkoutProductIssue(ids);
+  if (productIssue) return { ok: false, item: lines[0].name, error: productIssue };
   return { ok: true, ids };
 }
 

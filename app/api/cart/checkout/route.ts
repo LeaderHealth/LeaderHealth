@@ -17,24 +17,18 @@ function text(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-type CheckoutLine = HandoffLine & { quantity: number };
-
-function quantityOf(value: unknown) {
-  return typeof value === "number" && Number.isFinite(value) ? value : 1;
-}
-
-function parseLines(body: unknown): CheckoutLine[] | null {
+function parseLines(body: unknown): HandoffLine[] | null {
   const record = body && typeof body === "object" ? (body as { items?: unknown }) : null;
   if (!record || !Array.isArray(record.items) || record.items.length === 0 || record.items.length > 30) {
     return null;
   }
-  const lines: CheckoutLine[] = [];
+  const lines: HandoffLine[] = [];
   for (const raw of record.items) {
     if (!raw || typeof raw !== "object") return null;
     const item = raw as Record<string, unknown>;
     const slug = text(item.slug);
     const name = text(item.name);
-    if (!slug || !name) return null;
+    if (!slug || !name || typeof item.quantity !== "number") return null;
     const variant = text(item.variant);
     const clientProductId = text(item.clientProductId);
     lines.push({
@@ -42,7 +36,7 @@ function parseLines(body: unknown): CheckoutLine[] | null {
       name,
       variant: variant || undefined,
       clientProductId: clientProductId || undefined,
-      quantity: quantityOf(item.quantity),
+      quantity: item.quantity,
     });
   }
   return lines;

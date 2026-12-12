@@ -1,8 +1,8 @@
-import { labs, products } from "@/lib/content/products";
+import { canonicalLabProductId, idsForLab, labs, listedVariants, products } from "@/lib/content/products";
 
 export type CartRuleLine = {
   slug: string;
-  quantity?: number;
+  quantity: number;
 };
 
 type Slot = "testosterone" | "weight-loss" | "nad" | "lab";
@@ -35,25 +35,38 @@ export function cartSlot(slug: string): Slot | null {
   return null;
 }
 
-export function cartQuantityCap(slug: string) {
-  return cartSlot(slug) ? 1 : null;
-}
-
 export function isQuantityCapped(item: CartRuleLine) {
-  const cap = cartQuantityCap(item.slug);
-  return cap != null && (item.quantity ?? 1) >= cap;
+  return item.quantity >= 1;
 }
 
 /** Patient-facing reason a cart breaks combination or quantity rules, if any. */
 export function cartRuleIssue(items: CartRuleLine[]): string | null {
   const seen = new Set<Slot>();
+  const slugs = new Set<string>();
   for (const item of items) {
+    if (item.quantity !== 1) return QUANTITY_LIMIT_MESSAGE;
     const slot = cartSlot(item.slug);
-    if (!slot) continue;
-    const quantity = item.quantity ?? 1;
-    if (!Number.isFinite(quantity) || quantity > 1) return QUANTITY_LIMIT_MESSAGE;
-    if (seen.has(slot)) return SLOT_CONFLICT[slot];
-    seen.add(slot);
+    if (slot && seen.has(slot)) return SLOT_CONFLICT[slot];
+    if (slugs.has(item.slug)) return QUANTITY_LIMIT_MESSAGE;
+    if (slot) seen.add(slot);
+    slugs.add(item.slug);
   }
   return null;
+}
+
+/** Direct links and catalog responses can use legacy lab ids or omit a tenant prefix. */
+export function checkoutProductIssue(ids: string[]) {
+  const lines = ids.map((raw) => {
+    const id = canonicalLabProductId(raw);
+    const lab = labs.find((entry) => idsForLab(entry).includes(id));
+    const product = products.find((entry) =>
+      [entry, ...listedVariants(entry)].some((option) =>
+        [option.clientProductId, option.threeMonthProductId].some(
+          (stored) => stored === id || stored?.endsWith(`_${id}`),
+        ),
+      ),
+    );
+    return { slug: lab?.slug ?? product?.slug ?? id, quantity: 1 };
+  });
+  return cartRuleIssue(lines);
 }
