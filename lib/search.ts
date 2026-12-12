@@ -216,7 +216,6 @@ export function searchSuggestions(rawQuery: string, limit = 6): SearchHit[] {
 }
 
 export function searchSite(rawQuery: string): Record<SearchSection, SearchHit[]> {
-  const query = rawQuery.trim().toLowerCase();
   const grouped: Record<SearchSection, SearchHit[]> = {
     treatments: [],
     articles: [],
@@ -224,12 +223,14 @@ export function searchSite(rawQuery: string): Record<SearchSection, SearchHit[]>
     labs: [],
   };
 
-  if (!query) {
+  if (!rawQuery.trim()) {
     for (const hit of catalog) grouped[hit.section].push(hit);
     return grouped;
   }
 
-  const tokens = query.split(/\s+/).filter(Boolean);
+  const tokens = wordsOf(rawQuery);
+  if (!tokens.length) return grouped;
+  const query = tokens.join(" ");
   const ranked = catalog
     .map((hit) => ({ hit, score: scoreHit(hit, query, tokens) }))
     .filter((item) => item.score > 0)
