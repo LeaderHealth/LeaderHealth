@@ -1,10 +1,7 @@
 import { FaqDropdownItems } from "@/components/PeptidesFaq";
+import { panelDescription, type Lab } from "@/lib/content/products";
 
-export const labFaqs = [
-  {
-    q: "What's included in my lab panels?",
-    a: "Your Annual Lab Panel covers 100 biomarkers; your 6-Month Recheck Panel covers 44 markers chosen to track the systems most likely to change between annual draws. Your clinician may order additional, targeted labs when a specific therapy requires closer monitoring.",
-  },
+const commonLabFaqs = [
   {
     q: "Where do I get my blood drawn?",
     a: "At a partner-laboratory location near you, coordinated through our platform. It's typically a 15-minute in-person appointment; we send the order ahead so you can simply check in.",
@@ -31,7 +28,17 @@ export const labFaqs = [
   },
 ];
 
-export function CompleteLabFaq() {
+export function labFaqsFor(lab: Lab) {
+  return [
+    {
+      q: `What does the ${lab.panelName} include and how much does it cost?`,
+      a: panelDescription(lab),
+    },
+    ...commonLabFaqs,
+  ];
+}
+
+export function CompleteLabFaq({ items }: { items: { q: string; a: string }[] }) {
   return (
     <section className="bg-[#F7F3F5] px-5 py-10 md:px-10 md:py-12">
       <div className="mx-auto w-full max-w-[920px]">
@@ -40,7 +47,7 @@ export function CompleteLabFaq() {
           <span className="font-serif-italic text-[#e43d4e]">help</span>
         </h2>
         <div className="mt-8 md:mt-10">
-          <FaqDropdownItems items={labFaqs} />
+          <FaqDropdownItems items={items} />
         </div>
       </div>
     </section>

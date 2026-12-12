@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { motion } from "framer-motion";
+import type { Lab } from "@/lib/content/products";
 
 const rowSpring = { duration: 0.6, ease: [0.22, 1, 0.36, 1] as const };
 
@@ -373,22 +374,22 @@ function useClientLayoutReady() {
   );
 }
 
-export function CompleteLabBiomarkers({ panel = "complete" }: { panel?: "complete" | "advance" }) {
+export function CompleteLabBiomarkers({ lab }: { lab: Lab }) {
   const layoutReady = useClientLayoutReady();
 
-  if (panel === "advance") {
+  if (lab.slug === "labs-advance-panel") {
     return (
       <section
-        className="flex flex-col items-center gap-[63px] overflow-hidden px-4 py-[50px] min-[810px]:px-[50px]"
+        id="panel-biomarkers"
+        className="flex scroll-mt-24 flex-col items-center gap-[63px] overflow-hidden px-4 py-[50px] min-[810px]:px-[50px]"
         style={{
           background:
             "linear-gradient(298deg, rgb(232, 132, 144) 0%, rgb(232, 114, 126) 65%, rgb(229, 80, 92) 100%)",
         }}
       >
         <h2 className="max-w-[860px] text-center font-sans text-[26px] font-medium leading-[1.2] tracking-normal text-white min-[810px]:text-[36px] min-[1200px]:text-[40px]">
-          Advance lab panel offers a streamlined
-          <br className="hidden min-[810px]:block" /> analysis of{" "}
-          <span className="font-serif-italic font-normal text-[#321110]">100 key biomarkers</span>
+          {lab.panelName} ·{" "}
+          <span className="font-serif-italic font-normal text-[#321110]">{lab.biomarkers}</span>
         </h2>
         <motion.div
           layout={layoutReady}
@@ -403,11 +404,10 @@ export function CompleteLabBiomarkers({ panel = "complete" }: { panel?: "complet
   }
 
   return (
-    <section className="bg-[#32120E] px-4 py-16 min-[810px]:px-8 min-[810px]:py-20 min-[1200px]:px-6">
+    <section id="panel-biomarkers" className="scroll-mt-24 bg-[#32120E] px-4 py-16 min-[810px]:px-8 min-[810px]:py-20 min-[1200px]:px-6">
       <h2 className="mx-auto max-w-[860px] text-center font-sans text-[26px] font-medium leading-[1.2] tracking-normal text-white min-[810px]:text-[36px] min-[1200px]:text-[40px]">
-        Complete lab panel offers a streamlined
-        <br className="hidden min-[810px]:block" /> analysis of{" "}
-        <span className="font-serif-italic font-normal text-[#AE221E]">64 key biomarkers</span>
+        {lab.panelName} ·{" "}
+        <span className="font-serif-italic font-normal text-[#F2C6C3]">{lab.biomarkers}</span>
       </h2>
       <div className="mx-auto mt-10 flex w-full flex-col gap-2.5 min-[810px]:mt-12 min-[1200px]:max-w-[1133px] min-[1200px]:flex-row min-[1200px]:items-start min-[1200px]:justify-center min-[1200px]:gap-[21px]">
         <BiomarkerColumn items={leftColumn} />

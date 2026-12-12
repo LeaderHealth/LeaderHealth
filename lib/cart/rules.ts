@@ -21,7 +21,7 @@ const SLOT_CONFLICT: Record<Slot, string> = {
   "weight-loss":
     "Your cart already has a weight-loss medication. Semaglutide and tirzepatide cannot be ordered together, and only one form of the same medication can be in the cart.",
   nad: "Your cart already has an NAD plan. Only one NAD plan can be ordered at a time.",
-  lab: "Your cart already has a lab panel. Only one Complete or Advanced panel can be ordered at a time.",
+  lab: "Your cart already has a lab panel. Only one panel is allowed per order. Remove it to choose a different one.",
 };
 
 export const QUANTITY_LIMIT_MESSAGE = "This item is limited to one per order.";

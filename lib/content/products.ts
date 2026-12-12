@@ -629,6 +629,7 @@ for (const product of products) {
 export type Lab = {
   slug: string;
   name: string;
+  panelName: string;
   biomarkers: string;
   price: string;
   image: string;
@@ -637,6 +638,10 @@ export type Lab = {
   clientProductId?: string;
   clientProductIds?: { Men: string; Women: string };
 };
+
+export function panelDescription(lab: Lab) {
+  return `The ${lab.panelName} costs ${lab.price}. Our catalog lists ${lab.biomarkers} for this panel.`;
+}
 
 /**
  * Product-record ids these panels used to be sold under. Checkout links and
@@ -669,6 +674,7 @@ export const labs: Lab[] = [
   {
     slug: "labs-complete-panel",
     name: "Complete Lab",
+    panelName: "Complete Panel",
     biomarkers: "64 biomarkers",
     clientProductIds: {
       Men: "lab-quest-a530dda9-complete-lab-panel-men",
@@ -683,6 +689,7 @@ export const labs: Lab[] = [
   {
     slug: "labs-advance-panel",
     name: "Advanced Lab",
+    panelName: "Advanced Panel",
     biomarkers: "100 biomarkers",
     clientProductIds: {
       Men: "lab-junction-a530dda9-advanced-panel-mktg-men",

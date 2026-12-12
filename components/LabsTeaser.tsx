@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
-import { LabGenderButton } from "@/components/LabGenderButton";
+import { LabGenderButtons } from "@/components/LabGenderButton";
 import { labs } from "@/lib/content/products";
 import { isSectionVisible } from "@/lib/content/visibility";
 
@@ -13,6 +13,7 @@ const smoothEase = [0.44, 0, 0.56, 1] as const;
 const hoverSpring = { type: "spring" as const, duration: 0.4, bounce: 0.2, delay: 0 };
 const slideSpring = { type: "spring" as const, duration: 0.8, bounce: 0.2, delay: 0 };
 const autoplayMs = 4500;
+const advancedLab = labs.find((lab) => lab.slug === "labs-advance-panel");
 
 const labMetrics = [
   { value: "2-5", label: "business days from draw to results" },
@@ -187,13 +188,16 @@ export function LabsTeaser() {
               ))}
             </div>
           ) : null}
-          <h3 className="mt-8 font-sans text-[22px] font-semibold leading-tight tracking-normal text-[#32120e] min-[810px]:text-[26px]">
-            Start <span className="font-serif-italic text-[#e43c4e]">Advanced Labs</span> Now
-          </h3>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <LabGenderButton gender="Men" />
-            <LabGenderButton gender="Women" />
-          </div>
+          {advancedLab && (
+            <>
+              <h3 className="mt-8 font-sans text-[22px] font-semibold leading-tight tracking-normal text-[#32120e] min-[810px]:text-[26px]">
+                Add <span className="font-serif-italic text-[#BB3141]">{advancedLab.panelName}</span> to cart
+              </h3>
+              <div className="mt-4 flex flex-wrap gap-3">
+                <LabGenderButtons lab={advancedLab} />
+              </div>
+            </>
+          )}
         </motion.div>
         <div className="min-w-0 min-[810px]:col-span-7">
           <LabSlideshow reduce={reduce} />

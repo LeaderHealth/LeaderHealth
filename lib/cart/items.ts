@@ -58,7 +58,7 @@ export function cartItemFromLab(lab: Lab, gender?: "Men" | "Women"): CartItem {
   return {
     id: cartLineId(lab.slug, gender),
     slug: lab.slug,
-    name: lab.name,
+    name: lab.panelName,
     variant: gender ? `For ${gender}` : undefined,
     href: `/labs/${lab.slug}`,
     image: lab.image,

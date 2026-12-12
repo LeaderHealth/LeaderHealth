@@ -5,13 +5,13 @@ import { CompleteLabIncluded } from "@/components/CompleteLabIncluded";
 import { SiteTestimonials } from "@/components/TestimonialsVideoSection";
 import { CompleteLabStart } from "@/components/CompleteLabStart";
 import { CompleteLabSteps } from "@/components/CompleteLabSteps";
-import { CompleteLabFaq, labFaqs } from "@/components/CompleteLabFaq";
+import { CompleteLabFaq, labFaqsFor } from "@/components/CompleteLabFaq";
 import { JsonLd } from "@/components/JsonLd";
 import { ArticleLibrary } from "@/components/ArticleLibrary";
 import { CompleteLabHero } from "@/components/CompleteLabHero";
 import { HsaFsaBadge } from "@/components/HsaFsaBadge";
 import { LabAddToCart } from "@/components/LabAddToCart";
-import { labs } from "@/lib/content/products";
+import { labs, panelDescription } from "@/lib/content/products";
 import { isSectionVisible } from "@/lib/content/visibility";
 import { buildLabPageSchema } from "@/lib/seo/schema";
 import type { Metadata } from "next";
@@ -40,7 +40,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const lab = labs.find((l) => l.slug === slug);
-  return { title: lab?.name ?? "Labs" };
+  return lab ? { title: lab.panelName, description: panelDescription(lab) } : { title: "Labs" };
 }
 
 export default async function LabPage({ params }: Props) {
@@ -49,42 +49,12 @@ export default async function LabPage({ params }: Props) {
   if (!lab) notFound();
 
   if (lab.slug === "labs-complete-panel" || lab.slug === "labs-advance-panel") {
-    const visible =
-      lab.slug === "labs-advance-panel"
-        ? {
-            name: "Advanced Panel",
-            biomarkers: lab.biomarkers,
-            phoneSrc: "/images/also-like-advanced.png",
-            phoneAlt: "Phone showing the Advanced Panel results",
-            description:
-              "Energy, mood, and sex drive all rely on hormonal balance. This lab panel analyzes 100 key biomarkers, providing a streamlined assessment of your hormone health.",
-          }
-        : {
-            name: "Complete Panel",
-            description:
-              "Energy, mood, and sex drive all rely on hormonal balance. This lab panel analyzes 64 key biomarkers, providing a streamlined assessment of your hormone health.",
-          };
+    const faqs = labFaqsFor(lab);
 
     return (
       <>
-        <JsonLd
-          data={buildLabPageSchema(
-            {
-              slug: lab.slug,
-              name: visible.name,
-              description: visible.description,
-              image: lab.image,
-              price: lab.price,
-            },
-            labFaqs,
-          )}
-        />
-        <CompleteLabHero
-          slug={lab.slug}
-          image={lab.image}
-          price={lab.price}
-          {...visible}
-        />
+        <JsonLd data={buildLabPageSchema({ ...lab, name: lab.panelName, description: panelDescription(lab) }, faqs)} />
+        <CompleteLabHero lab={lab} />
         <section className="bg-[#f6f2f1] px-10 py-16 text-center md:py-20">
           <div className="mx-auto grid max-w-[1040px] gap-10 md:grid-cols-3 md:gap-x-16">
             {completeLabPoints.map((point) => (
@@ -97,12 +67,12 @@ export default async function LabPage({ params }: Props) {
             ))}
           </div>
         </section>
-        <CompleteLabBiomarkers panel={lab.slug === "labs-advance-panel" ? "advance" : "complete"} />
+        <CompleteLabBiomarkers lab={lab} />
         <CompleteLabSteps />
         {isSectionVisible("whats-included") ? <CompleteLabIncluded /> : null}
         <SiteTestimonials />
-        <CompleteLabFaq />
-        <CompleteLabStart />
+        <CompleteLabFaq items={faqs} />
+        <CompleteLabStart lab={lab} />
         <ArticleLibrary
           slugs={[
             "semaglutide-vs-tirzepatide-comparison-guide",
