@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { PORTAL_URL } from "@/lib/content/site";
 import { CHECKOUT_SUCCESS_KEY } from "@/lib/genhealth/types";
-import { useCart } from "@/components/cart/CartProvider";
 
 type SuccessPayload = {
   orderId?: string;
@@ -45,12 +44,8 @@ function getEmptySuccess() {
 }
 
 export function SuccessView() {
-  const { clear } = useCart();
+  // A saved receipt can belong to an earlier order. It never settles the current cart.
   const payload = useSyncExternalStore(subscribeSuccess, readSuccessPayload, getEmptySuccess);
-
-  useEffect(() => {
-    if (payload) clear();
-  }, [clear, payload]);
 
   const publicOrderId =
     payload?.orderId && !payload.orderId.startsWith("preview-") ? payload.orderId : null;

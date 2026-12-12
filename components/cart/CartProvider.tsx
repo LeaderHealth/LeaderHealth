@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useMemo, useState, useSyncExter
 import { isSellableLine, UNAVAILABLE_TREATMENT } from "@/lib/cart/items";
 import { cartRuleIssue, QUANTITY_LIMIT_MESSAGE } from "@/lib/cart/rules";
 import { createCartStore } from "@/lib/cart/session";
+import { setStatusCheck } from "@/lib/cart/settled";
 import { cartCount, cartSubtotal, type CartItem } from "@/lib/cart/types";
 
 const { subscribe, getSnapshot: getCartSnapshot, getServerSnapshot, commit: commitCart } = createCartStore();
@@ -46,6 +47,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     setRejection(null);
+    if (!current.length) setStatusCheck(false);
     commitCart(next);
     if (options?.open !== false) setIsOpen(true);
   }, []);

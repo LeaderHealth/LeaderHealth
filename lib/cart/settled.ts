@@ -1,34 +1,39 @@
-const STORAGE_KEY = "lh-checkout-settled";
-
-let settled = false;
+import { portalHandoffUrl } from "./portalHandoff";
 
 /** The embedded checkout posts this to the parent once payment succeeds. */
 export const CHECKOUT_PAID_MESSAGE = "lh-checkout-paid";
 
-export function markCheckoutSettled() {
-  settled = true;
+// A tab returning to an interrupted checkout should check the order first.
+// This hint is never evidence of payment. Do not persist the portal link.
+const STORAGE_KEY = "lh-checkout-check-status";
+let check = false;
+
+export function needsStatusCheck() {
   try {
-    sessionStorage.setItem(STORAGE_KEY, "1");
+    return sessionStorage.getItem(STORAGE_KEY) === "1";
   } catch {
-    /* The in-memory flag still keeps this page from reloading the frame. */
+    return check;
   }
 }
 
-export function checkoutWasSettled() {
-  if (settled) return true;
+export function setStatusCheck(value: boolean) {
+  check = value;
   try {
-    settled = sessionStorage.getItem(STORAGE_KEY) === "1";
+    if (value) sessionStorage.setItem(STORAGE_KEY, "1");
+    else sessionStorage.removeItem(STORAGE_KEY);
   } catch {
-    settled = false;
+    /* Storage is optional; the in-memory hint still works in this document. */
   }
-  return settled;
 }
 
-export function clearCheckoutSettled() {
-  settled = false;
-  try {
-    sessionStorage.removeItem(STORAGE_KEY);
-  } catch {
-    /* The in-memory flag is already clear. */
-  }
+/** One listener per mounted frame. A message from a replaced frame is not for this order. */
+export function paymentListener(frame: HTMLIFrameElement, onPaid: (portal: string | null) => void) {
+  const origin = new URL(frame.src).origin;
+  let paid = false;
+  return (event: MessageEvent) => {
+    if (paid || !frame.contentWindow || event.source !== frame.contentWindow) return;
+    if (event.origin !== origin || event.data?.type !== CHECKOUT_PAID_MESSAGE) return;
+    paid = true;
+    onPaid(portalHandoffUrl(event.data.url));
+  };
 }

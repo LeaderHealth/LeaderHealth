@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { threeMonthCartNote } from "@/lib/cart/items";
 import { isQuantityCapped, cartRuleIssue, QUANTITY_LIMIT_MESSAGE } from "@/lib/cart/rules";
@@ -13,65 +12,17 @@ export function SideCart() {
   const router = useRouter();
   const pathname = usePathname();
   const { items, isOpen, closeCart, removeItem, setQuantity, subtotal, count, rejection } = useCart();
-  const onCheckout = pathname.startsWith("/checkout");
-  const itemsKey = items.map((item) => `${item.id}:${item.quantity}`).join("|");
-  const [notice, setNotice] = useState<{ text: string; itemsKey: string } | null>(null);
-  const visibleNotice = notice?.itemsKey === itemsKey ? notice.text : null;
-  const ruleNotice = rejection || cartRuleIssue(items);
-  const [pending, setPending] = useState(false);
+  const onCheckout = pathname === "/checkout";
+  const issue = cartRuleIssue(items);
+  const ruleNotice = issue || rejection;
 
   function go(href: string) {
-    if (href === pathname || (href === "/checkout" && onCheckout)) {
+    if (href === pathname) {
       closeCart();
       return;
     }
     router.push(href);
     closeCart();
-  }
-
-  async function continueToCheckout() {
-    if (!items.length || onCheckout) {
-      go("/checkout");
-      return;
-    }
-    const issue = cartRuleIssue(items);
-    if (issue) {
-      setNotice({ text: issue, itemsKey });
-      return;
-    }
-    setPending(true);
-    setNotice(null);
-    try {
-      const response = await fetch("/api/cart/checkout", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          items: items.map((item) => ({
-            slug: item.slug,
-            name: item.name,
-            variant: item.variant,
-            quantity: item.quantity,
-            clientProductId: item.clientProductId,
-          })),
-        }),
-      });
-      const data = (await response.json()) as { ok?: boolean; url?: string; error?: string; item?: string };
-      if (!data.ok || typeof data.url !== "string") {
-        setNotice({
-          text: data.error || `Couldn't match ${data.item || "an item"} to a checkout product.`,
-          itemsKey,
-        });
-        return;
-      }
-      window.location.assign(data.url);
-    } catch {
-      setNotice({
-        text: `Couldn't match ${items[0]?.name || "an item"} to a checkout product.`,
-        itemsKey,
-      });
-    } finally {
-      setPending(false);
-    }
   }
 
   return (
@@ -149,7 +100,7 @@ export function SideCart() {
                           <button
                             type="button"
                             className="h-8 w-8 text-lg"
-                            onClick={() => setQuantity(item.id, item.quantity - 1)}
+                            onClick={() => setQuantity(item.id, item.quantity > 1 ? 1 : 0)}
                             aria-label={`Decrease ${item.name}`}
                           >
                             –
@@ -185,14 +136,13 @@ export function SideCart() {
                 <p className="text-sm text-taupe">Subtotal</p>
                 <p className="text-2xl">{formatPrice(subtotal)}</p>
               </div>
-              {ruleNotice || visibleNotice ? (
-                <p className="mt-3 text-sm text-accent">{ruleNotice || visibleNotice}</p>
+              {ruleNotice ? (
+                <p role="alert" className="mt-3 text-sm text-ink">{ruleNotice}</p>
               ) : null}
               <button
                 type="button"
-                onClick={continueToCheckout}
-                disabled={pending}
-                aria-busy={pending}
+                onClick={() => go(items.length && !onCheckout ? "/checkout?cart=1" : "/checkout")}
+                disabled={!!issue}
                 className="mt-4 flex w-full items-center justify-center rounded-[10px] bg-ink py-3.5 text-xs font-medium tracking-[0.08em] text-white disabled:opacity-60"
               >
                 {onCheckout ? "BACK TO CHECKOUT" : items.length ? "CONTINUE TO CHECKOUT" : "START CHECKOUT"}
