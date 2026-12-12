@@ -89,8 +89,10 @@ for (const panel of panels) {
 }
 
 test("a second panel or a different sex selection requires removing the first lab", () => {
-  for (const first of panels) {
-    for (const second of panels) {
+  const lines = labs.flatMap((lab) => genders.map((gender) => cartItemFromLab(lab, gender)));
+  for (const first of lines) {
+    for (const second of lines) {
+      if (first.id === second.id) continue;
       const issue = cartRuleIssue([first, second]);
       assert.match(issue ?? "", /already has a lab panel.*Remove it/i);
     }
