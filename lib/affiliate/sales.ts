@@ -2,7 +2,7 @@ import { normalizeAffiliateCode } from "./code";
 import { reportHandledAffiliateError } from "./report";
 import { affiliateFirebaseConfigured, affiliateFirestore } from "./firebase";
 import { refundObservations } from "./refunds";
-import { applyOrderRefund, loadUncommissionedPendingOrders, markPendingOrderCommissioned, pendingAffiliateCode, pendingOrderCampaign, recordAffiliateConversion } from "./store";
+import { applyOrderRefund, deferAffiliateSettlement, loadUncommissionedPendingOrders, pendingAffiliateCode, recordAffiliateConversion } from "./store";
 import { attributableOrderStatus, getOrderSettlement, listClientOrders, type ClientOrder, type PaidOrder } from "@/lib/genhealth/payment";
 import { creditedAffiliate, listPromoCodes, personalAffiliateForCode, promoByCode, type PromoCodeRow } from "@/lib/genhealth/promocodes";
 
@@ -11,31 +11,35 @@ function trackedAffiliate(order: PaidOrder, pendingCode: string, activeIds: Set<
   return pendingCode && activeIds.has(pendingCode) ? pendingCode : "";
 }
 
-function affiliateForPaidOrder(order: PaidOrder, pendingCode: string, activeIds: Set<string>, promos: PromoCodeRow[]) {
-  const personal = personalAffiliateForCode(promoByCode(promos, order.promoCode), activeIds);
-  return creditedAffiliate(personal, trackedAffiliate(order, pendingCode, activeIds));
-}
-
 async function settleRecordedOrder(order: ClientOrder) {
   const incoming = refundObservations(order);
   if (incoming.length === 0) return;
   await applyOrderRefund({ orderId: order.orderId, incoming });
 }
 
-async function recordPaidOrder(order: PaidOrder, code: string) {
-  const campaign = await pendingOrderCampaign(order.orderId);
-  const promo = order.promoCode.trim();
-  const viaPromoLink = Boolean(promo && campaign && campaign.toLowerCase() === promo.toLowerCase());
-  await recordAffiliateConversion({
+async function recordPaidOrder(order: ClientOrder, pendingCode: string, ids: Set<string>, promos: PromoCodeRow[] | null) {
+  if (!attributableOrderStatus(order.paymentStatus)) return "unpaid" as const;
+  const promo = promoByCode(promos ?? [], order.promoCode);
+  // A personal promo takes precedence over the tracked referral. Do not guess
+  // its owner during a catalog outage or finalize a partial order summary.
+  if (
+    order.amountCents == null ||
+    !order.productIds.length ||
+    (order.promoCode && !promo) ||
+    (order.paymentStatus !== "paid" && !refundObservations(order).length)
+  ) return deferAffiliateSettlement(order.orderId);
+  const code = creditedAffiliate(personalAffiliateForCode(promo, ids), trackedAffiliate(order, pendingCode, ids));
+  if (!code) return "unmatched" as const;
+  const recorded = await recordAffiliateConversion({
     code,
     orderId: order.orderId,
-    amount: order.amountCents == null ? null : order.amountCents / 100,
+    amountCents: order.amountCents,
     dryRun: false,
     createdAt: order.createdAt,
     promoCode: order.promoCode,
-    viaPromoLink,
     productIds: order.productIds,
   });
+  return recorded ? "recorded" as const : deferAffiliateSettlement(order.orderId);
 }
 
 async function activeAffiliateIds() {
@@ -53,29 +57,26 @@ async function promoCatalog() {
     return await listPromoCodes();
   } catch (error) {
     reportHandledAffiliateError("[affiliate] promo lookup failed", error);
-    return [];
+    return null;
   }
 }
 
-export async function attributePaidGenHealthOrder(orderId: string) {
+export async function attributePaidGenHealthOrder(orderId: string, paidNotification = false) {
   if (!affiliateFirebaseConfigured()) return "unavailable" as const;
   const id = orderId.trim();
   if (!id) return "ignored" as const;
+  const order = await getOrderSettlement(id);
+  if (!order) return paidNotification ? deferAffiliateSettlement(id) : "unpaid" as const;
   const pending = await pendingAffiliateCode(id);
   const ids = await activeAffiliateIds();
-  const order = await getOrderSettlement(id);
-  if (!order) return "unpaid" as const;
-  if (attributableOrderStatus(order.paymentStatus)) {
-    const code = affiliateForPaidOrder(order, pending && ids.has(pending) ? pending : "", ids, await promoCatalog());
-    if (code) {
-      await recordPaidOrder(order, code);
-      if (pending) await markPendingOrderCommissioned(order.orderId);
-      await settleRecordedOrder(order);
-      return "recorded" as const;
-    }
-  }
+  const result = await recordPaidOrder(order, pending ?? "", ids, order.promoCode ? await promoCatalog() : []);
   await settleRecordedOrder(order);
-  return attributableOrderStatus(order.paymentStatus) ? "unmatched" as const : "unpaid" as const;
+  // The order list is reconciled every run. Don't enqueue every organic sale
+  // for an additional per-order lookup when there is no affiliate signal.
+  if (result === "unmatched" && paidNotification && (pending || order.source || order.promoCode)) {
+    return deferAffiliateSettlement(id);
+  }
+  return result;
 }
 
 export async function syncOrderRefund(orderId: string) {
@@ -91,35 +92,8 @@ export async function syncOrderRefund(orderId: string) {
 }
 
 export async function attributeWebhookPaidOrder(input: { orderId: string; amountCents: number | null; occurredAt?: Date }) {
-  if (!affiliateFirebaseConfigured()) return "unavailable" as const;
-  const id = input.orderId.trim();
-  if (!id) return "ignored" as const;
-  const pending = await pendingAffiliateCode(id);
-  const ids = await activeAffiliateIds();
-  const order = await getOrderSettlement(id);
-  if (order && attributableOrderStatus(order.paymentStatus)) {
-    const code = affiliateForPaidOrder(order, pending && ids.has(pending) ? pending : "", ids, await promoCatalog());
-    if (!code) return "unmatched" as const;
-    await recordPaidOrder(order, code);
-    if (pending) await markPendingOrderCommissioned(id);
-    await settleRecordedOrder(order);
-    return "recorded" as const;
-  }
-  if (order) {
-    await settleRecordedOrder(order);
-    return "unpaid" as const;
-  }
-  if (!pending || !ids.has(pending)) return "unmatched" as const;
-  const amount = input.amountCents == null ? null : input.amountCents / 100;
-  await recordAffiliateConversion({
-    code: pending,
-    orderId: id,
-    amount,
-    dryRun: false,
-    createdAt: input.occurredAt,
-  });
-  await markPendingOrderCommissioned(id);
-  return "recorded" as const;
+  // The notification is a retry signal, never a substitute for settlement.
+  return attributePaidGenHealthOrder(input.orderId, true);
 }
 
 export async function syncAttributedGenHealthSales() {
@@ -137,12 +111,9 @@ export async function syncAttributedGenHealthSales() {
     const orders = await listClientOrders();
     const promos = await promoCatalog();
     for (const order of orders) {
-      if (!attributableOrderStatus(order.paymentStatus)) continue;
       const pendingCode = pending.get(order.orderId)?.code ?? "";
-      const code = affiliateForPaidOrder(order, pendingCode && ids.has(pendingCode) ? pendingCode : "", ids, promos);
-      if (!code) continue;
-      await recordPaidOrder(order, code);
-      if (pendingCode) await markPendingOrderCommissioned(order.orderId);
+      if (!pendingCode && !order.source && !order.promoCode) continue;
+      await recordPaidOrder(order, pendingCode, ids, promos);
     }
     for (const order of orders) await settleRecordedOrder(order);
   } catch (error) {
@@ -150,20 +121,14 @@ export async function syncAttributedGenHealthSales() {
   }
 
   try {
-    const remaining = await loadUncommissionedPendingOrders();
+    const remaining = await loadUncommissionedPendingOrders({ includeUnattributed: true });
     const promos = await promoCatalog();
     for (const [orderId, row] of remaining) {
       const pendingCode = row.code;
       try {
         const order = await getOrderSettlement(orderId);
         if (!order) continue;
-        if (attributableOrderStatus(order.paymentStatus)) {
-          const code = affiliateForPaidOrder(order, ids.has(pendingCode) ? pendingCode : "", ids, promos);
-          if (code) {
-            await recordPaidOrder(order, code);
-            await markPendingOrderCommissioned(order.orderId);
-          }
-        }
+        await recordPaidOrder(order, pendingCode, ids, promos);
         await settleRecordedOrder(order);
       } catch (error) {
         reportHandledAffiliateError(`[affiliate] Gen Health order lookup failed ${orderId}`, error);

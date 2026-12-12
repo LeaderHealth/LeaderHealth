@@ -106,10 +106,12 @@ function productIds(order: Record<string, unknown>) {
   addProductId(ids, order.clientProductId);
   addProductId(ids, order.productId);
   addProductId(ids, order.sourceProductId);
+  if (order.items != null && !Array.isArray(order.items)) return [];
   const items = Array.isArray(order.items) ? order.items : [];
   for (const item of items) {
     const record = asRecord(item);
-    if (!record) continue;
+    // A known lab plus an unidentified line is not a confirmed all-lab order.
+    if (!record || ![record.clientProductId, record.productId, record.sourceProductId].some(asString)) return [];
     addProductId(ids, record.clientProductId);
     addProductId(ids, record.productId);
     addProductId(ids, record.sourceProductId);
@@ -140,7 +142,9 @@ function orderTime(order: Record<string, unknown>) {
 }
 
 function refundsOf(order: Record<string, unknown>): OrderRefund[] {
-  const rows: OrderRefund[] = [];
+  // The same refund can appear in both shapes. Deduplicate before inferring
+  // a full refund from the sum, not only when posting adjustments.
+  const rows = new Map<string, OrderRefund>();
   for (const list of [order.refunds, order.refundList]) {
     if (!Array.isArray(list)) continue;
     list.forEach((item, index) => {
@@ -153,10 +157,10 @@ function refundsOf(order: Record<string, unknown>): OrderRefund[] {
         amountCents(record.refundAmount);
       if (amount == null || amount <= 0) return;
       const id = asString(record.id) || asString(record.refundId) || asString(record.refund_id) || `refund-${index + 1}`;
-      rows.push({ id, amountCents: amount });
+      if (!rows.has(id)) rows.set(id, { id, amountCents: amount });
     });
   }
-  return rows;
+  return [...rows.values()];
 }
 
 function refundedAmountOf(order: Record<string, unknown>) {
@@ -270,7 +274,7 @@ async function fetchClientOrder(orderId: string): Promise<ClientOrder | null> {
       return null;
     }
     const record = orderRecord(response.data);
-    if (!record) return null;
+    if (!record || (asString(record.orderId) && asString(record.orderId) !== id)) return null;
     const order = asString(record.orderId) ? record : { ...record, orderId: id };
     return mapClientOrder(order);
   } catch (error) {

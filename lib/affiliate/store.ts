@@ -225,11 +225,6 @@ function affiliateFrom(code: string, data: DocumentData | undefined): AffiliateS
   };
 }
 
-function amountToCents(amount: number | null) {
-  if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) return null;
-  return Math.round(amount * 100);
-}
-
 function orderDocId(orderId: string) {
   const id = orderId.trim();
   if (!id || id.length > 200 || id.includes("/")) return null;
@@ -325,26 +320,33 @@ export async function logClick(input: { code: string; path: string; visitorId: s
 export async function recordAffiliateConversion(input: {
   code: string;
   orderId: string;
-  amount: number | null;
+  amountCents: number;
   dryRun: boolean;
   createdAt?: Date;
   promoCode?: string | null;
-  viaPromoLink?: boolean;
-  productIds?: readonly string[];
+  productIds: readonly string[];
 }) {
   if (!affiliateFirebaseConfigured()) return false;
   const code = normalizeAffiliateCode(input.code);
   const orderId = orderDocId(input.orderId);
   if (!code || !orderId) return false;
+  const { amountCents, productIds } = input;
+  if (!Number.isSafeInteger(amountCents) || amountCents < 0 || !productIds.length || productIds.some((id) => !id.trim())) return false;
 
   const db = affiliateFirestore();
   const affiliateRef = db.collection("affiliates").doc(code);
   const conversionRef = db.collection("conversions").doc(orderId);
-  const amountCents = amountToCents(input.amount);
+  const pendingRef = db.collection("pendingOrders").doc(orderId);
 
   return db.runTransaction(async (tx) => {
     const existing = await tx.get(conversionRef);
-    if (existing.exists) return false;
+    const pending = await tx.get(pendingRef);
+    const closePending = !input.dryRun && pending.data()?.commissioned === false;
+    if (existing.exists) {
+      // A previous delivery may predate atomic queue completion. Never reprice it.
+      if (closePending && !existing.data()?.dryRun) tx.update(pendingRef, { commissioned: true });
+      return "duplicate" as const;
+    }
     const affiliate = await tx.get(affiliateRef);
     if (!affiliate.exists || affiliate.data()?.active !== true) return false;
     const affiliateData = affiliate.data();
@@ -352,7 +354,7 @@ export async function recordAffiliateConversion(input: {
     const commissionPercent = asNumber(affiliateData?.commissionPercent);
     const commissionFixedCents = asNumber(affiliateData?.commissionFixedCents);
     const recorded = commissionForRecordedOrder({
-      productIds: input.productIds ?? [],
+      productIds,
       mode: commissionMode,
       percent: commissionPercent,
       fixedCents: commissionFixedCents,
@@ -360,6 +362,8 @@ export async function recordAffiliateConversion(input: {
     });
     const commissionCents = recorded.commissionCents;
     const promoCode = storedCampaign(input.promoCode, "");
+    const campaign = textOrNull(pending.data()?.campaign);
+    const viaPromoLink = promoCode && campaign && campaign.toLowerCase() === promoCode.toLowerCase();
     tx.set(conversionRef, {
       code,
       orderId,
@@ -371,13 +375,14 @@ export async function recordAffiliateConversion(input: {
       commissionFixedCents,
       commissionCents,
       dryRun: input.dryRun,
-      ...(promoCode ? { promoCode, ...(input.viaPromoLink ? { viaPromoLink: true } : {}) } : {}),
+      ...(promoCode ? { promoCode, ...(viaPromoLink ? { viaPromoLink: true } : {}) } : {}),
       createdAt:
         input.createdAt instanceof Date && !Number.isNaN(input.createdAt.getTime())
           ? input.createdAt
           : new Date(),
     });
     if (!input.dryRun) {
+      if (closePending) tx.update(pendingRef, { commissioned: true });
       tx.update(affiliateRef, {
         paidConversionCount: asNumber(affiliate.data()?.paidConversionCount) + 1,
         commissionCents: asNumber(affiliate.data()?.commissionCents) + commissionCents,
@@ -474,22 +479,31 @@ export async function savePendingAffiliateOrder(input: { code: string; orderId: 
   const affiliateRef = db.collection("affiliates").doc(code);
   return db.runTransaction(async (tx) => {
     const existing = await tx.get(orderRef);
-    if (existing.exists) return "exists" as const;
+    // A paid notification can arrive before checkout supplies the referral.
+    if (existing.exists && (existing.data()?.code || existing.data()?.commissioned !== false)) return "exists" as const;
+    if ((await tx.get(db.collection("conversions").doc(orderId))).exists) return "exists" as const;
     const affiliate = await tx.get(affiliateRef);
     if (!affiliate.exists || affiliate.data()?.active !== true) return "inactive" as const;
     const campaign = storedCampaign(input.campaign, code);
-    tx.set(orderRef, { code, orderId, commissioned: false, createdAt: new Date().toISOString(), ...(campaign ? { campaign } : {}) });
+    const referral = { code, ...(campaign ? { campaign } : {}) };
+    if (existing.exists) tx.update(orderRef, referral);
+    else tx.set(orderRef, { ...referral, orderId, commissioned: false, createdAt: new Date().toISOString() });
     return "saved" as const;
   });
 }
 
-export async function pendingOrderCampaign(orderId: string) {
-  if (!affiliateFirebaseConfigured()) return null;
+export async function deferAffiliateSettlement(orderId: string) {
   const id = orderDocId(orderId);
-  if (!id) return null;
-  const snap = await affiliateFirestore().collection("pendingOrders").doc(id).get();
-  if (!snap.exists) return null;
-  return textOrNull(snap.data()?.campaign);
+  if (!id) return "ignored" as const;
+  const db = affiliateFirestore();
+  const ref = db.collection("pendingOrders").doc(id);
+  return db.runTransaction(async (tx) => {
+    // Never reopen a settled order on a stale delivery or overwrite its referral.
+    if ((await tx.get(db.collection("conversions").doc(id))).exists) return "recorded" as const;
+    const pending = await tx.get(ref);
+    if (!pending.exists) tx.set(ref, { orderId: id, commissioned: false, createdAt: new Date().toISOString() });
+    return "pending" as const;
+  });
 }
 
 export async function pendingAffiliateCode(orderId: string) {
@@ -509,7 +523,7 @@ function pendingStamp(value: unknown) {
   return "";
 }
 
-export async function loadUncommissionedPendingOrders() {
+export async function loadUncommissionedPendingOrders(options?: { includeUnattributed: boolean }) {
   const rows = new Map<string, UncommissionedPendingOrder>();
   if (!affiliateFirebaseConfigured()) return rows;
   const snap = await affiliateFirestore().collection("pendingOrders").where("commissioned", "==", false).get();
@@ -518,19 +532,10 @@ export async function loadUncommissionedPendingOrders() {
     const code = normalizeAffiliateCode(data.code);
     const orderId = orderDocId(doc.id);
     const createdAt = pendingStamp(data.createdAt) || doc.createTime?.toDate().toISOString() || "";
-    if (code && orderId) rows.set(orderId, { code, createdAt });
+    // Retry payment-only notifications without counting them as referred checkouts.
+    if (orderId && (code || options?.includeUnattributed)) rows.set(orderId, { code: code ?? "", createdAt });
   }
   return rows;
-}
-
-export async function markPendingOrderCommissioned(orderId: string) {
-  if (!affiliateFirebaseConfigured()) return;
-  const id = orderDocId(orderId);
-  if (!id) return;
-  const db = affiliateFirestore();
-  const conversion = await db.collection("conversions").doc(id).get();
-  if (!conversion.exists) return;
-  await db.collection("pendingOrders").doc(id).set({ commissioned: true }, { merge: true });
 }
 
 export async function affiliateCodeFromCookies() {

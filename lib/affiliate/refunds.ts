@@ -81,9 +81,13 @@ export function refundStatusLabel(status: RefundStatus) {
   return "";
 }
 
+function isCumulative(refund: RecordedRefund) {
+  return refund.cumulative || refund.key.startsWith("cumulative:") || refund.key === "status:full";
+}
+
 function appliedRefundedAmount(recorded: readonly RecordedRefund[]) {
-  const discrete = recorded.filter((refund) => !refund.cumulative && !refund.key.startsWith("cumulative:") && refund.key !== "status:full");
-  const cumulative = recorded.filter((refund) => refund.cumulative || refund.key.startsWith("cumulative:") || refund.key === "status:full");
+  const discrete = recorded.filter((refund) => !isCumulative(refund));
+  const cumulative = recorded.filter(isCumulative);
   const discreteSum = discrete.reduce((sum, refund) => sum + whole(refund.refundedAmountCents), 0);
   const cumulativeMax = cumulative.reduce((max, refund) => Math.max(max, whole(refund.refundedAmountCents)), 0);
   return Math.max(discreteSum, cumulativeMax);
@@ -100,7 +104,15 @@ export function planRefundAdjustments(input: {
   let deducted = input.recorded.reduce((sum, refund) => sum + whole(refund.commissionCents), 0);
   let refunded = appliedRefundedAmount(input.recorded);
   const discrete = input.incoming.filter((refund) => !refund.cumulative);
-  const incoming = discrete.length > 0 ? discrete : input.incoming.filter((refund) => refund.cumulative);
+  let incoming = discrete.length > 0 ? discrete : input.incoming.filter((refund) => refund.cumulative);
+  if (discrete.length && input.recorded.some(isCumulative)) {
+    // Later itemization can describe the very same refund as an earlier total.
+    // Compare unique item totals to that floor instead of adding them to it.
+    const parts = new Map(input.recorded.filter((row) => !isCumulative(row)).map((row) => [row.key, row.refundedAmountCents]));
+    for (const row of discrete) if (!parts.has(row.key)) parts.set(row.key, row.amountCents);
+    const amountCents = [...parts.values()].reduce((sum, amount) => sum + whole(amount), 0);
+    incoming = [{ key: `cumulative:${amountCents}`, amountCents, cumulative: true }];
+  }
   const ordered = [...incoming].sort((left, right) => left.amountCents - right.amountCents || left.key.localeCompare(right.key));
   const plans: PlannedRefund[] = [];
 
@@ -141,21 +153,21 @@ export function refundObservations(order: {
   refunds: readonly { id: string; amountCents: number }[];
   fullyRefunded: boolean;
 }): RefundObservation[] {
-  if (order.refunds.length > 0) {
-    return order.refunds.map((refund) => ({
-      key: refund.id,
-      amountCents: refund.amountCents,
-      cumulative: false,
-    }));
-  }
+  // The itemized list can lag the settlement status. A confirmed full refund
+  // reverses the remaining credit even if every listed key was already applied.
   if (order.fullyRefunded) {
-    const amount = order.refundedAmountCents ?? order.amountCents ?? 0;
-    return [{ key: amount > 0 ? `cumulative:${amount}` : "status:full", amountCents: amount, cumulative: true, full: true }];
+    const amount = order.amountCents ?? order.refundedAmountCents ?? 0;
+    return [{ key: "status:full", amountCents: amount, cumulative: true, full: true }];
   }
-  if (order.refundedAmountCents != null && order.refundedAmountCents > 0) {
+  const listed = order.refunds.reduce((sum, row) => sum + row.amountCents, 0);
+  if (order.refundedAmountCents != null && order.refundedAmountCents > listed) {
     return [{ key: `cumulative:${order.refundedAmountCents}`, amountCents: order.refundedAmountCents, cumulative: true }];
   }
-  return [];
+  return order.refunds.map((refund) => ({
+    key: refund.id,
+    amountCents: refund.amountCents,
+    cumulative: false,
+  }));
 }
 
 export function adjustmentDocId(orderId: string, key: string) {
