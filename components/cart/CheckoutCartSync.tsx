@@ -17,7 +17,7 @@ function sameProducts(left: string[], right: string[]) {
 }
 
 export function CheckoutCartSync() {
-  const { items, ready } = useCart();
+  const { items, ready, expired } = useCart();
   const pathname = usePathname();
   const router = useRouter();
   const seen = useRef<string | null>(null);
@@ -32,10 +32,13 @@ export function CheckoutCartSync() {
     }
     if (seen.current === lineKey) return;
     seen.current = lineKey;
+    const generation = ++request.current;
+    // The storefront cannot see input inside the cross-origin checkout.
+    // Expiring the bag must not remount the form or discard an active checkout.
+    if (expired) return;
     // Payment empties the bag while the frame is already on the patient portal.
     // Rewriting the URL here would remount that frame and pull them out of it.
     if (checkoutWasSettled()) return;
-    const generation = ++request.current;
     const snapshot = items;
 
     async function sync() {
@@ -76,7 +79,7 @@ export function CheckoutCartSync() {
     }
 
     void sync();
-  }, [ready, pathname, lineKey, items, router]);
+  }, [ready, expired, pathname, lineKey, items, router]);
 
   return null;
 }

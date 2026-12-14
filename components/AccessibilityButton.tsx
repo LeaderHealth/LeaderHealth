@@ -2,30 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePopupMotion } from "@/components/affiliate/usePopupMotion";
 import { CartButton } from "@/components/cart/CartButton";
 
 const STORAGE_KEY = "lh-a11y";
-const TUCK_KEY = "lh-phone-actions";
-const tuckListeners = new Set<() => void>();
-
-function tuckSnapshot() {
-  return window.sessionStorage.getItem(TUCK_KEY) === "1";
-}
-
-function subscribeTuck(onStoreChange: () => void) {
-  tuckListeners.add(onStoreChange);
-  return () => {
-    tuckListeners.delete(onStoreChange);
-  };
-}
-
-function writeTuck(next: boolean) {
-  if (next) window.sessionStorage.setItem(TUCK_KEY, "1");
-  else window.sessionStorage.removeItem(TUCK_KEY);
-  tuckListeners.forEach((listener) => listener());
-}
 
 const textLevels = [0, 1, 2, 3] as const;
 const contrasts = ["off", "light", "dark", "invert"] as const;
@@ -360,87 +341,6 @@ export function AccessibilityButton() {
   }
 
   const active = preferencesActive(preferences);
-  const rowRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ y: number; base: number } | null>(null);
-  const offsetRef = useRef(0);
-  const skipClick = useRef(false);
-  const [phone, setPhone] = useState(false);
-  const [rowHeight, setRowHeight] = useState(68);
-  const [dragging, setDragging] = useState(false);
-  const [dragOffset, setDragOffset] = useState(0);
-  const storedTuck = useSyncExternalStore(subscribeTuck, tuckSnapshot, () => false);
-  const swipe = phone && !onDashboard;
-  const tucked = storedTuck && !onDashboard;
-
-  useEffect(() => {
-    const media = window.matchMedia("(max-width: 764px)");
-    const sync = () => setPhone(media.matches);
-    sync();
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  }, []);
-
-  useEffect(() => {
-    const row = rowRef.current;
-    if (!row) return;
-    const observer = new ResizeObserver(() => setRowHeight((row.offsetHeight || 56) + 12));
-    observer.observe(row);
-    return () => observer.disconnect();
-  }, []);
-
-  function tuckDistance() {
-    return (rowRef.current?.offsetHeight ?? 56) + 12;
-  }
-
-  function rememberTuck(next: boolean) {
-    setDragOffset(0);
-    if (next) setOpen(false);
-    writeTuck(next);
-  }
-
-  function onDockPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!swipe) return;
-    if (event.button !== 0) return;
-    const target = event.target;
-    if (target instanceof Element && target.closest("[data-a11y-panel]")) return;
-    skipClick.current = false;
-    dragRef.current = { y: event.clientY, base: tucked ? tuckDistance() : 0 };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  }
-
-  function onDockPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current;
-    if (!drag) return;
-    const next = Math.min(tuckDistance(), Math.max(0, drag.base + event.clientY - drag.y));
-    if (Math.abs(event.clientY - drag.y) > 8) {
-      skipClick.current = true;
-      setDragging(true);
-    }
-    offsetRef.current = next;
-    setDragOffset(next);
-  }
-
-  function onDockPointerUp() {
-    const drag = dragRef.current;
-    dragRef.current = null;
-    setDragging(false);
-    const moved = offsetRef.current;
-    offsetRef.current = 0;
-    if (!drag || !skipClick.current) {
-      setDragOffset(0);
-      return;
-    }
-    rememberTuck(moved > tuckDistance() * 0.35);
-  }
-
-  function onDockClickCapture(event: ReactMouseEvent<HTMLDivElement>) {
-    if (!skipClick.current) return;
-    skipClick.current = false;
-    event.preventDefault();
-    event.stopPropagation();
-  }
-
-  const shift = !swipe ? 0 : dragging ? dragOffset : tucked ? rowHeight : 0;
 
   return (
     <div
@@ -459,39 +359,8 @@ export function AccessibilityButton() {
         role="tooltip"
         className="pointer-events-none fixed z-[66] max-w-64 rounded-xl bg-[#321110] px-3 py-2 text-sm leading-snug text-white shadow-lg"
       />
-      <div
-        className="lh-phone-actions flex w-full flex-col items-center min-[765px]:contents"
-        style={swipe ? { transform: `translateY(${shift}px)`, transition: dragging ? "none" : "transform 280ms cubic-bezier(0.22,1,0.36,1)" } : undefined}
-        onPointerDown={onDockPointerDown}
-        onPointerMove={onDockPointerMove}
-        onPointerUp={onDockPointerUp}
-        onPointerCancel={onDockPointerUp}
-        onClickCapture={onDockClickCapture}
-      >
-        {onDashboard ? null : (
-        <button
-          type="button"
-          data-swipe-handle
-          aria-expanded={!tucked}
-          aria-controls="lh-phone-actions"
-          aria-label={tucked ? "Show accessibility and cart" : "Swipe down to hide these buttons"}
-          onClick={() => rememberTuck(!tucked)}
-          className="mb-1 inline-flex min-h-9 touch-none items-center gap-2 rounded-full bg-white py-1 pr-3 pl-1 text-xs font-medium text-[#321110] shadow-[0_8px_20px_rgba(50,17,16,0.16)] min-[765px]:hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e33d4d]"
-        >
-          <span className="grid size-7 place-items-center overflow-hidden rounded-full bg-[#e33d4d] text-white" aria-hidden>
-            <svg viewBox="0 0 24 24" className={`h-4 w-4 ${tucked ? "rotate-180" : "lh-swipe-chevron"}`} fill="none">
-              <path d="M6 9.5 12 15.5 18 9.5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
-          {tucked ? "Show" : "Swipe down"}
-        </button>
-        )}
-        <div
-          id="lh-phone-actions"
-          ref={rowRef}
-          inert={swipe && tucked ? true : undefined}
-          className="flex w-full items-end justify-between min-[765px]:contents"
-        >
+      <div className="lh-phone-actions flex w-full flex-col items-center min-[765px]:contents">
+        <div id="lh-phone-actions" className="flex w-full items-end justify-between min-[765px]:contents">
       <div
         ref={panelRef}
         id={panelId}
@@ -501,7 +370,7 @@ export function AccessibilityButton() {
         tabIndex={-1}
         hidden={!panelShown}
         inert={open ? undefined : true}
-        className="absolute bottom-16 left-0 z-[66] flex max-h-[min(32rem,calc(100dvh-8rem))] w-[min(22.5rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-[#321110]/15 bg-white text-ink shadow-[0_16px_40px_rgba(50,17,16,0.18)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e33d4d] max-[764px]:fixed max-[764px]:inset-x-4 max-[764px]:bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+6.5rem)] max-[764px]:w-auto"
+        className="absolute bottom-16 left-0 z-[66] flex max-h-[min(32rem,calc(100dvh-8rem))] w-[min(22.5rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-[#321110]/15 bg-white text-ink shadow-[0_16px_40px_rgba(50,17,16,0.18)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e33d4d] max-[764px]:fixed max-[764px]:inset-x-4 max-[764px]:bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+4.75rem)] max-[764px]:w-auto"
       >
         <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2">
           <p className="font-sans text-[13px] font-semibold tracking-[0.08em] text-[#7a5a56] uppercase">Accessibility</p>

@@ -676,8 +676,8 @@ export function HomePage() {
       </section>
 
       <section className="bg-white text-center">
-        <div ref={scrollRef} className="relative h-[230vh] lg:hidden">
-          <div className="sticky top-0 flex h-[100vh] w-full flex-col overflow-hidden pb-4 pt-16 [@media(max-height:740px)]:pb-3 [@media(max-height:740px)]:pt-14">
+        <div ref={scrollRef} className="relative h-[230dvh] lg:hidden">
+          <div className="sticky top-0 flex h-[100dvh] w-full flex-col overflow-hidden px-4 pb-[calc(max(0.75rem,env(safe-area-inset-bottom))+5.5rem)] pt-16 max-[764px]:px-4 min-[765px]:px-0 min-[765px]:pb-4 [@media(max-height:740px)]:pt-14">
             <h2 className="shrink-0 px-6 text-[32px] leading-[1.1] font-semibold text-ink sm:text-4xl md:text-5xl [@media(max-height:740px)]:text-[28px]">
               <span className="sm:inline">Care, Delivered </span>
               <span className="block sm:inline">
@@ -687,10 +687,10 @@ export function HomePage() {
             <p className="mt-2 shrink-0 px-6 text-sm text-taupe sm:text-base [@media(max-height:740px)]:mt-1">
               No clinics. No waiting rooms. No guesswork.
             </p>
-            <div ref={viewportRef} className="mt-4 min-h-0 w-full flex-1 overflow-hidden [@media(max-height:740px)]:mt-3">
+            <div ref={viewportRef} className="mt-4 min-h-0 w-full flex-1 overflow-hidden @container [@media(max-height:740px)]:mt-3">
               <div
                 ref={trackRef}
-                className="relative flex h-full w-max items-stretch gap-4 will-change-transform md:gap-5"
+                className="relative flex h-full w-max items-stretch gap-6 will-change-transform min-[765px]:gap-4 md:gap-5"
                 style={{ visibility: trackReady ? "visible" : "hidden" }}
               >
                 {careSteps.map((step, index) => (
@@ -699,7 +699,7 @@ export function HomePage() {
                     ref={(node) => {
                       cardRefs.current[index] = node;
                     }}
-                    className="relative h-full w-[76vw] max-w-[340px] shrink-0 overflow-hidden rounded-[28px] sm:max-w-[380px] md:w-[min(56vw,500px)] md:max-w-[500px]"
+                    className="relative h-full w-[calc(100cqw-0.5rem)] max-w-none shrink-0 overflow-hidden rounded-[28px] min-[765px]:w-[76vw] min-[765px]:max-w-[380px] md:w-[min(56vw,500px)] md:max-w-[500px]"
                   >
                     <Image src={step.image} alt={step.alt} fill className="object-cover" sizes="80vw" />
                     <div className="absolute inset-0 bg-gradient-to-t from-ink/80 via-ink/10 to-ink/25" />
