@@ -24,6 +24,7 @@ export type SaleDayCount = {
   commissioned: boolean;
   orders: number;
   commissionCents: number;
+  salesCents?: number;
 };
 
 export type SalePeriodRefs = {
@@ -215,7 +216,8 @@ export function boardKind(format: string | null, fileCount: number, platform: St
   if (format === "youtube_short") return "Short";
   if (format === "youtube_video" || format === "facebook_video" || format === "tiktok") return "Video";
   if (format === "facebook_reel" || format === "instagram_reel") return "Reel";
-  if (format === "instagram_story" || format === "facebook_story") return "Story";
+  if (format === "instagram_story" || format === "facebook_story" || format === "snapchat_story") return "Story";
+  if (format === "snapchat_spotlight") return "Spotlight";
   if (fileCount > 1) return "Carousel";
   if (platform === "tiktok" || platform === "youtube") return "Video";
   return "Post";
@@ -225,18 +227,13 @@ export function postsIn(posts: StatsBoardPost[], days: string[], platform: Board
   return posts.filter((post) => inDays(post.postedOn, days) && (platform === "all" || post.platform === platform));
 }
 
-export function saleDaysIn(days: SaleDayCount[], selected: string[], commissioned = true) {
-  return days.filter((item) => inDays(item.day, selected) && item.commissioned === commissioned);
+export function saleDaysIn(days: SaleDayCount[], selected: string[], commissioned?: boolean) {
+  void commissioned;
+  return days.filter((item) => inDays(item.day, selected));
 }
 
 export function salesTotals(days: SaleDayCount[]) {
-  return days.reduce(
-    (sum, day) => ({
-      orders: sum.orders + day.orders,
-      commissionCents: sum.commissionCents + day.commissionCents,
-    }),
-    { orders: 0, commissionCents: 0 },
-  );
+  return { orders: days.reduce((sum, day) => sum + day.orders, 0), commissionCents: 0 };
 }
 
 export type SaleHistoryRow = {
@@ -246,21 +243,19 @@ export type SaleHistoryRow = {
   refs: string[];
 };
 
-export function saleHistory(periods: SalePeriodRefs[], days: SaleDayCount[], selected: string[], commissioned = true): SaleHistoryRow[] {
-  const totals = new Map<string, { orders: number; commissionCents: number }>();
-  for (const day of saleDaysIn(days, selected, commissioned)) {
+export function saleHistory(periods: SalePeriodRefs[], days: SaleDayCount[], selected: string[], commissioned?: boolean): SaleHistoryRow[] {
+  void commissioned;
+  const totals = new Map<string, number>();
+  for (const day of saleDaysIn(days, selected)) {
     const period = day.day.slice(0, 7);
-    const current = totals.get(period) ?? { orders: 0, commissionCents: 0 };
-    current.orders += day.orders;
-    current.commissionCents += day.commissionCents;
-    totals.set(period, current);
+    totals.set(period, (totals.get(period) ?? 0) + day.orders);
   }
   return [...totals.entries()]
-    .filter(([, row]) => row.orders > 0)
-    .map(([period, row]) => {
-      const full = periods.find((item) => item.period === period && item.commissioned === commissioned);
-      const complete = full != null && full.orders === row.orders;
-      return { period, orders: row.orders, commissionCents: row.commissionCents, refs: complete && full ? [...full.refs] : [] };
+    .filter(([, orders]) => orders > 0)
+    .map(([period, orders]) => {
+      const matching = periods.filter((item) => item.period === period);
+      const complete = matching.reduce((sum, item) => sum + item.orders, 0) === orders;
+      return { period, orders, commissionCents: 0, refs: complete ? matching.flatMap((item) => item.refs) : [] };
     })
     .sort((left, right) => right.period.localeCompare(left.period));
 }

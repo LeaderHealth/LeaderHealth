@@ -19,7 +19,7 @@ test("a cost date can be capped at today", () => {
   assert.equal(roiSpentOn("2026-11-28"), "2026-11-28");
 });
 
-test("cost adds commission after refunds and campaign post fees inside the range", () => {
+test("cost adds campaign post fees inside the range and leaves commission out", () => {
   const report = roiFigures({
     now,
     range: "this",
@@ -34,7 +34,7 @@ test("cost adds commission after refunds and campaign post fees inside the range
       { campaign: "", amountCents: 9000, approvedAt: "2026-11-03T12:00:00.000Z" },
     ],
   });
-  assert.deepEqual(report.rows, [{ campaign: "FALL", orders: 1, costCents: 4100, revenueCents: 10000, profitCents: 5900 }]);
+  assert.deepEqual(report.rows, [{ campaign: "FALL", orders: 1, costCents: 3500, revenueCents: 10000, profitCents: 6500 }]);
 });
 
 test("affiliate ROI weighs each affiliate's pay against their sales", () => {
@@ -59,8 +59,8 @@ test("affiliate ROI weighs each affiliate's pay against their sales", () => {
   assert.deepEqual(
     rows.map((row) => [row.code, row.name, row.orders, row.costCents, row.revenueCents, row.profitCents]),
     [
-      ["aa", "Angie", 1, 1000, 10000, 9000],
-      ["bb", "bb", 1, 5200, 2000, -3200],
+      ["aa", "Angie", 1, 0, 10000, 10000],
+      ["bb", "bb", 1, 5000, 2000, -3000],
     ],
   );
   assert.equal(rows[0].outside.revenueCents, 10000);
@@ -83,9 +83,9 @@ test("affiliate ROI splits campaign work from everything else", () => {
       { code: "aa", campaign: "", amountCents: 500, approvedAt: "2026-10-12T12:00:00.000Z" },
     ],
   });
-  assert.deepEqual(row.campaigns, { orders: 1, costCents: 3000, revenueCents: 10000, profitCents: 7000 });
-  assert.deepEqual(row.outside, { orders: 2, costCents: 1200, revenueCents: 7000, profitCents: 5800 });
-  assert.equal(row.profitCents, 12800);
+  assert.deepEqual(row.campaigns, { orders: 1, costCents: 2000, revenueCents: 10000, profitCents: 8000 });
+  assert.deepEqual(row.outside, { orders: 2, costCents: 500, revenueCents: 7000, profitCents: 6500 });
+  assert.equal(row.profitCents, 14500);
 });
 
 test("totals net revenue and marketing cost by promo", () => {
@@ -214,7 +214,7 @@ test("an order outside the campaign dates does not change that campaign's revenu
       { campaign: "Launch", amountCents: 7000, approvedAt: "2026-10-06T12:00:00.000Z" },
     ],
   });
-  assert.deepEqual(report.rows, [{ campaign: "Launch", orders: 1, costCents: 1000, revenueCents: 2000, profitCents: 1000 }]);
+  assert.deepEqual(report.rows, [{ campaign: "Launch", orders: 1, costCents: 800, revenueCents: 2000, profitCents: 1200 }]);
 });
 
 test("orders count only inside the campaign dates", () => {

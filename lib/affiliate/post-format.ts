@@ -1,7 +1,7 @@
 import { youtubeVideoId } from "./compliance-rules";
 import { IMAGE_BYTES, VIDEO_BYTES, postUploadKind } from "./post-files";
 
-export const POST_FORMATS = ["tiktok", "instagram_post", "instagram_reel", "instagram_story", "facebook_post", "facebook_reel", "facebook_video", "facebook_story", "youtube_short", "youtube_video", "youtube_post"] as const;
+export const POST_FORMATS = ["tiktok", "instagram_post", "instagram_reel", "instagram_story", "facebook_post", "facebook_reel", "facebook_video", "facebook_story", "youtube_short", "youtube_video", "youtube_post", "snapchat_spotlight", "snapchat_story"] as const;
 export type PostFormat = (typeof POST_FORMATS)[number];
 
 export function postFormat(value: unknown): PostFormat | null {
@@ -55,7 +55,7 @@ export function captionHasAd(caption: string) {
 }
 
 export function storyFormat(format: PostFormat | null) {
-  return format === "instagram_story" || format === "facebook_story";
+  return format === "instagram_story" || format === "facebook_story" || format === "snapchat_story";
 }
 
 export function singleMediaFormat(format: PostFormat | null) {
@@ -227,6 +227,65 @@ export function youtubeLinkFor(format: "youtube_short" | "youtube_video", value:
   return `https://www.youtube.com/watch?v=${id}`;
 }
 
+const SNAPCHAT_ID = /^[A-Za-z0-9_-]{8,200}$/;
+const SNAPCHAT_HANDLE = /^[A-Za-z][A-Za-z0-9._-]{1,30}$/;
+const SNAPCHAT_SHORT = /^[A-Za-z0-9]{4,32}$/;
+const SNAPCHAT_TOKEN = /^[A-Za-z0-9_-]{4,200}$/;
+
+function snapchatHost(hostname: string) {
+  const host = hostname.toLowerCase().replace(/^www\./, "");
+  if (host === "snapchat.com" || host === "story.snapchat.com" || host === "t.snapchat.com") return host;
+  return "";
+}
+
+function snapchatHandle(value: string) {
+  return value.startsWith("@") && SNAPCHAT_HANDLE.test(value.slice(1)) ? value.slice(1) : "";
+}
+
+function snapchatShort(host: string, parts: string[]) {
+  if (host === "t.snapchat.com" && parts.length === 1 && SNAPCHAT_SHORT.test(parts[0] ?? "")) return `https://t.snapchat.com/${parts[0]}`;
+  if (host === "snapchat.com" && parts[0] === "t" && parts.length === 2 && SNAPCHAT_SHORT.test(parts[1] ?? "")) return `https://www.snapchat.com/t/${parts[1]}`;
+  return null;
+}
+
+function snapchatSpotlight(host: string, parts: string[]) {
+  if (host !== "snapchat.com") return null;
+  if (parts[0] === "spotlight" && parts.length === 2 && SNAPCHAT_ID.test(parts[1] ?? "")) return `https://www.snapchat.com/spotlight/${parts[1]}`;
+  const handle = snapchatHandle(parts[0] ?? "");
+  if (handle && parts[1] === "spotlight" && parts.length === 3 && SNAPCHAT_ID.test(parts[2] ?? "")) return `https://www.snapchat.com/@${handle}/spotlight/${parts[2]}`;
+  return null;
+}
+
+function snapchatStory(host: string, parts: string[]) {
+  if (host === "story.snapchat.com") {
+    if (parts[0] === "s" && parts.length === 2 && SNAPCHAT_HANDLE.test(parts[1] ?? "")) return `https://story.snapchat.com/s/${parts[1]}`;
+    if (parts[0] === "o" && parts.length === 2 && SNAPCHAT_TOKEN.test(parts[1] ?? "")) return `https://story.snapchat.com/o/${parts[1]}`;
+    return null;
+  }
+  if (host !== "snapchat.com" || parts[1] === "spotlight") return null;
+  const handle = snapchatHandle(parts[0] ?? "");
+  if (handle && parts.length === 1) return `https://www.snapchat.com/@${handle}`;
+  if (handle && parts[1] === "highlight" && parts.length === 3 && SNAPCHAT_ID.test(parts[2] ?? "")) return `https://www.snapchat.com/@${handle}/highlight/${parts[2]}`;
+  if (handle && parts.length === 2 && SNAPCHAT_ID.test(parts[1] ?? "")) return `https://www.snapchat.com/@${handle}/${parts[1]}`;
+  if (parts[0] === "add" && parts.length === 2 && SNAPCHAT_HANDLE.test(parts[1] ?? "")) return `https://www.snapchat.com/add/${parts[1]}`;
+  if (parts[0] === "p" && (parts.length === 2 || parts.length === 3) && SNAPCHAT_ID.test(parts[1] ?? "") && (parts.length === 2 || SNAPCHAT_TOKEN.test(parts[2] ?? ""))) {
+    return parts.length === 3 ? `https://www.snapchat.com/p/${parts[1]}/${parts[2]}` : `https://www.snapchat.com/p/${parts[1]}`;
+  }
+  return null;
+}
+
+export function snapchatLinkFor(format: "snapchat_spotlight" | "snapchat_story", value: unknown) {
+  const url = webUrl(value);
+  if (!url) return null;
+  const host = snapchatHost(url.hostname);
+  if (!host) return null;
+  const parts = url.pathname.split("/").filter(Boolean);
+  const shared = snapchatShort(host, parts);
+  if (shared) return shared;
+  if (format === "snapchat_spotlight") return snapchatSpotlight(host, parts);
+  return snapchatStory(host, parts);
+}
+
 export function liveLinkFor(format: PostFormat | null, value: unknown) {
   if (format === "instagram_story") return instagramStoryUrl(value);
   if (format === "facebook_story") return facebookStoryUrl(value);
@@ -234,6 +293,7 @@ export function liveLinkFor(format: PostFormat | null, value: unknown) {
   if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video") return facebookPostUrl(value);
   if (format === "youtube_post") return youtubeCommunityUrl(value);
   if (format === "youtube_short" || format === "youtube_video") return youtubeLinkFor(format, value);
+  if (format === "snapchat_spotlight" || format === "snapchat_story") return snapchatLinkFor(format, value);
   const url = instagramPostUrl(value);
   if (!url) return null;
   if (format === "instagram_reel") return url.includes("/reel/") || url.includes("/tv/") ? url : null;
@@ -241,13 +301,14 @@ export function liveLinkFor(format: PostFormat | null, value: unknown) {
   return url;
 }
 
-const NAMED_PLATFORMS = ["TikTok", "Instagram", "Facebook", "YouTube"] as const;
+const NAMED_PLATFORMS = ["TikTok", "Instagram", "Facebook", "YouTube", "Snapchat"] as const;
 
-export function formatPlatform(format: PostFormat | null): "TikTok" | "Instagram" | "Facebook" | "YouTube" | "" {
+export function formatPlatform(format: PostFormat | null): "TikTok" | "Instagram" | "Facebook" | "YouTube" | "Snapchat" | "" {
   if (format === "tiktok") return "TikTok";
   if (format === "instagram_post" || format === "instagram_reel" || format === "instagram_story") return "Instagram";
   if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "facebook_story") return "Facebook";
   if (format === "youtube_short" || format === "youtube_video" || format === "youtube_post") return "YouTube";
+  if (format === "snapchat_spotlight" || format === "snapchat_story") return "Snapchat";
   return "";
 }
 
@@ -256,7 +317,7 @@ export function namedPlatform(format: PostFormat | null, agreementPlatform: stri
 }
 
 export function awaitsManualLinkCheck(format: PostFormat | null) {
-  return format === "tiktok" || format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "youtube_short" || format === "youtube_video" || format === "youtube_post" || storyFormat(format);
+  return format === "tiktok" || format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "youtube_short" || format === "youtube_video" || format === "youtube_post" || format === "snapchat_spotlight" || storyFormat(format);
 }
 
 function videoLabel(format: PostFormat) {
@@ -265,13 +326,14 @@ function videoLabel(format: PostFormat) {
   if (format === "facebook_reel") return "A Facebook reel is one video";
   if (format === "facebook_video") return "A Facebook video is one video";
   if (format === "youtube_short") return "A YouTube Short is one video";
+  if (format === "snapchat_spotlight") return "A Snapchat Spotlight is one video";
   return "A YouTube video is one video";
 }
 
 export function formatUploadIssue(format: PostFormat, file: { type: string; name: string; size: number }) {
   const kind = postUploadKind(file);
   if (format === "instagram_post" || singleMediaFormat(format)) {
-    const name = format === "facebook_post" ? "A Facebook post" : format === "youtube_post" ? "A YouTube community post" : format === "instagram_story" ? "An Instagram story" : format === "facebook_story" ? "A Facebook story" : "An Instagram post or carousel";
+    const name = format === "facebook_post" ? "A Facebook post" : format === "youtube_post" ? "A YouTube community post" : format === "instagram_story" ? "An Instagram story" : format === "facebook_story" ? "A Facebook story" : format === "snapchat_story" ? "A Snapchat story" : "An Instagram post or carousel";
     if (!kind) return `${name} uses a PNG, JPEG, or WebP photo under 200 MB, or an MP4, MOV, or WebM video under 200 MB.`;
     if (kind.video && (file.size <= 0 || file.size > VIDEO_BYTES)) return "This video needs to be under 200 MB.";
     if (!kind.video && (file.size <= 0 || file.size > IMAGE_BYTES)) return "This photo needs to be under 200 MB.";
@@ -303,5 +365,7 @@ export function formatTitle(format: PostFormat) {
   if (format === "facebook_video") return "Facebook video";
   if (format === "youtube_short") return "YouTube Short";
   if (format === "youtube_post") return "YouTube community post";
+  if (format === "snapchat_spotlight") return "Snapchat Spotlight";
+  if (format === "snapchat_story") return "Snapchat story";
   return "YouTube video";
 }

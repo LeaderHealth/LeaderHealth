@@ -127,8 +127,8 @@ test("period summaries collapse a month and hide order details", () => {
   const rows = periodReferralSummaries(orders);
 
   assert.equal(rows.length, 2);
-  assert.deepEqual(rows[0], { period: "2026-11", code: "zzz", conversions: 1, commissionCents: 400 });
-  assert.deepEqual(rows[1], { period: "2026-10", code: "abc", conversions: 3, commissionCents: 2100 });
+  assert.deepEqual(rows[0], { period: "2026-11", code: "zzz", conversions: 1, commissionCents: 0 });
+  assert.deepEqual(rows[1], { period: "2026-10", code: "abc", conversions: 3, commissionCents: 0 });
   const serialized = JSON.stringify(rows);
   for (const row of rows) {
     assert.equal("productName" in row, false);

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { approvableCents } from "./payouts";
 import {
   complianceEventFields,
   complianceEventMutation,
@@ -18,7 +17,6 @@ test("compliance events are created once and do not carry a payout", () => {
   assert.equal(complianceEventMutation(), "create");
   assert.deepEqual(Object.keys(event).sort(), ["action", "actor", "code", "detail"]);
   assert.equal("commissionCents" in event, false);
-  assert.equal(approvableCents({ orders: [], payouts: [], code: "abc123", period: "2026-11" }), 0);
 });
 
 test("a YouTube proof URL stores the video id and does not call an API", () => {

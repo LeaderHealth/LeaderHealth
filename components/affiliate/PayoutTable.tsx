@@ -13,7 +13,6 @@ export type PayoutTableRow = {
   campaignCents: number;
   socialCents: number;
   websiteCents: number;
-  labCents: number;
   totalCents: number;
   status: PayoutTableStatus;
   detail: string;
@@ -23,13 +22,12 @@ export type PayoutTableRow = {
   record?: PaymentRecord;
 };
 
-const COLUMNS = "minmax(8rem,1.5fr) minmax(6.25rem,0.8fr) minmax(5.75rem,0.75fr) minmax(5.25rem,0.7fr) minmax(5.5rem,0.7fr) minmax(3.75rem,0.55fr) minmax(4.5rem,0.65fr) minmax(11rem,1.15fr)";
+const COLUMNS = "minmax(8rem,1.5fr) minmax(6.25rem,0.8fr) minmax(5.75rem,0.75fr) minmax(5.25rem,0.7fr) minmax(5.5rem,0.7fr) minmax(4.5rem,0.65fr) minmax(11rem,1.15fr)";
 const KINDS = [
   { key: "agreement", label: "Agreement", color: "#33130F" },
   { key: "campaign", label: "Campaign", color: "#6B4F4A" },
   { key: "social", label: "Social", color: "#A8706A" },
   { key: "website", label: "Website", color: "#E33D4D" },
-  { key: "lab", label: "Lab", color: "#C9A27E" },
 ] as const;
 
 const statusLabel: Record<PayoutTableStatus, string> = {
@@ -104,7 +102,7 @@ function csvCell(value: string) {
 }
 
 function rowAmounts(row: PayoutTableRow) {
-  return [row.agreementCents, row.campaignCents, row.socialCents, row.websiteCents, row.labCents];
+  return [row.agreementCents, row.campaignCents, row.socialCents, row.websiteCents];
 }
 
 export function PayoutTable({ month, title, rows }: { month: string; title: string; rows: PayoutTableRow[] }) {
@@ -116,12 +114,11 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
       campaignCents: sum.campaignCents + row.campaignCents,
       socialCents: sum.socialCents + row.socialCents,
       websiteCents: sum.websiteCents + row.websiteCents,
-      labCents: sum.labCents + row.labCents,
       totalCents: sum.totalCents + row.totalCents,
     }),
-    { agreementCents: 0, campaignCents: 0, socialCents: 0, websiteCents: 0, labCents: 0, totalCents: 0 },
+    { agreementCents: 0, campaignCents: 0, socialCents: 0, websiteCents: 0, totalCents: 0 },
   );
-  const totalAmounts = [totals.agreementCents, totals.campaignCents, totals.socialCents, totals.websiteCents, totals.labCents];
+  const totalAmounts = [totals.agreementCents, totals.campaignCents, totals.socialCents, totals.websiteCents];
 
   function exportCsv() {
     const header = ["Affiliate", ...KINDS.map((kind) => kind.label), "Total", "Status", "Payment record"];

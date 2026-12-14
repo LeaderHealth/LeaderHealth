@@ -1,4 +1,4 @@
-import { adjustedCommissionCents, remainingSalesCents } from "./refunds";
+import { remainingSalesCents } from "./refunds";
 
 export type StatClick = {
   path: string;
@@ -69,9 +69,6 @@ export function dailyAffiliateStats(clicks: readonly StatClick[], orders: readon
     if (!date) continue;
     const row = rowFor(date);
     if (remainingSalesCents(order.amountCents, order.refundedAmountCents) > 0) row.orders += 1;
-    if (order.orderKind === "lab") {
-      row.commissionCents += adjustedCommissionCents(order.commissionCents, order.commissionRefundedCents ?? 0);
-    }
   }
 
   return [...days.values()].sort((left, right) => right.date.localeCompare(left.date));

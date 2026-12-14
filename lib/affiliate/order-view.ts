@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { payoutPeriod } from "./payouts";
-import { adjustedCommissionCents, remainingSalesCents } from "./refunds";
+import { remainingSalesCents } from "./refunds";
 
 export type AffiliateOrderView = {
   ref: string;
@@ -75,7 +75,7 @@ export function adminOrderDetails(orders: AdminOrderSource[]): AdminOrderDetail[
       createdAt: order.createdAt,
       orderKind: order.orderKind === "lab" ? "lab" : "treatment",
       saleCents,
-      commissionCents: order.orderKind === "lab" ? adjustedCommissionCents(order.commissionCents, order.commissionRefundedCents) : 0,
+      commissionCents: 0,
       promoCode: order.promoCode?.trim() ?? "",
     });
   }
@@ -92,9 +92,6 @@ export function periodReferralSummaries(orders: PeriodReferralSource[]): PeriodR
     const key = `${period}\u0000${order.code}`;
     const current = groups.get(key) ?? { period, code: order.code, conversions: 0, commissionCents: 0 };
     current.conversions += 1;
-    if (order.orderKind === "lab") {
-      current.commissionCents += adjustedCommissionCents(order.commissionCents, order.commissionRefundedCents);
-    }
     groups.set(key, current);
   }
   return [...groups.values()].sort((left, right) => right.period.localeCompare(left.period) || left.code.localeCompare(right.code));

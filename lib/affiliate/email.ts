@@ -142,7 +142,7 @@ function weeklyStatCell(label: string, value: string) {
                   </td>`;
 }
 
-function weeklySalesEmailHtml(input: { weekLabel: string; orderCount: number; labCommission: string; url: string }) {
+function weeklySalesEmailHtml(input: { weekLabel: string; orderCount: number; url: string }) {
   return affiliateEmailFrame(
     `Your affiliate activity for ${input.weekLabel}.`,
     `<p style="margin:0 0 8px;font-family:Arial,Helvetica,sans-serif;font-size:10px;font-weight:700;letter-spacing:0.12em;line-height:14px;text-transform:uppercase;color:#e33d4d;">Weekly activity</p>
@@ -151,7 +151,6 @@ function weeklySalesEmailHtml(input: { weekLabel: string; orderCount: number; la
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 28px;">
                   <tr>
                     ${weeklyStatCell("Conversions", String(input.orderCount))}
-                    ${weeklyStatCell("Lab commission", input.labCommission)}
                   </tr>
                 </table>
                 ${emailButton("View your dashboard", input.url)}`,
@@ -238,9 +237,7 @@ export async function sendAffiliateWeeklySalesEmail(input: {
   email: string;
   weekLabel: string;
   orderCount: number;
-  labCommissionCents: number | null;
 }) {
-  const labCommission = input.labCommissionCents == null ? "Not active" : formatWeeklyMoney(input.labCommissionCents);
   const dashboardUrl = affiliateDashboardUrl();
   await deliverAffiliateEmail(
     input.email,
@@ -250,7 +247,6 @@ export async function sendAffiliateWeeklySalesEmail(input: {
       "Marketing payments are listed on your payouts page.",
       "",
       `Conversions: ${input.orderCount}`,
-      `Lab commission: ${labCommission}`,
       "",
       dashboardUrl,
     ].join("\n"),
@@ -258,15 +254,10 @@ export async function sendAffiliateWeeklySalesEmail(input: {
     weeklySalesEmailHtml({
       weekLabel: input.weekLabel,
       orderCount: input.orderCount,
-      labCommission,
       url: dashboardUrl,
     }),
     [logoAttachment()],
   );
-}
-
-function formatWeeklyMoney(cents: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
 }
 
 export async function sendPayoutApprovedEmail(email: string, label: string, amountCents: number) {
@@ -401,13 +392,12 @@ export async function sendManualReportEmail(email: string, postUrl: string | nul
   );
 }
 
-export async function sendApplicationLinkEmail(email: string, url: string, rate: string) {
+export async function sendApplicationLinkEmail(email: string, url: string) {
   await deliverAffiliateEmail(
     email,
     "Apply to the Leader Health affiliate program",
     [
       "You are invited to apply as a Leader Health affiliate.",
-      `This link is set at ${rate}.`,
       "Enter your name and email. An admin reviews the application before an account is created.",
       "",
       url,
@@ -416,9 +406,9 @@ export async function sendApplicationLinkEmail(email: string, url: string, rate:
     ].join("\n"),
     "Affiliate application link email failed",
     brandedEmailHtml({
-      preview: `Apply to the Leader Health affiliate program. Commission on this link: ${rate}.`,
+      preview: "Apply to the Leader Health affiliate program.",
       heading: "Apply to be an affiliate",
-      body: `You are invited to apply as a Leader Health affiliate. This link is set at ${rate}.`,
+      body: "You are invited to apply as a Leader Health affiliate.",
       note: "Enter your name and email. An admin reviews the application before an account is created.",
       button: "Apply",
       url,

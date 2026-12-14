@@ -76,6 +76,7 @@ export async function syncAffiliateSocialReports(code: string) {
       });
       continue;
     }
+    if (connection.network === "snapchat") continue;
     if (connection.network === "youtube") {
       await syncAccount({
         code: normalized,

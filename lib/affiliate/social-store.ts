@@ -4,7 +4,7 @@ import { affiliateFirebaseConfigured, affiliateFirestore } from "./firebase";
 import { type SocialNetwork } from "./marketing";
 
 export class SocialError extends Error {
-  code: "invalid" | "unavailable" | "unconnected" | "denied" | "page" | "channel" | "setup" | "expired";
+  code: "invalid" | "unavailable" | "unconnected" | "denied" | "page" | "channel" | "profile" | "setup" | "expired";
 
   constructor(code: SocialError["code"]) {
     super(code);
@@ -15,7 +15,7 @@ export class SocialError extends Error {
 
 export type SocialAccountView = {
   code: string;
-  network: SocialNetwork | "youtube";
+  network: SocialNetwork | "snapchat";
   accountId: string;
   accountName: string;
   needsReconnect: boolean;
@@ -61,6 +61,16 @@ export type YouTubeConnectionSecret = {
   expiresAt: string | null;
 };
 
+export type SnapchatConnectionSecret = {
+  code: string;
+  network: "snapchat";
+  accountId: string;
+  accountName: string;
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: string | null;
+};
+
 export type InstagramConnectionSecret = {
   code: string;
   network: "instagram";
@@ -70,9 +80,9 @@ export type InstagramConnectionSecret = {
   expiresAt: string | null;
 };
 
-export type ConnectionSecret = FacebookConnectionSecret | TikTokConnectionSecret | YouTubeConnectionSecret | InstagramConnectionSecret;
+export type ConnectionSecret = FacebookConnectionSecret | TikTokConnectionSecret | YouTubeConnectionSecret | SnapchatConnectionSecret | InstagramConnectionSecret;
 
-type StoredNetwork = "facebook" | "tiktok" | "youtube" | "instagram";
+type StoredNetwork = "facebook" | "tiktok" | "youtube" | "snapchat" | "instagram";
 
 const ACCOUNT_ID = /^[A-Za-z0-9._-]{1,128}$/;
 
@@ -122,7 +132,7 @@ function viewsFrom(data: DocumentData | undefined): SocialAccountView[] {
   if (!data) return [];
   const code = normalizeAffiliateCode(data.code);
   if (!code) return [];
-  if (data.network === "tiktok" || data.network === "youtube" || data.network === "instagram") {
+  if (data.network === "tiktok" || data.network === "youtube" || data.network === "snapchat" || data.network === "instagram") {
     const accountId = accountIdOf(data.accountId);
     if (!accountId) return [];
     return [{ code, network: data.network, accountId, accountName: labelOf(data.accountName) ?? accountId, needsReconnect: data.needsReconnect === true }];
@@ -178,7 +188,7 @@ function secretFrom(data: DocumentData | undefined): ConnectionSecret | null {
       expiresAt: typeof data.expiresAt === "string" ? data.expiresAt : null,
     };
   }
-  if (data.network === "tiktok" || data.network === "youtube") {
+  if (data.network === "tiktok" || data.network === "youtube" || data.network === "snapchat") {
     const accountId = accountIdOf(data.accountId);
     const accessToken = tokenOf(data.accessToken);
     if (!accountId || !accessToken) return null;
@@ -200,7 +210,7 @@ function secretFrom(data: DocumentData | undefined): ConnectionSecret | null {
 }
 
 export function reportingAccounts(accounts: readonly SocialAccountView[]) {
-  return accounts.map((account) => ({ ...account, network: account.network }));
+  return accounts.flatMap((account) => (account.network === "snapchat" ? [] : [{ ...account, network: account.network }]));
 }
 
 export async function loadSocialAccounts(code?: string) {
@@ -327,6 +337,24 @@ export async function saveInstagramConnection(input: InstagramConnectionSecret) 
     accountId,
     accountName: labelOf(input.accountName) ?? accountId,
     accessToken,
+    expiresAt: input.expiresAt,
+    needsReconnect: false,
+    updatedAt: new Date(),
+  });
+}
+
+export async function saveSnapchatConnection(input: SnapchatConnectionSecret) {
+  const code = normalizeAffiliateCode(input.code);
+  const accountId = accountIdOf(input.accountId);
+  const accessToken = tokenOf(input.accessToken);
+  if (!code || !accountId || !accessToken) throw new SocialError("invalid");
+  await requireDb().collection("socialConnections").doc(documentId(code, "snapchat")).set({
+    code,
+    network: "snapchat",
+    accountId,
+    accountName: labelOf(input.accountName) ?? accountId,
+    accessToken,
+    refreshToken: tokenOf(input.refreshToken) ?? "",
     expiresAt: input.expiresAt,
     needsReconnect: false,
     updatedAt: new Date(),

@@ -1,6 +1,6 @@
 import { socialPayCents, viewWindowEnded } from "./manual-checkpoint";
 
-export const PAYMENT_CATEGORIES = ["views", "engagements", "impressions", "clicks", "pageViews"] as const;
+export const PAYMENT_CATEGORIES = ["views", "engagements", "clicks", "pageViews"] as const;
 
 export type PaymentCategory = (typeof PAYMENT_CATEGORIES)[number];
 
@@ -12,17 +12,14 @@ export type CategoryRate = {
 export type PaymentRates = {
   views: CategoryRate;
   engagements: CategoryRate;
-  impressions: CategoryRate;
   clicks: CategoryRate;
   pageViews: CategoryRate;
   overrides: Partial<Record<PaymentCategory, Record<string, number>>>;
 };
 
 export type WebsiteSnapshot = {
-  impressions: number;
   clicks: number;
   pageViews: number;
-  impressionRateCents: number;
   clickRateCents: number;
   pageViewRateCents: number;
   amountCents: number;
@@ -43,7 +40,6 @@ export function defaultPaymentRates(): PaymentRates {
   return {
     views: { enabled: true, rateCents: 200 },
     engagements: { enabled: true, rateCents: 5 },
-    impressions: { enabled: false, rateCents: 0 },
     clicks: { enabled: true, rateCents: 10 },
     pageViews: { enabled: true, rateCents: 200 },
     overrides: {},
@@ -75,9 +71,9 @@ export function rateFor(rates: PaymentRates, category: PaymentCategory) {
   return base.rateCents;
 }
 
-export function websitePayCents(input: { impressions: number; clicks: number; pageViews: number; impressionRateCents: number; clickRateCents: number; pageViewRateCents: number }) {
-  const counts = [input.impressions, input.clicks, input.pageViews];
-  const rates = [input.impressionRateCents, input.clickRateCents, input.pageViewRateCents];
+export function websitePayCents(input: { clicks: number; pageViews: number; clickRateCents: number; pageViewRateCents: number }) {
+  const counts = [input.clicks, input.pageViews];
+  const rates = [input.clickRateCents, input.pageViewRateCents];
   if (counts.some((count) => !Number.isInteger(count) || count < 0)) return null;
   if (rates.some((rate) => !Number.isInteger(rate) || rate < 0)) return null;
   return input.clicks * input.clickRateCents + Math.round((input.pageViews * input.pageViewRateCents) / 1000);
@@ -118,24 +114,20 @@ export function websiteMonthAmount(input: {
   if (input.snapshot) {
     return { ...input.snapshot, frozen: true as const };
   }
-  const impressions = 0;
   const clicks = input.rates.clicks.enabled
     ? input.events.filter((event) => event.code === input.code && event.payable && event.excluded !== true && event.kind === "click" && eventPeriod(event.createdAt) === input.period).length
     : 0;
   const pageViews = input.rates.pageViews.enabled
     ? input.events.filter((event) => event.code === input.code && event.payable && event.excluded !== true && event.kind === "page_view" && eventPeriod(event.createdAt) === input.period).length
     : 0;
-  const impressionRateCents = rateFor(input.rates, "impressions");
   const clickRateCents = rateFor(input.rates, "clicks");
   const pageViewRateCents = rateFor(input.rates, "pageViews");
   return {
-    impressions,
     clicks,
     pageViews,
-    impressionRateCents,
     clickRateCents,
     pageViewRateCents,
-    amountCents: websitePayCents({ impressions, clicks, pageViews, impressionRateCents, clickRateCents, pageViewRateCents }) ?? 0,
+    amountCents: websitePayCents({ clicks, pageViews, clickRateCents, pageViewRateCents }) ?? 0,
     status: "pending" as const,
     frozen: false as const,
   };
@@ -201,7 +193,6 @@ export function marketingPayoutParts(input: { socialCents: number; adjustmentCen
 export function categoryLabel(category: PaymentCategory) {
   if (category === "views") return "Social views";
   if (category === "engagements") return "Social engagements";
-  if (category === "impressions") return "Ad impressions";
   if (category === "clicks") return "Verified link clicks";
   return "Eligible public page views";
 }

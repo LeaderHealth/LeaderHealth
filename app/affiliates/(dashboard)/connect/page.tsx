@@ -5,7 +5,7 @@ import { disconnectSocialAction } from "@/app/affiliates/social-actions";
 import { currentAffiliate } from "@/app/affiliates/current";
 import { SocialConnectLink } from "@/components/affiliate/SocialConnectPrompt";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
-import { instagramConfigured, metaConfigured, tiktokConfigured, youtubeConfigured } from "@/lib/affiliate/social-oauth";
+import { instagramConfigured, metaConfigured, snapchatConfigured, tiktokConfigured, youtubeConfigured } from "@/lib/affiliate/social-oauth";
 import { readSocialOnboarding } from "@/lib/affiliate/social-onboarding";
 import { loadSocialAccounts, type SocialAccountView } from "@/lib/affiliate/social-store";
 
@@ -27,6 +27,7 @@ const disconnectNotice: Record<string, string> = {
   "disconnected-facebook": "Leader Health is disconnected. You can also remove Leader Health in Facebook under Settings, Security, Apps and websites.",
   "disconnected-tiktok": "Leader Health is disconnected. You can also remove Leader Health in TikTok under Settings, Security, Manage app permissions.",
   "disconnected-youtube": "Leader Health is disconnected. You can also remove Leader Health in your Google Account under Security, Third-party apps and services.",
+  "disconnected-snapchat": "Leader Health is disconnected. You can also remove Leader Health at accounts.snapchat.com under Manage apps.",
 };
 
 export default async function ConnectAccountsPage({ searchParams }: { searchParams: Promise<{ notice?: string; error?: string }> }) {
@@ -38,6 +39,7 @@ export default async function ConnectAccountsPage({ searchParams }: { searchPara
   const facebook = accounts.filter((account) => account.network === "facebook");
   const instagram = accounts.filter((account) => account.network === "instagram");
   const tiktok = accounts.filter((account) => account.network === "tiktok");
+  const snapchat = accounts.filter((account) => account.network === "snapchat");
   const rows = [
     {
       name: "TikTok",
@@ -78,6 +80,16 @@ export default async function ConnectAccountsPage({ searchParams }: { searchPara
       unavailable: "YouTube reporting is not set up.",
       changeLabel: "Change YouTube channel",
       privacyHref: "/affiliates/privacy#youtube-accounts",
+    },
+    {
+      name: "Snapchat",
+      network: "snapchat" as const,
+      accounts: snapchat,
+      detail: "Connect the Snapchat Public Profile you post from. Leader Health reads that profile. Leader Health does not post for you.",
+      href: snapchatConfigured() ? "/api/affiliate/social/snapchat/start" : null,
+      unavailable: "Snapchat reporting is not set up.",
+      changeLabel: "Change Snapchat profile",
+      privacyHref: "/affiliates/privacy#snapchat-accounts",
     },
   ];
 

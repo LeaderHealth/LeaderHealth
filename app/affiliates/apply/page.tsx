@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { PortalLegalLinks } from "@/components/affiliate/PortalLegalLinks";
 import { readApplicationLink } from "@/lib/affiliate/applications";
-import { LAB_COMMISSIONS_ENABLED } from "@/lib/affiliate/code";
 import { submitAffiliateApplication } from "./actions";
 
 export const metadata: Metadata = {
@@ -48,7 +47,7 @@ export default async function AffiliateApplyPage({
         <p className="mt-4 text-sm text-brown">Enter your name and email. An admin reviews this before your account is created.</p>
         {linkReady ? (
           <p className="mt-2 text-sm text-ink">
-            Marketing pay is a rate per 1,000 views. {LAB_COMMISSIONS_ENABLED ? "Lab commission applies to lab orders." : "Lab commission is not active."}
+            Marketing pay is a rate per 1,000 views.
           </p>
         ) : null}
         {error ? (

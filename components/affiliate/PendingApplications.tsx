@@ -23,15 +23,13 @@ function Actions({
 }) {
   return (
     <div className="flex flex-wrap gap-2">
-      {application.commissionLabel ? (
-        <form action={approveAction}>
-          <input type="hidden" name="email" value={application.email} />
-          <input type="hidden" name="next" value={next} />
-          <button type="submit" className={buttonClass}>
-            Approve
-          </button>
-        </form>
-      ) : null}
+      <form action={approveAction}>
+        <input type="hidden" name="email" value={application.email} />
+        <input type="hidden" name="next" value={next} />
+        <button type="submit" className={buttonClass}>
+          Approve
+        </button>
+      </form>
       <form action={declineAction}>
         <input type="hidden" name="email" value={application.email} />
         <input type="hidden" name="next" value={next} />
@@ -65,10 +63,6 @@ export function PendingApplications({
             <p className="mt-0.5 break-all text-sm text-brown">{application.email}</p>
             <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5 text-sm leading-6">
               <div>
-                <dt className="text-xs text-brown">Lab commission</dt>
-                <dd className="mt-1">{application.commissionLabel ?? "Not saved"}</dd>
-              </div>
-              <div>
                 <dt className="text-xs text-brown">Promo code</dt>
                 <dd className="mt-1 break-all">{promoText(application.promoCode)}</dd>
               </div>
@@ -89,7 +83,6 @@ export function PendingApplications({
             <tr>
               <th scope="col" className="px-4 py-4 align-bottom font-medium leading-snug">Applicant</th>
               <th scope="col" className="px-4 py-4 align-bottom font-medium leading-snug">Email</th>
-              <th scope="col" className="px-4 py-4 align-bottom font-medium leading-snug">Lab commission</th>
               <th scope="col" className="px-4 py-4 align-bottom font-medium leading-snug">Promo code</th>
               <th scope="col" className="px-4 py-4 align-bottom font-medium leading-snug">Submitted</th>
               <th scope="col" className="px-4 py-4 align-bottom">
@@ -102,7 +95,6 @@ export function PendingApplications({
               <tr key={application.email} className="border-t border-ink/10">
                 <td className="px-4 py-5 align-middle font-medium">{application.name}</td>
                 <td className="break-all px-4 py-5 align-middle">{application.email}</td>
-                <td className="whitespace-nowrap px-4 py-5 align-middle">{application.commissionLabel ?? "Not saved"}</td>
                 <td className="break-all px-4 py-5 align-middle">{promoText(application.promoCode)}</td>
                 <td className="whitespace-nowrap px-4 py-5 align-middle">{formatWhen(application.createdAt)}</td>
                 <td className="px-4 py-5 align-middle">

@@ -109,6 +109,8 @@ export function postTypeLabel(post: { agreementPlatform: string; agreementPostTy
   if (post.format === "youtube_short") return "YouTube Short";
   if (post.format === "youtube_video") return "YouTube video";
   if (post.format === "youtube_post") return "YouTube community post";
+  if (post.format === "snapchat_spotlight") return "Snapchat Spotlight";
+  if (post.format === "snapchat_story") return "Snapchat story";
   return post.fileCount > 1 ? `Carousel · ${post.fileCount}` : "";
 }
 

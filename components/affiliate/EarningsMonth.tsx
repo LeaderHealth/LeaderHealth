@@ -13,7 +13,6 @@ export type EarningsMonthRow = {
   name: string;
   socialCents: number;
   websiteCents: number;
-  labCents: number;
   adjustmentCents: number;
   totalCents: number;
   websiteLabel: string;
@@ -41,11 +40,10 @@ export function EarningsMonth({
         <div className="overflow-x-auto px-2 pb-3">
           <table className="w-full min-w-[46rem] border-collapse text-left text-sm">
             <colgroup>
+              <col className="w-[22%]" />
+              <col className="w-[16%]" />
               <col className="w-[18%]" />
-              <col className="w-[13%]" />
-              <col className="w-[15%]" />
-              <col className="w-[13%]" />
-              <col className="w-[14%]" />
+              <col className="w-[16%]" />
               <col />
             </colgroup>
             <thead>
@@ -53,7 +51,6 @@ export function EarningsMonth({
                 <th scope="col" className="px-3 pt-3 pb-2 font-medium">{nameLabel}</th>
                 <th scope="col" className="px-3 pt-3 pb-2 text-right font-medium">Social</th>
                 <th scope="col" className="px-3 pt-3 pb-2 text-right font-medium">Website traffic</th>
-                <th scope="col" className="px-3 pt-3 pb-2 text-right font-medium">Lab</th>
                 <th scope="col" className="px-3 pt-3 pb-2 text-right font-medium">Total</th>
                 <th scope="col" className="px-3 pt-3 pb-2 pl-8 text-left font-medium">Status</th>
               </tr>
@@ -70,7 +67,6 @@ export function EarningsMonth({
                         {formatCents(row.websiteCents)}
                         {row.websiteLabel ? <span className="mt-1 block text-xs font-normal text-brown">{row.websiteLabel}</span> : null}
                       </td>
-                      <td className="px-3 py-4 text-right tabular-nums">{formatCents(row.labCents)}</td>
                       <td className="px-3 py-4 text-right font-medium tabular-nums">
                         {formatCents(row.totalCents)}
                         {row.adjustmentCents !== 0 ? (
@@ -94,7 +90,7 @@ export function EarningsMonth({
                     </tr>
                     {row.action ? (
                       <tr>
-                        <td colSpan={6} className="px-3 pb-4">
+                        <td colSpan={5} className="px-3 pb-4">
                           {row.action}
                         </td>
                       </tr>

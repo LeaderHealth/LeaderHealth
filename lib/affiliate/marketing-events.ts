@@ -3,7 +3,7 @@ import { normalizeAffiliateCode } from "./code";
 import { affiliateFirebaseConfigured, affiliateFirestore } from "./firebase";
 import { marketingEventId, marketingPayPath, marketingPlacementId, marketingVisitorAllowed, shouldRecordMarketingEvent } from "./marketing-path";
 import { loadPaymentRates } from "./payment-store";
-import { eventPeriod, websiteMonthAmount, type MarketingEventQuote, type WebsiteSnapshot } from "./payment-rates";
+import { eventPeriod, websiteMonthAmount, type MarketingEventQuote, type PaymentRates, type WebsiteSnapshot } from "./payment-rates";
 
 export type MarketingEventKind = "impression" | "click" | "page_view";
 
@@ -13,10 +13,9 @@ function dayKey(date = new Date()) {
   return date.toISOString().slice(0, 10);
 }
 
-function categoryFor(kind: MarketingEventKind) {
-  if (kind === "impression") return "impressions" as const;
-  if (kind === "click") return "clicks" as const;
-  return "pageViews" as const;
+function eventPayable(kind: MarketingEventKind, rates: PaymentRates) {
+  if (kind === "impression") return false;
+  return rates[kind === "click" ? "clicks" : "pageViews"].enabled;
 }
 
 function asIso(value: unknown) {
@@ -62,7 +61,7 @@ export async function recordMarketingEvent(input: { code: unknown; visitorId: un
       path,
       ...(placement ? { placement } : {}),
       day,
-      payable: rates[categoryFor(input.kind)].enabled,
+      payable: eventPayable(input.kind, rates),
       createdAt: new Date(),
     });
   });
@@ -104,10 +103,8 @@ function snapshotFrom(data: DocumentData | undefined): WebsiteSnapshot | null {
   if (!data || (data.status !== "approved" && data.status !== "paid")) return null;
   const count = (value: unknown) => (typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0);
   return {
-    impressions: count(data.impressions),
     clicks: count(data.clicks),
     pageViews: count(data.pageViews),
-    impressionRateCents: count(data.impressionRateCents),
     clickRateCents: count(data.clickRateCents),
     pageViewRateCents: count(data.pageViewRateCents),
     amountCents: count(data.amountCents),
@@ -178,10 +175,8 @@ export async function approveWebsitePayout(code: string, period: string) {
   const saved = {
     code: normalized,
     period,
-    impressions: quote.impressions,
     clicks: quote.clicks,
     pageViews: quote.pageViews,
-    impressionRateCents: quote.impressionRateCents,
     clickRateCents: quote.clickRateCents,
     pageViewRateCents: quote.pageViewRateCents,
     amountCents: quote.amountCents,

@@ -64,7 +64,7 @@ const EMPTY_RATES: CampaignPerformanceRates = {
 const PERFORMANCE_METRICS: { key: keyof CampaignPerformanceRates; title: string; detail: string }[] = [
   { key: "views", title: "Views", detail: "Recorded views on the live post, paid per 1,000. Counted after the tracking period, the same way as Payouts." },
   { key: "engagements", title: "Engagements", detail: "Each like, comment, share, or save. Added to the view amount. A post still cannot go over its maximum." },
-  { key: "clicks", title: "Verified link clicks", detail: "A person opens the affiliate tracking link. Paid per click. Impressions are not paid." },
+  { key: "clicks", title: "Verified link clicks", detail: "A person opens the affiliate tracking link. Paid per click." },
   { key: "pageViews", title: "Eligible public page views", detail: "A later view of a public page from that visit, paid per 1,000." },
 ];
 
@@ -575,7 +575,6 @@ export function CampaignCreate({ affiliates, rates = EMPTY_RATES, seed = null }:
                         </div>
                       ))}
                     </div>
-                    <p className="text-[13px] leading-snug text-[#6B5A57]">Lab commission stays on the affiliate account and is not part of this campaign payment.</p>
                   </div>
                   <div className="flex flex-col gap-1 rounded-2xl bg-[#F7F3F2] px-4 py-4">
                     <span className="text-sm text-[#4A3A37]">Estimated payment per affiliate</span>

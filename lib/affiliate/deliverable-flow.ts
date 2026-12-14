@@ -107,7 +107,7 @@ export function deliverableDetail(status: DeliverableLineStatus, holdEndsLabel: 
   if (status === "forfeited") return "Removed or edited during the hold. An admin can review this and reinstate the fee.";
   if (status === "pending") return "Ready for payout.";
   if (status === "approved") return "Approved for payout. Record the payment when it is sent.";
-  return "Payout approved. Lab commission stays on its own payout.";
+  return "Payout approved.";
 }
 
 export function deliverableNote(value: unknown) {

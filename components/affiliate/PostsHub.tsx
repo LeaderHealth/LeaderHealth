@@ -227,6 +227,7 @@ function networkOfFormat(format: PostFormat | null) {
   if (format === "tiktok") return "tiktok";
   if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "facebook_story") return "facebook";
   if (format === "youtube_short" || format === "youtube_video" || format === "youtube_post") return "youtube";
+  if (format === "snapchat_spotlight" || format === "snapchat_story") return "snapchat";
   if (format === "instagram_post" || format === "instagram_reel" || format === "instagram_story") return "instagram";
   return "";
 }
@@ -688,6 +689,21 @@ function publishGuide(format: PostFormat | null) {
       hold: "Don’t post it on YouTube yet.",
       pending: "An admin confirms the YouTube link. This stays here until that check is done.",
       cta: short ? "Add YouTube Short link" : "Add YouTube link",
+    };
+  }
+  if (format === "snapchat_spotlight" || format === "snapchat_story") {
+    const story = format === "snapchat_story";
+    return {
+      step: story ? "Share the story on Snapchat" : "Publish the Spotlight on Snapchat",
+      href: "https://www.snapchat.com/",
+      open: "Open Snapchat",
+      label: story ? "Paste your Snapchat story link" : "Paste your Spotlight link",
+      hint: story ? "Open the story, tap Share, then Copy link. Stories disappear after 24 hours, so add the link the day you share it." : "Open the Spotlight, tap Share, then Copy link.",
+      placeholder: story ? "snapchat.com/@you, snapchat.com/t/…, or t.snapchat.com/…" : "snapchat.com/spotlight/…, snapchat.com/@you/spotlight/…, or t.snapchat.com/…",
+      error: story ? "That doesn’t look like a Snapchat story link." : "That doesn’t look like a Snapchat Spotlight link. It should look like snapchat.com/spotlight/… or snapchat.com/@you/spotlight/…",
+      hold: "Don’t share it on Snapchat yet.",
+      pending: "An admin confirms the Snapchat link. This stays here until that check is done.",
+      cta: story ? "Add story link" : "Add Spotlight link",
     };
   }
   if (format === "instagram_reel") {

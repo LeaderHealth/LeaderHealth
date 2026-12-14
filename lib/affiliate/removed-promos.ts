@@ -65,7 +65,6 @@ export function removedPromoRows(activeCodes: readonly string[], sales: readonly
     const row = bucket(sale.promoCode);
     if (!row) continue;
     row.orders += 1;
-    row.commissionCents += Math.max(0, Math.round(sale.commissionCents || 0));
     if (typeof sale.amountCents === "number" && Number.isFinite(sale.amountCents)) {
       row.salesKnown = true;
       row.salesCents += sale.amountCents;

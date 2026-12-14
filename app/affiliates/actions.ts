@@ -9,6 +9,7 @@ import { affiliateEmailConfigured, sendAffiliatePasswordResetEmail, sendAffiliat
 import { clearLoginFailures, loginBlocked, recordLoginFailure } from "@/lib/affiliate/login-guard";
 import { affiliateAdminConfigured, clearPortalSession, setPortalSession } from "@/lib/affiliate/session";
 import { absoluteUrl } from "@/lib/seo/schema";
+import { beginAffiliateFeatureTour, completeAffiliateFeatureTour } from "@/lib/affiliate/feature-tour";
 import {
   acceptAffiliateInvitation,
   acceptAffiliatePasswordReset,
@@ -228,4 +229,26 @@ export async function resetAffiliatePassword(formData: FormData) {
 export async function logoutAffiliatePortal() {
   await clearPortalSession();
   redirect("/affiliates");
+}
+
+export async function startAffiliateFeatureTour() {
+  const affiliate = await currentAffiliate();
+  if (!affiliate) return { ok: false };
+  try {
+    return { ok: await beginAffiliateFeatureTour(affiliate.code) };
+  } catch (error) {
+    console.error("[affiliate] feature tour start failed", error instanceof Error ? error.message : "unknown");
+    return { ok: false };
+  }
+}
+
+export async function finishAffiliateFeatureTour() {
+  const affiliate = await currentAffiliate();
+  if (!affiliate) return { ok: false };
+  try {
+    return { ok: await completeAffiliateFeatureTour(affiliate.code) };
+  } catch (error) {
+    console.error("[affiliate] feature tour save failed", error instanceof Error ? error.message : "unknown");
+    return { ok: false };
+  }
 }

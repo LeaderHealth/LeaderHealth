@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { CopyTrackingLink } from "@/components/affiliate/CopyTrackingLink";
 import { ShareKit } from "@/components/affiliate/ShareKit";
 import { hasAcceptedAgreement, loadAffiliateAgreements } from "@/lib/affiliate/agreements";
-import { LAB_COMMISSIONS_ENABLED } from "@/lib/affiliate/code";
 import { affiliateTrackingLink, shortTrackingLink } from "@/lib/affiliate/link";
 import { memo } from "@/lib/affiliate/memo";
 import { listPromoCodes, personalPromoForAffiliate } from "@/lib/genhealth/promocodes";
@@ -99,7 +98,6 @@ export default async function AffiliateMarketingToolsPage() {
           )}
           <ul className="mt-4 space-y-1 text-sm text-[#6B5A57]">
             <li>· Customers get the discount only on the products this code covers.</li>
-            {LAB_COMMISSIONS_ENABLED ? <li>· Commission is paid on lab orders credited to you. Product orders are not.</li> : null}
           </ul>
         </article>
 

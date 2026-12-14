@@ -26,7 +26,7 @@ test("a stats range keeps this window and the matching posts", () => {
   assert.equal(percentChange(0, 0), 0);
 });
 
-test("lab sales keep paid orders inside the range", () => {
+test("paid orders inside the range count together", () => {
   const days: SaleDayCount[] = [
     { day: "2026-11-16", commissioned: true, orders: 1, commissionCents: 1800 },
     { day: "2026-11-12", commissioned: true, orders: 1, commissionCents: 800 },
@@ -40,11 +40,9 @@ test("lab sales keep paid orders inside the range", () => {
   ];
   const span = daySpan("2026-11-16", 7);
   const current = saleDaysIn(days, span);
-  assert.deepEqual(salesTotals(current), { orders: 2, commissionCents: 2600 });
-  assert.deepEqual(salesTotals(saleDaysIn(days, span, false)), { orders: 1, commissionCents: 0 });
-  assert.deepEqual(saleHistory(periods, days, span), [{ period: "2026-11", orders: 2, commissionCents: 2600, refs: ["one", "two"] }]);
-  assert.deepEqual(saleHistory(periods, days, span, false), [{ period: "2026-11", orders: 1, commissionCents: 0, refs: ["plain"] }]);
-  assert.deepEqual(saleHistory(periods, days, daySpan("2026-11-16", 3)), [{ period: "2026-11", orders: 1, commissionCents: 1800, refs: [] }]);
+  assert.deepEqual(salesTotals(current), { orders: 3, commissionCents: 0 });
+  assert.deepEqual(saleHistory(periods, days, span), [{ period: "2026-11", orders: 3, commissionCents: 0, refs: ["one", "two", "plain"] }]);
+  assert.deepEqual(saleHistory(periods, days, daySpan("2026-11-16", 3)), [{ period: "2026-11", orders: 2, commissionCents: 0, refs: [] }]);
 });
 
 test("a missing share or save stays empty and is not counted", () => {

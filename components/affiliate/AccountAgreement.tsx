@@ -244,7 +244,6 @@ function PdfBadge() {
 export function AccountAgreement({
   name,
   code,
-  labRate,
   standingRate,
   unavailable,
   agreements,
@@ -262,7 +261,7 @@ export function AccountAgreement({
 }: {
   name: string;
   code: string;
-  labRate: string;
+  labRate?: string;
   standingRate: string;
   unavailable: boolean;
   agreements: AgreementView[];
@@ -1059,10 +1058,6 @@ export function AccountAgreement({
             </div>
             <div className="flex flex-col gap-2 rounded-[22px] bg-white px-5 py-[18px]">
               <span className="text-[15px] font-semibold">Also earns, set elsewhere</span>
-              <div className="flex justify-between gap-3 text-sm">
-                <span>Lab commission</span>
-                <span className="text-right font-semibold">{labRate}</span>
-              </div>
               <div className="flex justify-between gap-3 text-sm">
                 <span>Social and website</span>
                 <span className="text-right font-semibold">{standingRate}</span>

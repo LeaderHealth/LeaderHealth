@@ -6,6 +6,7 @@ import {
   oauthTokenExpired,
   type FacebookPageSecret,
   type InstagramConnectionSecret,
+  type SnapchatConnectionSecret,
   type TikTokConnectionSecret,
   type YouTubeConnectionSecret,
 } from "./social-store";
@@ -36,6 +37,10 @@ export function tiktokConfigured() {
   return Boolean(process.env.TIKTOK_CLIENT_KEY?.trim() && process.env.TIKTOK_CLIENT_SECRET?.trim());
 }
 
+export function snapchatConfigured() {
+  return Boolean(process.env.SNAPCHAT_CLIENT_ID?.trim() && process.env.SNAPCHAT_CLIENT_SECRET?.trim());
+}
+
 export function metaRedirectUri() {
   return absoluteUrl("/api/affiliate/social/meta/callback");
 }
@@ -53,7 +58,11 @@ export function youtubeRedirectUri() {
   return absoluteUrl("/api/affiliate/social/youtube/callback");
 }
 
-export function signSocialState(input: { code: string; network: "facebook" | "instagram" | "tiktok" | "youtube"; profile?: boolean; now?: number }) {
+export function snapchatRedirectUri() {
+  return absoluteUrl("/api/affiliate/social/snapchat/callback");
+}
+
+export function signSocialState(input: { code: string; network: "facebook" | "instagram" | "tiktok" | "youtube" | "snapchat"; profile?: boolean; now?: number }) {
   const code = normalizeAffiliateCode(input.code);
   const secret = sessionSecret();
   if (!code || !secret) return null;
@@ -77,7 +86,7 @@ export function readSocialState(value: string, now = Date.now()) {
   try {
     const parsed = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { code?: unknown; network?: unknown; exp?: unknown; profile?: unknown };
     const code = normalizeAffiliateCode(parsed.code);
-    const network = parsed.network === "facebook" || parsed.network === "instagram" || parsed.network === "tiktok" || parsed.network === "youtube" ? parsed.network : null;
+    const network = parsed.network === "facebook" || parsed.network === "instagram" || parsed.network === "tiktok" || parsed.network === "youtube" || parsed.network === "snapchat" ? parsed.network : null;
     if (!code || !network || typeof parsed.exp !== "number" || parsed.exp < now) return null;
     const result: { code: string; network: typeof network; profile?: true } = { code, network };
     if (parsed.profile === true) result.profile = true;
@@ -150,6 +159,16 @@ export function openTikTokVerifier(value: string, now = Date.now()) {
   } catch {
     return null;
   }
+}
+
+export function snapchatAuthorizeUrl(state: string) {
+  const url = new URL("https://accounts.snapchat.com/login/oauth2/authorize");
+  url.searchParams.set("client_id", env("SNAPCHAT_CLIENT_ID"));
+  url.searchParams.set("redirect_uri", snapchatRedirectUri());
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("scope", "snapchat-profile-api");
+  url.searchParams.set("state", state);
+  return url.toString();
 }
 
 export function youtubeAuthorizeUrl(state: string) {
@@ -281,6 +300,27 @@ export async function exchangeTikTokCode(oauthCode: string, verifier: string): P
     network: "tiktok",
     accountId: profile.accountId ?? token.accountId,
     accountName: profile.accountName ?? token.accountId,
+    accessToken: token.accessToken,
+    refreshToken: token.refreshToken,
+    expiresAt: token.expiresAt,
+  };
+}
+
+export async function exchangeSnapchatCode(oauthCode: string): Promise<Omit<SnapchatConnectionSecret, "code">> {
+  if (!snapchatConfigured()) throw new SocialError("setup");
+  const token = await snapchatToken({
+    grant_type: "authorization_code",
+    client_id: env("SNAPCHAT_CLIENT_ID"),
+    client_secret: env("SNAPCHAT_CLIENT_SECRET"),
+    code: oauthCode,
+    redirect_uri: snapchatRedirectUri(),
+  });
+  const profile = await snapchatProfile(token.accessToken);
+  if (!profile) throw new SocialError("profile");
+  return {
+    network: "snapchat",
+    accountId: profile.accountId,
+    accountName: profile.accountName,
     accessToken: token.accessToken,
     refreshToken: token.refreshToken,
     expiresAt: token.expiresAt,
@@ -441,6 +481,42 @@ function pageFromGraph(value: unknown): FacebookPageSecret[] {
 function accountIdFrom(value: unknown) {
   if (typeof value === "number" && Number.isSafeInteger(value)) return asAccountId(String(value));
   return asAccountId(value);
+}
+
+async function snapchatToken(params: Record<string, string>) {
+  const response = await fetch("https://accounts.snapchat.com/login/oauth2/access_token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(params),
+    signal: AbortSignal.timeout(15000),
+  });
+  const body = await response.json().catch(() => null);
+  if (oauthTokenExpired(body)) throw new SocialError("expired");
+  if (!response.ok || !body || typeof body !== "object") throw new SocialError("unavailable");
+  const record = body as Record<string, unknown>;
+  const accessToken = typeof record.access_token === "string" ? record.access_token : "";
+  if (!accessToken) throw new SocialError("unavailable");
+  const expiresIn = typeof record.expires_in === "number" ? record.expires_in : 0;
+  return {
+    accessToken,
+    refreshToken: typeof record.refresh_token === "string" ? record.refresh_token : "",
+    expiresAt: expiresIn > 0 ? new Date(Date.now() + expiresIn * 1000).toISOString() : null,
+  };
+}
+
+async function snapchatProfile(token: string) {
+  const response = await fetch("https://businessapi.snapchat.com/v1/public_profiles/my_profile", {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(15000),
+  });
+  const body = await response.json().catch(() => null);
+  if (response.status === 401 || oauthTokenExpired(body)) throw new SocialError("expired");
+  if (!response.ok || !body || typeof body !== "object") return null;
+  const record = body as Record<string, unknown>;
+  const profile = record.public_profile && typeof record.public_profile === "object" ? (record.public_profile as Record<string, unknown>) : null;
+  const accountId = asAccountId(profile?.id);
+  if (!accountId) return null;
+  return { accountId, accountName: label(profile?.display_name) ?? label(profile?.snap_user_name) ?? accountId };
 }
 
 async function googleToken(params: Record<string, string>) {

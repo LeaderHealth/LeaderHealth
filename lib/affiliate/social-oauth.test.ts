@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { instagramAuthorizeUrl, metaAuthorizeUrl, metaRedirectUri, openTikTokVerifier, profileAuthorizeUrl, readSocialState, sealTikTokVerifier, signSocialState, tiktokAuthorizeUrl, tiktokCodeChallenge, tiktokCodeVerifier, youtubeAuthorizeUrl } from "./social-oauth";
+import { instagramAuthorizeUrl, metaAuthorizeUrl, metaRedirectUri, openTikTokVerifier, profileAuthorizeUrl, readSocialState, sealTikTokVerifier, signSocialState, snapchatAuthorizeUrl, tiktokAuthorizeUrl, tiktokCodeChallenge, tiktokCodeVerifier, youtubeAuthorizeUrl } from "./social-oauth";
 
 test("tiktok login sends a hex S256 code challenge and keeps the verifier", () => {
   const verifier = tiktokCodeVerifier();
@@ -41,6 +41,23 @@ test("youtube login asks Google for read-only channel access", () => {
   assert.equal(url.searchParams.get("scope"), "https://www.googleapis.com/auth/youtube.readonly");
   assert.equal(url.searchParams.get("access_type"), "offline");
   assert.equal(url.searchParams.get("prompt"), "consent");
+  assert.equal(url.searchParams.get("state"), state);
+});
+
+test("snapchat login asks for public profile read access", () => {
+  process.env.SNAPCHAT_CLIENT_ID = "snapchat-client";
+  process.env.NEXT_PUBLIC_SITE_URL = "https://leaderhealth.example";
+  process.env.AFFILIATE_SESSION_SECRET = "snapchat-test-secret";
+  const now = 1_700_000_000_000;
+  const state = signSocialState({ code: "88h4dcji", network: "snapchat", now });
+  assert.ok(state);
+  assert.deepEqual(readSocialState(state, now), { code: "88h4dcji", network: "snapchat" });
+  const url = new URL(snapchatAuthorizeUrl(state));
+  assert.equal(url.origin + url.pathname, "https://accounts.snapchat.com/login/oauth2/authorize");
+  assert.equal(url.searchParams.get("client_id"), "snapchat-client");
+  assert.equal(url.searchParams.get("redirect_uri"), "https://leaderhealth.example/api/affiliate/social/snapchat/callback");
+  assert.equal(url.searchParams.get("response_type"), "code");
+  assert.equal(url.searchParams.get("scope"), "snapchat-profile-api");
   assert.equal(url.searchParams.get("state"), state);
 });
 

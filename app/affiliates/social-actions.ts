@@ -4,13 +4,13 @@ import { redirect } from "next/navigation";
 import { refreshSavedPage } from "@/lib/affiliate/refresh";
 import { currentAffiliate } from "@/app/affiliates/current";
 import { revokeMetaPermissions, revokeTikTokToken, revokeYouTubeToken } from "@/lib/affiliate/social-oauth";
-import { deleteSocialConnection, loadConnectionSecrets, type FacebookConnectionSecret, type InstagramConnectionSecret, type TikTokConnectionSecret, type YouTubeConnectionSecret } from "@/lib/affiliate/social-store";
+import { deleteSocialConnection, loadConnectionSecrets, type FacebookConnectionSecret, type InstagramConnectionSecret, type SnapchatConnectionSecret, type TikTokConnectionSecret, type YouTubeConnectionSecret } from "@/lib/affiliate/social-store";
 
 export async function disconnectSocialAction(formData: FormData) {
   const affiliate = await currentAffiliate();
   if (!affiliate) redirect("/affiliates");
   const network = formData.get("network");
-  if (network !== "facebook" && network !== "instagram" && network !== "tiktok" && network !== "youtube") redirect("/affiliates/connect?error=social");
+  if (network !== "facebook" && network !== "instagram" && network !== "tiktok" && network !== "youtube" && network !== "snapchat") redirect("/affiliates/connect?error=social");
   let notice = "disconnected";
   try {
     if (network === "instagram") {
@@ -30,6 +30,11 @@ export async function disconnectSocialAction(formData: FormData) {
       const connection = secrets.find((item): item is YouTubeConnectionSecret => item.network === "youtube");
       const revoked = connection ? await revokeStoredYouTube(connection) : true;
       if (!revoked) notice = "disconnected-youtube";
+    }
+    if (network === "snapchat") {
+      const secrets = await loadConnectionSecrets(affiliate.code);
+      const connection = secrets.find((item): item is SnapchatConnectionSecret => item.network === "snapchat");
+      if (connection) notice = "disconnected-snapchat";
     }
     if (network === "facebook") {
       const secrets = await loadConnectionSecrets(affiliate.code);

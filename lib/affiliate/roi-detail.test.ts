@@ -144,7 +144,7 @@ test("costs keep their note and recorder, newest first, and export safely", () =
   assert.match(csv, /2026-09-16,Flyers,help@myleaderhealth\.com,10\.00/);
 });
 
-test("affiliate pay counts commissions after refunds and campaign post fees", () => {
+test("affiliate pay counts campaign post fees and leaves commission out", () => {
   const detail = campaignRoiDetail({
     record,
     orders: [
@@ -160,11 +160,11 @@ test("affiliate pay counts commissions after refunds and campaign post fees", ()
     ],
     today: "2026-11-01",
   });
-  assert.equal(detail.affiliatePayCents, 3250);
+  assert.equal(detail.affiliatePayCents, 2500);
   assert.equal(detail.marketingCents, 4000);
-  assert.equal(detail.costCents, 7250);
-  assert.equal(detail.netCents, 2750);
-  assert.match(campaignRoiCsv(detail), /Affiliate pay,32\.50\nMarketing costs,40\.00\nCost,72\.50/);
+  assert.equal(detail.costCents, 6500);
+  assert.equal(detail.netCents, 3500);
+  assert.match(campaignRoiCsv(detail), /Affiliate pay,25\.00\nMarketing costs,40\.00\nCost,65\.00/);
 
   const empty = campaignRoiDetail({ record, orders: [], costs: [], posts: [], today: "2026-11-01" });
   assert.equal(empty.affiliatePayCents, 0);

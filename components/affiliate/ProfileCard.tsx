@@ -2,8 +2,10 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import Image from "next/image";
-import { useActionState, useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useId, useRef, useState, useTransition, type FormEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { TOUR_RESTART_EVENT } from "@/lib/affiliate/tour-signal";
 import { markPortalArrival } from "./portal-arrival";
 import { usePopupMotion } from "./usePopupMotion";
 import { firstName } from "./WelcomeArrival";
@@ -13,23 +15,50 @@ import type { PasswordChangeState } from "@/app/affiliates/actions";
 
 const leaveEase = [0.22, 1, 0.36, 1] as const;
 
+const signOutClass =
+  "inline-flex min-h-11 w-full items-center justify-center rounded-full border border-ink/20 bg-white px-5 text-sm font-medium text-ink hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-default md:w-auto md:px-6 xl:w-full";
+
+function useScreenBox(ref: RefObject<HTMLElement | null>) {
+  const [box, setBox] = useState<DOMRect | null>(null);
+  useEffect(() => {
+    function measure() {
+      const rect = ref.current?.getBoundingClientRect();
+      setBox(rect && rect.width > 0 && rect.height > 0 ? rect : null);
+    }
+    measure();
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure, true);
+    };
+  }, [ref]);
+  return box;
+}
+
 function SignOutForm({ name, signOut }: { name: string; signOut: () => Promise<void> }) {
   const reduce = useReducedMotion();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const box = useScreenBox(buttonRef);
   const [leaving, setLeaving] = useState(false);
   const [, startTransition] = useTransition();
+  const signOutRef = useRef(signOut);
+  useEffect(() => {
+    signOutRef.current = signOut;
+  }, [signOut]);
 
   useEffect(() => {
     if (!leaving) return;
-    const run = window.setTimeout(() => startTransition(() => signOut()), reduce ? 1000 : 1500);
+    const run = window.setTimeout(() => startTransition(() => signOutRef.current()), reduce ? 1000 : 1500);
     const recover = window.setTimeout(() => setLeaving(false), 10000);
     return () => {
       window.clearTimeout(run);
       window.clearTimeout(recover);
     };
-  }, [leaving, reduce, signOut]);
+  }, [leaving, reduce]);
 
-  function leave(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function leave(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
     if (leaving) return;
     markPortalArrival();
     setLeaving(true);
@@ -38,12 +67,30 @@ function SignOutForm({ name, signOut }: { name: string; signOut: () => Promise<v
   return (
     <form action={signOut} onSubmit={leave}>
       <button
+        ref={buttonRef}
         type="submit"
-        disabled={leaving}
-        className="inline-flex min-h-11 w-full items-center justify-center rounded-full border border-ink/20 bg-white px-5 text-sm font-medium text-ink hover:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-default md:w-auto md:px-6 xl:w-full"
+        disabled={leaving || Boolean(box)}
+        aria-hidden={box ? true : undefined}
+        tabIndex={box ? -1 : 0}
+        className={`${signOutClass} ${box ? "invisible" : ""}`}
       >
         {leaving ? "Signing out…" : "Sign out"}
       </button>
+      {box
+        ? createPortal(
+            <button
+              type="button"
+              data-account-action
+              disabled={leaving}
+              className={signOutClass}
+              style={{ position: "fixed", top: box.top, left: box.left, width: box.width, zIndex: 79 }}
+              onClick={() => leave()}
+            >
+              {leaving ? "Signing out…" : "Sign out"}
+            </button>,
+            document.body,
+          )
+        : null}
       {leaving
         ? createPortal(
             <motion.div
@@ -226,6 +273,56 @@ function Avatar({ name, src }: { name: string; src: string | null }) {
       className="size-11 shrink-0 rounded-full object-cover"
       onError={() => setFailed(true)}
     />
+  );
+}
+
+const walkClass =
+  "inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-[#33130F]/15 bg-white/80 px-4 text-[13px] font-medium text-[#33130F] shadow-[0_1px_2px_rgba(51,19,15,0.06)] backdrop-blur-sm hover:border-[#33130F]/30 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#33130F] disabled:opacity-60";
+
+export function WalkThroughButton({ action, href }: { action: () => Promise<{ ok: boolean }>; href: string }) {
+  const router = useRouter();
+  const anchorRef = useRef<HTMLButtonElement>(null);
+  const [box, setBox] = useState<DOMRect | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    function measure() {
+      const rect = anchorRef.current?.getBoundingClientRect();
+      setBox(rect && rect.width > 0 && rect.height > 0 ? rect : null);
+    }
+    measure();
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure, true);
+    };
+  }, []);
+
+  function run() {
+    startTransition(async () => {
+      const result = await action();
+      if (!result.ok) return;
+      window.dispatchEvent(new Event(TOUR_RESTART_EVENT));
+      router.push(href);
+      router.refresh();
+    });
+  }
+
+  return (
+    <>
+      <button ref={anchorRef} type="button" className={`${walkClass} ${box ? "invisible" : ""}`} aria-hidden={box ? true : undefined} tabIndex={box ? -1 : 0} disabled={pending || Boolean(box)} onClick={run}>
+        Walk through
+      </button>
+      {box
+        ? createPortal(
+            <button type="button" data-account-action className={walkClass} style={{ position: "fixed", top: box.top, left: box.left, width: box.width, zIndex: 79 }} disabled={pending} onClick={run}>
+              Walk through
+            </button>,
+            document.body,
+          )
+        : null}
+    </>
   );
 }
 

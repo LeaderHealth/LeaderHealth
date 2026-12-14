@@ -20,8 +20,8 @@ test("account columns use paid order records and subtract payouts already sent",
     visitors: 3,
     paidOrders: 1,
     unpaidOrders: 0,
-    earnedCents: 4905,
-    unpaidEarnings: 4905,
+    earnedCents: 0,
+    unpaidEarnings: 0,
     paidEarnings: 0,
   });
 });
@@ -60,7 +60,7 @@ test("missing payout records leave earnings blank", () => {
   assert.equal(totals.paidEarnings, null);
 });
 
-test("a full refund stays out of the paid-order count and still counts toward earnings", () => {
+test("a full refund stays out of the paid-order count and stored commission is not earnings", () => {
   const totals = accountColumnTotals({
     code: "88h4dcji",
     clicks: 1,
@@ -72,5 +72,5 @@ test("a full refund stays out of the paid-order count and still counts toward ea
     paidOutCents: 0,
   });
   assert.equal(totals.paidOrders, 1);
-  assert.equal(totals.earnedCents, 6905);
+  assert.equal(totals.earnedCents, 0);
 });

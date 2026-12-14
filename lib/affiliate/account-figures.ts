@@ -1,4 +1,4 @@
-import { adjustedCommissionCents, remainingSalesCents } from "./refunds";
+import { remainingSalesCents } from "./refunds";
 
 export type AccountEarningOrder = {
   code: string;
@@ -17,18 +17,14 @@ export function accountColumnTotals(input: {
   paidOutCents: number | null;
 }) {
   const paid = input.orders.filter((order) => order.code === input.code && !order.dryRun);
-  const earned = paid.reduce(
-    (sum, order) => sum + adjustedCommissionCents(order.commissionCents, order.commissionRefundedCents ?? 0),
-    0,
-  );
-  const refunded = paid.reduce((sum, order) => sum + Math.max(0, Math.round(order.commissionRefundedCents ?? 0)), 0);
+  const earned = 0;
   const balance = input.paidOutCents == null ? null : earned - input.paidOutCents;
   return {
     visitors: input.clicks,
     paidOrders: paid.filter((order) => remainingSalesCents(order.amountCents, order.refundedAmountCents) > 0).length,
     unpaidOrders: input.unpaidOrders,
     earnedCents: earned,
-    unpaidEarnings: balance == null ? null : refunded > 0 ? balance : Math.max(0, balance),
+    unpaidEarnings: balance == null ? null : Math.max(0, balance),
     paidEarnings: input.paidOutCents,
   };
 }

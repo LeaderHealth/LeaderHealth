@@ -35,6 +35,7 @@ async function recordPaidOrder(order: PaidOrder, code: string) {
     promoCode: order.promoCode,
     viaPromoLink,
     productIds: order.productIds,
+    lines: order.lines,
   });
 }
 
@@ -110,16 +111,7 @@ export async function attributeWebhookPaidOrder(input: { orderId: string; amount
     return "unpaid" as const;
   }
   if (!pending || !ids.has(pending)) return "unmatched" as const;
-  const amount = input.amountCents == null ? null : input.amountCents / 100;
-  await recordAffiliateConversion({
-    code: pending,
-    orderId: id,
-    amount,
-    dryRun: false,
-    createdAt: input.occurredAt,
-  });
-  await markPendingOrderCommissioned(id);
-  return "recorded" as const;
+  return "pending" as const;
 }
 
 export async function syncAttributedGenHealthSales() {

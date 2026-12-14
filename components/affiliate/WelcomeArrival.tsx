@@ -1,8 +1,14 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { WELCOME_COOKIE } from "@/lib/affiliate/welcome";
+
+const SplashReadyContext = createContext(true);
+
+export function useDashboardSplashReady() {
+  return useContext(SplashReadyContext);
+}
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -26,18 +32,30 @@ export function WelcomeArrival({
 }) {
   const reduced = useReducedMotion();
   const [cover, setCover] = useState(welcome);
+  const [ready, setReady] = useState(!welcome);
+  const finished = useRef(false);
+
+  const finishSplash = useRef(() => {
+    if (finished.current) return;
+    finished.current = true;
+    setCover(false);
+    setReady(true);
+  });
 
   useEffect(() => {
-    if (!welcome) return;
+    if (!welcome) {
+      finishSplash.current();
+      return;
+    }
     clearWelcomeCookie();
-    const backup = window.setTimeout(() => setCover(false), reduced ? 1700 : 3600);
+    const backup = window.setTimeout(() => finishSplash.current(), reduced ? 1700 : 3600);
     return () => window.clearTimeout(backup);
   }, [welcome, reduced]);
 
   const arrive = welcome && !reduced;
 
   return (
-    <>
+    <SplashReadyContext.Provider value={ready}>
       {children}
       {cover ? (
         <motion.div
@@ -47,7 +65,7 @@ export function WelcomeArrival({
           initial={{ opacity: 1 }}
           animate={{ opacity: 0 }}
           transition={reduced ? { duration: 0.25, delay: 1.2 } : { delay: 2.2, duration: 0.7, ease }}
-          onAnimationComplete={() => setCover(false)}
+          onAnimationComplete={() => finishSplash.current()}
         >
           <motion.span
             aria-hidden="true"
@@ -88,6 +106,6 @@ export function WelcomeArrival({
           </motion.div>
         </motion.div>
       ) : null}
-    </>
+    </SplashReadyContext.Provider>
   );
 }

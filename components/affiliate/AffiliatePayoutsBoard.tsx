@@ -1,6 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { TOUR_SECTION_EVENT, TOUR_SECTION_STORAGE, type TourSectionDetail } from "@/lib/affiliate/tour-signal";
 import { formatCents } from "@/lib/affiliate/format";
 import { appliedBounds, rangeLabel, type AppliedRange } from "@/lib/affiliate/stats-board";
 import { DateRangeBar } from "./DateRangeBar";
@@ -17,13 +18,12 @@ import {
   payoutReceipts,
   type PayoutBoardItem,
   type PayoutBoardStatus,
-  type PayoutLabPeriod,
   type PayoutPeriodTotal,
   type PayoutReceipt,
 } from "@/lib/affiliate/payout-board";
 
-const KIND_SHORT = { base: "Agreement", campaign: "Campaign", social: "Social", web: "Website", lab: "Lab" } as const;
-const COLUMNS = "minmax(0,1.5fr) repeat(5,minmax(0,0.8fr)) minmax(0,1fr) minmax(0,1.1fr) 40px";
+const KIND_SHORT = { base: "Agreement", campaign: "Campaign", social: "Social", web: "Website" } as const;
+const COLUMNS = "minmax(0,1.5fr) repeat(4,minmax(0,0.8fr)) minmax(0,1fr) minmax(0,1.1fr) 40px";
 const FILTER_EMPTY: Record<PayoutBoardStatus, string> = {
   review: "No months waiting for review.",
   approved: "Nothing approved and waiting to be sent.",
@@ -48,7 +48,7 @@ function monthsInRange(start: string, end: string) {
 }
 
 function blankMonth(period: string): PayoutPeriodTotal {
-  return { period, label: payoutMonthLabel(period), total: 0, base: 0, campaign: 0, social: 0, web: 0, lab: 0, status: "review", items: [] };
+  return { period, label: payoutMonthLabel(period), total: 0, base: 0, campaign: 0, social: 0, web: 0, status: "review", items: [] };
 }
 
 function monthWhen(month: PayoutPeriodTotal, today: string) {
@@ -93,11 +93,28 @@ function kindSummary(rows: PayoutBoardItem[], refs: string[]) {
 
 const slide = "duration-[140ms] ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none";
 
-export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; items: PayoutBoardItem[]; labs: PayoutLabPeriod[] }) {
+export function AffiliatePayoutsBoard({ today, items }: { today: string; items: PayoutBoardItem[] }) {
   const [range, setRange] = useState<AppliedRange>("this");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [tab, setTab] = useState<"earnings" | "history">("earnings");
+  useEffect(() => {
+    function apply(detail: TourSectionDetail) {
+      if (detail.href !== "/affiliates/payouts") return;
+      if (detail.section === "earnings" || detail.section === "history") setTab(detail.section);
+    }
+    try {
+      const raw = sessionStorage.getItem(TOUR_SECTION_STORAGE);
+      if (raw) apply(JSON.parse(raw) as TourSectionDetail);
+    } catch {
+      /* storage can be blocked */
+    }
+    function onSection(event: Event) {
+      apply((event as CustomEvent<TourSectionDetail>).detail);
+    }
+    window.addEventListener(TOUR_SECTION_EVENT, onSection);
+    return () => window.removeEventListener(TOUR_SECTION_EVENT, onSection);
+  }, []);
   const [status, setStatus] = useState<PayoutBoardStatus | "all">("all");
   const [openPeriod, setOpenPeriod] = useState<string | null>(null);
   const [openReceipt, setOpenReceipt] = useState<string | null>(null);
@@ -141,7 +158,6 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
     campaign: periods.reduce((sum, month) => sum + month.campaign, 0),
     social: periods.reduce((sum, month) => sum + month.social, 0),
     web: periods.reduce((sum, month) => sum + month.web, 0),
-    lab: periods.reduce((sum, month) => sum + month.lab, 0),
     total: periods.reduce((sum, month) => sum + month.total, 0),
   };
   const filters = ([["all", "All"], ["review", "Needs approval"], ["approved", "Approved, not sent"], ["paid", "Paid"], ["hold", "On hold"]] as const).map(([id, label]) => {
@@ -181,7 +197,7 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <h2 id="portal-payouts-title" className="text-[32px] font-medium leading-none">Payouts</h2>
-          <p className="text-[15px] text-[#4A3A37]">What you’ve earned from marketing and lab commission, and when it’s paid.</p>
+          <p className="text-[15px] text-[#4A3A37]">What you’ve earned from agreement, campaign, social, and website pay, and when it’s paid.</p>
         </div>
         <DateRangeBar
           range={range}
@@ -212,9 +228,10 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
       <SlidingTabs
         variant="track"
         label="Payouts sections"
-        items={([["earnings", "Earnings"], ["history", "Payout history"]] as const).map(([id, name]) => ({
+        items={([["earnings", "Earnings", "payouts-earnings"], ["history", "Payout history", "payouts-history"]] as const).map(([id, name, tour]) => ({
           id,
           label: name,
+          tour,
           current: tab === id,
           onSelect: () => setTab(id),
         }))}
@@ -258,7 +275,7 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
             {periods.map((month) => {
               const open = openPeriod === month.period;
               const tone = monthTone(month, today);
-              const refs = month.items.some((item) => item.kind === "lab") ? labs.filter((row) => row.period === month.period).flatMap((row) => row.refs.map((ref) => ref.id)) : [];
+              const refs: string[] = [];
               return (
                 <div key={month.period} className="border-b border-[#F0E8E6]">
                   <button type="button" aria-expanded={open} onClick={() => setOpenPeriod(open ? null : month.period)} className="grid w-full items-center gap-3.5 bg-transparent px-3 py-4 text-left text-[#2A1714] tabular-nums" style={{ gridTemplateColumns: COLUMNS }}>
@@ -286,11 +303,11 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B5A57" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`justify-self-end transition-transform duration-200 ${open ? "rotate-90" : ""}`}><path d="M9 6l6 6-6 6" /></svg>
                   </button>
                   {open ? (
-                    <div className="mx-3 mb-4 grid grid-cols-2 gap-3.5 rounded-2xl bg-[#F7F3F2] px-4 py-3.5 lg:grid-cols-5">
+                    <div className="mx-3 mb-4 grid grid-cols-2 gap-3.5 rounded-2xl bg-[#F7F3F2] px-4 py-3.5 lg:grid-cols-4">
                       {payoutKindOrder().map((kind) => (
                         <div key={kind} className="flex flex-col gap-[3px]">
                           <span className="text-[13px] text-[#6B5A57]">{KIND_SHORT[kind]}</span>
-                          <span className="text-sm leading-snug">{kindSummary(month.items.filter((item) => item.kind === kind), kind === "lab" ? refs : [])}</span>
+                          <span className="text-sm leading-snug">{kindSummary(month.items.filter((item) => item.kind === kind), refs)}</span>
                         </div>
                       ))}
                     </div>
@@ -361,7 +378,7 @@ export function AffiliatePayoutsBoard({ today, items, labs }: { today: string; i
       </section>
       ) : null}
       </TabPanel>
-      <p className="text-[13px] text-[#6B5A57]">Each month’s total adds marketing and lab commission. No patient, order, or treatment details are shown.</p>
+      <p className="text-[13px] text-[#6B5A57]">Each month’s total adds agreement, campaign, social, and website pay. No patient, order, or treatment details are shown.</p>
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { deliverablePhase, type DeliverableLineStatus } from "./deliverable-flow
 import { formatCents } from "./format";
 import { resolvedTrackingDays, socialPayCents } from "./manual-checkpoint";
 
-export type PayoutBoardKind = "base" | "campaign" | "social" | "web" | "lab";
+export type PayoutBoardKind = "base" | "campaign" | "social" | "web";
 
 export type PayoutBoardCampaign = {
   name: string;
@@ -87,7 +87,6 @@ export const PAYOUT_KINDS: Record<PayoutBoardKind, { label: string; color: strin
   campaign: { label: "Campaign", color: "#6B4F4A", detail: "Paid once every required post is verified" },
   social: { label: "Social performance", color: "#A8706A", detail: "Views and engagement" },
   web: { label: "Website performance", color: "#E33D4D", detail: "Clicks and page views" },
-  lab: { label: "Lab commission", color: "#C9A27E", detail: "Monthly total from lab orders" },
 };
 
 export const PAYOUT_STATUSES: Record<PayoutBoardStatus, { label: string; background: string; color: string }> = {
@@ -97,7 +96,7 @@ export const PAYOUT_STATUSES: Record<PayoutBoardStatus, { label: string; backgro
   hold: { label: "On hold", background: "#FBE3DF", color: "#9B2C1F" },
 };
 
-const KIND_ORDER: PayoutBoardKind[] = ["base", "campaign", "social", "web", "lab"];
+const KIND_ORDER: PayoutBoardKind[] = ["base", "campaign", "social", "web"];
 
 export function payoutDay(value: string | null | undefined) {
   if (!value) return "";
@@ -336,53 +335,9 @@ export type PayoutLabPeriod = {
 };
 
 export function labPayoutRows(rows: PayoutLabInput[], today: string) {
-  const items: PayoutBoardItem[] = [];
-  const periods: PayoutLabPeriod[] = [];
-  for (const row of rows) {
-    if (row.amountCents <= 0 && row.conversions === 0) continue;
-    const status: PayoutBoardStatus = row.status === "paid" ? "paid" : row.status === "approved" ? "approved" : "review";
-    const paidOn = payoutDay(row.paidOn);
-    const approvedOn = payoutDay(row.approvedOn) || paidOn;
-    const end = monthEnd(row.period);
-    const earnedOn = row.period === today.slice(0, 7) ? today : end;
-    const countLabel = row.conversions === 1 ? "1 order" : `${row.conversions.toLocaleString("en-US")} orders`;
-    items.push({
-      id: `lab-${row.period}-${row.status}`,
-      title: `${payoutMonthLabel(row.period)} lab orders`,
-      kind: "lab",
-      amountCents: Math.max(0, row.amountCents),
-      earnedOn,
-      status,
-      terms: row.terms,
-      work: `${countLabel}. Included in this month's payout.`,
-      approved: status === "review" ? (row.period === today.slice(0, 7) ? "After this month ends" : "Not yet") : approvedOn ? payoutDateLabel(approvedOn) : "Not yet",
-      paymentNote: paymentNote(status, paidOn),
-      paidOn: paidOn || null,
-      reference: row.reference,
-    });
-    periods.push({
-      id: `${row.period}-${row.status}`,
-      period: row.period,
-      label: payoutMonthLabel(row.period),
-      payNote: status === "paid" && paidOn ? `Paid ${payoutDateLabel(paidOn)}` : status === "approved" ? "Approved, waiting to be sent" : row.period === today.slice(0, 7) ? `Closes ${payoutDateLabel(end)} · paid after approval` : "Waiting for approval",
-      count: row.conversions,
-      amountCents: Math.max(0, row.amountCents),
-      tone: status === "paid" ? "paid" : "progress",
-      earnedOn,
-      refs: row.refs,
-    });
-  }
-  return {
-    items,
-    periods: periods.sort((left, right) => right.period.localeCompare(left.period) || left.id.localeCompare(right.id)),
-  };
-}
-
-function monthEnd(period: string) {
-  const match = /^(\d{4})-(\d{2})$/.exec(period);
-  if (!match) return "";
-  const last = new Date(Date.UTC(Number(match[1]), Number(match[2]), 0)).getUTCDate();
-  return `${period}-${String(last).padStart(2, "0")}`;
+  void rows;
+  void today;
+  return { items: [] as PayoutBoardItem[], periods: [] as PayoutLabPeriod[] };
 }
 
 function campaignItem(row: PayoutBoardCampaign): PayoutBoardItem | null {
@@ -407,7 +362,6 @@ export function buildPayoutItems(input: {
   posts: PayoutBoardPost[];
   payments: PayoutBoardPayment[];
   websites: PayoutBoardWebsite[];
-  labs?: PayoutLabInput[];
   monthlies?: PayoutBoardMonthly[];
   campaigns?: PayoutBoardCampaign[];
   today: string;
@@ -459,7 +413,6 @@ export function buildPayoutItems(input: {
     const item = campaignItem(campaign);
     if (item) items.push(item);
   }
-  items.push(...labPayoutRows(input.labs ?? [], input.today).items);
   return items.sort((left, right) => right.earnedOn.localeCompare(left.earnedOn) || left.title.localeCompare(right.title));
 }
 
@@ -498,7 +451,6 @@ export type PayoutPeriodTotal = {
   campaign: number;
   social: number;
   web: number;
-  lab: number;
   status: PayoutBoardStatus | "mixed";
   items: PayoutBoardItem[];
 };
@@ -523,7 +475,6 @@ export function payoutPeriodTotals(items: PayoutBoardItem[]): PayoutPeriodTotal[
         campaign: payoutCents(rows.filter((row) => row.kind === "campaign")),
         social: payoutCents(rows.filter((row) => row.kind === "social")),
         web: payoutCents(rows.filter((row) => row.kind === "web")),
-        lab: payoutCents(rows.filter((row) => row.kind === "lab")),
         total: payoutCents(rows),
         status,
         items: [...rows].sort((left, right) => payoutKindOrder().indexOf(left.kind) - payoutKindOrder().indexOf(right.kind) || left.title.localeCompare(right.title)),
@@ -555,9 +506,8 @@ export function payoutMonths(items: PayoutBoardItem[], today: string, range: Pay
       campaign: payoutCents(rows.filter((item) => item.kind === "campaign")),
       social: payoutCents(rows.filter((item) => item.kind === "social")),
       web: payoutCents(rows.filter((item) => item.kind === "web")),
-      lab: payoutCents(rows.filter((item) => item.kind === "lab")),
     };
-    return { period, label: payoutMonthShort(period), ...amounts, total: amounts.base + amounts.campaign + amounts.social + amounts.web + amounts.lab };
+    return { period, label: payoutMonthShort(period), ...amounts, total: amounts.base + amounts.campaign + amounts.social + amounts.web };
   });
 }
 
@@ -590,7 +540,7 @@ export function payoutReceipts(items: PayoutBoardItem[], today: string, range: P
       return {
         key,
         date,
-        description: periods.length === 1 ? `${payoutMonthLabel(periods[0] ?? "")} payments` : "Marketing and lab payment",
+        description: periods.length === 1 ? `${payoutMonthLabel(periods[0] ?? "")} payments` : "Marketing payment",
         amountCents: payoutCents(lines),
         reference: lines[0]?.reference || "Payment",
         method: "Sent manually by Leader Health",

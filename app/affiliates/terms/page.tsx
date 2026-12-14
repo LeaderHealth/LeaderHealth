@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PortalReturnLink } from "@/components/affiliate/PortalReturnLink";
-import { LAB_COMMISSIONS_ENABLED } from "@/lib/affiliate/code";
-
 export const metadata: Metadata = {
   title: "Affiliate Terms of Service",
   robots: { index: false, follow: false },
@@ -33,7 +31,7 @@ export default function AffiliateTermsPage() {
 
         <h2 className="mt-10 text-2xl">Pay</h2>
         <p className="mt-4 leading-relaxed text-brown">
-          Marketing pay is a rate per 1,000 views, with a maximum and a tracking period. Those terms lock when the post is sent. The dollar amount is recorded views ÷ 1,000 × that rate, capped at the maximum, after the tracking period. {LAB_COMMISSIONS_ENABLED ? "Lab orders earn the commission set for that affiliate. Treatment orders do not." : "Lab commission is not active."}
+          Marketing pay is a rate per 1,000 views, with a maximum and a tracking period. Those terms lock when the post is sent. The dollar amount is recorded views ÷ 1,000 × that rate, capped at the maximum, after the tracking period.
         </p>
 
         <h2 className="mt-10 text-2xl">Connected accounts</h2>
