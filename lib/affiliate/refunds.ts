@@ -30,34 +30,27 @@ export function adjustedCommissionCents(originalCommissionCents: number, commiss
   return Math.max(0, whole(originalCommissionCents) - whole(commissionRefundedCents));
 }
 
-export function earnsLabCommission(order: { orderKind: string; commissionCents: number; commissionRefundedCents?: number }) {
-  return order.orderKind === "lab" && adjustedCommissionCents(order.commissionCents, order.commissionRefundedCents ?? 0) > 0;
-}
-
 export function remainingSalesCents(amountCents: number | null, refundedAmountCents: number) {
   return Math.max(0, whole(amountCents ?? 0) - whole(refundedAmountCents));
 }
 
 export function commissionRefundTarget(input: {
   originalAmountCents: number | null;
+  labAmountCents?: number | null;
   originalCommissionCents: number;
   refundedAmountCents: number;
   full: boolean;
   commissionPercent?: number | null;
 }) {
-  const commission = whole(input.originalCommissionCents);
-  if (commission === 0) return 0;
-  const refunded = whole(input.refundedAmountCents);
-  if (input.full) return commission;
-  if (input.originalAmountCents == null || input.originalAmountCents <= 0 || refunded <= 0) return 0;
-  if (refunded >= input.originalAmountCents) return commission;
-  const percent = input.commissionPercent;
-  if (typeof percent === "number" && Number.isFinite(percent) && percent > 0) {
-    const saleLeft = Math.max(0, whole(input.originalAmountCents) - refunded);
-    const remaining = Math.min(commission, Math.round((saleLeft * percent) / 100));
-    return commission - remaining;
-  }
-  return Math.min(commission, Math.round((commission * refunded) / input.originalAmountCents));
+  void input;
+  return 0;
+}
+
+export function observedRefundedCents(incoming: readonly RefundObservation[]) {
+  const discrete = incoming.filter((refund) => !refund.cumulative);
+  const rows = discrete.length > 0 ? discrete : incoming.filter((refund) => refund.cumulative);
+  if (discrete.length > 0) return rows.reduce((sum, refund) => sum + whole(refund.amountCents), 0);
+  return rows.reduce((max, refund) => Math.max(max, whole(refund.amountCents)), 0);
 }
 
 export function refundStatusOf(input: {
@@ -91,6 +84,7 @@ function appliedRefundedAmount(recorded: readonly RecordedRefund[]) {
 
 export function planRefundAdjustments(input: {
   originalAmountCents: number | null;
+  labAmountCents?: number | null;
   originalCommissionCents: number;
   recorded: readonly RecordedRefund[];
   incoming: readonly RefundObservation[];
@@ -114,19 +108,22 @@ export function planRefundAdjustments(input: {
       refund.full === true || (input.originalAmountCents != null && input.originalAmountCents > 0 && nextRefunded >= input.originalAmountCents);
     const target = commissionRefundTarget({
       originalAmountCents: input.originalAmountCents,
+      labAmountCents: input.labAmountCents,
       originalCommissionCents: input.originalCommissionCents,
       refundedAmountCents: nextRefunded,
       full: completesOrder,
       commissionPercent: input.commissionPercent,
     });
     const delta = target - deducted;
+    const grew = nextRefunded > refunded;
     refunded = nextRefunded;
-    if (delta <= 0) continue;
-    deducted += delta;
+    if (delta <= 0 && !grew) continue;
+    const commissionCents = Math.max(0, delta);
+    deducted += commissionCents;
     plans.push({
       key: refund.key,
       refundedAmountCents: refund.cumulative ? nextRefunded : amount,
-      commissionCents: delta,
+      commissionCents,
       full: target >= whole(input.originalCommissionCents) && whole(input.originalCommissionCents) > 0,
       cumulative: refund.cumulative,
     });

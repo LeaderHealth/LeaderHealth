@@ -73,8 +73,8 @@ export type OverviewAffiliate = {
   views: string;
   linkClicks: string;
   engagements: string;
-  labOrders: string;
-  labClass: string;
+  sales: string;
+  salesClass: string;
   earned: string;
   initials: string;
   sub: string;
@@ -312,7 +312,7 @@ export function AdminOverviewBoard({
                 </div>
               ))}
             </div>
-            <span className="text-xs leading-5 text-[#6B5A57]">Only lab orders earn commission. Likes, comments, shares and saves are on Full stats.</span>
+            <span className="text-xs leading-5 text-[#6B5A57]">Likes, comments, shares and saves are on Full stats.</span>
           </div>
         </div>
       </section>
@@ -437,7 +437,7 @@ export function AdminOverviewBoard({
                 <span className="text-right">Views</span>
                 <span className="text-right">Verified link clicks</span>
                 <span className="text-right">Engagements</span>
-                <span className="text-right">Lab orders</span>
+                <span className="text-right">Total sales</span>
                 <span className="text-right">Earned</span>
                 <span />
               </div>
@@ -468,7 +468,7 @@ export function AdminOverviewBoard({
                         ["Views", affiliate.views, ""],
                         ["Link clicks", affiliate.linkClicks, ""],
                         ["Engagements", affiliate.engagements, ""],
-                        ["Lab orders", affiliate.labOrders, affiliate.labClass],
+                        ["Total sales", affiliate.sales, affiliate.salesClass],
                       ].map(([label, value, tone]) => (
                         <span key={label} className="flex flex-col rounded-[10px] bg-[#F7F3F2] px-2.5 py-1.5">
                           <span className="text-[11px] text-[#6B5A57]">{label}</span>
@@ -485,7 +485,7 @@ export function AdminOverviewBoard({
                     <span className="text-right">{affiliate.views}</span>
                     <span className="text-right">{affiliate.linkClicks}</span>
                     <span className="text-right">{affiliate.engagements}</span>
-                    <span className={`text-right font-semibold ${affiliate.labClass}`}>{affiliate.labOrders}</span>
+                    <span className={`text-right font-semibold ${affiliate.salesClass}`}>{affiliate.sales}</span>
                     <span className="text-right font-semibold">{affiliate.earned}</span>
                     <span className="inline-flex size-9 items-center justify-center justify-self-end rounded-full border border-[#CDBDBA] bg-white text-[#33130F]" title="Compare">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

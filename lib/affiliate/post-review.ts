@@ -427,6 +427,7 @@ function metricNetwork(format: PostFormat | null) {
   if (format === "tiktok") return "tiktok";
   if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "facebook_story") return "facebook";
   if (format === "youtube_short" || format === "youtube_video" || format === "youtube_post") return "youtube";
+  if (format === "snapchat_spotlight" || format === "snapchat_story") return "snapchat";
   return "instagram";
 }
 
@@ -463,7 +464,7 @@ export type MetricRefreshCandidate = {
 
 export function postsDueForMetricRefresh<T extends MetricRefreshCandidate>(posts: readonly T[], limit: number) {
   return posts
-    .filter((post) => post.publicationStatus === "tracking_active" && !storyFormat(post.format) && (Boolean(post.instagramMediaId) || Boolean(post.tiktokVideoId) || Boolean(post.postUrl)))
+    .filter((post) => post.publicationStatus === "tracking_active" && post.format !== "snapchat_spotlight" && !storyFormat(post.format) && (Boolean(post.instagramMediaId) || Boolean(post.tiktokVideoId) || Boolean(post.postUrl)))
     .slice(0, Math.max(0, limit));
 }
 
@@ -1589,7 +1590,7 @@ async function writeFreshMetrics(post: ContentSubmission) {
     return await writeInstagramPostMetrics(post);
   } catch (error) {
     if (error instanceof SocialError && error.code === "expired") {
-      const network = post.format === "tiktok" ? "tiktok" : post.format === "youtube_short" || post.format === "youtube_video" || post.format === "youtube_post" ? "youtube" : "facebook";
+      const network = post.format === "tiktok" ? "tiktok" : post.format === "youtube_short" || post.format === "youtube_video" || post.format === "youtube_post" ? "youtube" : post.format === "snapchat_spotlight" || post.format === "snapchat_story" ? "snapchat" : "facebook";
       await markSocialReconnect(post.code, network, true);
       return false;
     }

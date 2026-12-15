@@ -85,6 +85,43 @@ test("a pasted post link keeps its id from each network's share shapes", () => {
   assert.equal(liveLinkFor("instagram_reel", "https://www.tiktok.com/@leader/video/7123456789012345678"), null);
 });
 
+test("snapchat links keep the spotlight, story, profile, and short-share shapes", () => {
+  const spotlight = "W1kAbC12_-defghijklmnopqrstuvwxyz0123456789AbC";
+  const highlight = "8e85d9b8-fd14-593c-9df5-2deb5c9d4566";
+  assert.equal(liveLinkFor("snapchat_spotlight", `http://snapchat.com/spotlight/${spotlight}?locale=en_US`), `https://www.snapchat.com/spotlight/${spotlight}`);
+  assert.equal(liveLinkFor("snapchat_spotlight", `https://www.snapchat.com/@leader.health/spotlight/${spotlight}#share`), `https://www.snapchat.com/@leader.health/spotlight/${spotlight}`);
+  assert.equal(liveLinkFor("snapchat_spotlight", "https://t.snapchat.com/AbC12345?sid=1"), "https://t.snapchat.com/AbC12345");
+  assert.equal(liveLinkFor("snapchat_spotlight", "https://www.snapchat.com/t/AbC12345/"), "https://www.snapchat.com/t/AbC12345");
+  assert.equal(liveLinkFor("snapchat_spotlight", "https://www.snapchat.com/add/leader.health"), null);
+  assert.equal(liveLinkFor("snapchat_spotlight", `https://www.snapchat.com/@leader.health/highlight/${highlight}`), null);
+  assert.equal(liveLinkFor("snapchat_spotlight", "https://story.snapchat.com/s/leader.health"), null);
+  assert.equal(liveLinkFor("snapchat_spotlight", "https://accounts.snapchat.com/accounts/welcome"), null);
+  assert.equal(liveLinkFor("snapchat_spotlight", "https://business.snapchat.com/"), null);
+  assert.equal(liveLinkFor("snapchat_spotlight", "snapchat://spotlight/abc"), null);
+
+  assert.equal(liveLinkFor("snapchat_story", `https://www.snapchat.com/@leader.health/highlight/${highlight}?locale=en`), `https://www.snapchat.com/@leader.health/highlight/${highlight}`);
+  assert.equal(liveLinkFor("snapchat_story", `https://snapchat.com/@leader.health/${highlight}`), `https://www.snapchat.com/@leader.health/${highlight}`);
+  assert.equal(liveLinkFor("snapchat_story", "https://story.snapchat.com/s/leader.health/"), "https://story.snapchat.com/s/leader.health");
+  assert.equal(liveLinkFor("snapchat_story", "https://story.snapchat.com/o/AbC12_-token"), "https://story.snapchat.com/o/AbC12_-token");
+  assert.equal(liveLinkFor("snapchat_story", "https://www.snapchat.com/add/leader.health"), "https://www.snapchat.com/add/leader.health");
+  assert.equal(liveLinkFor("snapchat_story", "https://www.snapchat.com/@leader.health"), "https://www.snapchat.com/@leader.health");
+  assert.equal(liveLinkFor("snapchat_story", "https://www.snapchat.com/p/85812fe9-ab0b-41a0-9744-21cb9253b459/574342551177216"), "https://www.snapchat.com/p/85812fe9-ab0b-41a0-9744-21cb9253b459/574342551177216");
+  assert.equal(liveLinkFor("snapchat_story", "https://t.snapchat.com/AbC12345"), "https://t.snapchat.com/AbC12345");
+  assert.equal(liveLinkFor("snapchat_story", "https://www.snapchat.com/t/AbC12345"), "https://www.snapchat.com/t/AbC12345");
+  assert.equal(liveLinkFor("snapchat_story", `https://www.snapchat.com/spotlight/${spotlight}`), null);
+  assert.equal(liveLinkFor("snapchat_story", `https://www.snapchat.com/@leader.health/spotlight/${spotlight}`), null);
+  assert.equal(formatTitle("snapchat_spotlight"), "Snapchat Spotlight");
+  assert.equal(formatTitle("snapchat_story"), "Snapchat story");
+  assert.equal(formatPlatform("snapchat_spotlight"), "Snapchat");
+  assert.equal(awaitsManualLinkCheck("snapchat_spotlight"), true);
+  assert.equal(awaitsManualLinkCheck("snapchat_story"), true);
+  assert.equal(filesMatchFormat("snapchat_spotlight", [{ contentType: "video/mp4" }]), true);
+  assert.equal(filesMatchFormat("snapchat_spotlight", [{ contentType: "image/jpeg" }]), false);
+  assert.equal(filesMatchFormat("snapchat_story", [{ contentType: "image/jpeg" }]), true);
+  assert.equal(formatUploadIssue("snapchat_spotlight", { type: "image/jpeg", name: "snap.jpg", size: 20_000 }), "A Snapchat Spotlight is one video. Use an MP4, MOV, or WebM under 200 MB.");
+  assert.equal(formatUploadIssue("snapchat_story", { type: "image/jpeg", name: "story.jpg", size: 20_000 }), "");
+});
+
 test("stories take one photo or video and a story link checked by an admin", () => {
   assert.equal(formatUploadIssue("instagram_story", { type: "image/jpeg", name: "story.jpg", size: 200_000 }), "");
   assert.equal(formatUploadIssue("facebook_story", { type: "video/mp4", name: "story.mp4", size: 20_000_000 }), "");

@@ -2,25 +2,16 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { DEFAULT_COMMISSION_PERCENT, LAB_COMMISSIONS_ENABLED, type CommissionMode } from "@/lib/affiliate/code";
-
 const buttonClass =
   "inline-flex min-h-11 items-center justify-center rounded-full bg-ink px-5 text-sm font-medium text-white hover:bg-brown focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-60";
 const quietButtonClass =
   "inline-flex min-h-11 items-center justify-center rounded-full border border-ink/20 bg-white px-5 text-sm font-medium text-ink hover:border-ink/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-60";
-
-const modes: { id: CommissionMode; title: string; detail: string }[] = [
-  { id: "default", title: "Standard", detail: `${DEFAULT_COMMISSION_PERCENT}% of each lab order` },
-  { id: "percent", title: "Custom rate", detail: "Pick your own %" },
-  { id: "fixed", title: "Flat fee", detail: "Same $ on every lab order" },
-];
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
 type CreatedLink = {
   url: string;
   token: string;
-  commissionLabel: string;
 };
 
 function recipientEmail(value: string) {
@@ -61,15 +52,12 @@ export function ApplicationLinkForm({
   createLink,
   sendLink,
 }: {
-  createLink: (formData: FormData) => Promise<{ url: string; token: string; commissionLabel: string } | { error: string }>;
+  createLink: (formData: FormData) => Promise<{ url: string; token: string } | { error: string }>;
   sendLink: (formData: FormData) => Promise<{ sent: true } | { error: string }>;
 }) {
   const emailHintId = useId();
   const reduce = useReducedMotion();
   const shareTitleRef = useRef<HTMLHeadingElement>(null);
-  const [mode, setMode] = useState<CommissionMode>("default");
-  const [percent, setPercent] = useState(String(DEFAULT_COMMISSION_PERCENT));
-  const [fixed, setFixed] = useState("");
   const [promoChoice, setPromoChoice] = useState<"assign" | "later">("assign");
   const [promoCode, setPromoCode] = useState("");
   const [email, setEmail] = useState("");
@@ -92,7 +80,7 @@ export function ApplicationLinkForm({
           Share this link
         </h3>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-taupe">
-          The rate is locked at {created.commissionLabel}. Copy the link, or email it.
+          Copy the link, or email it.
         </p>
         <div className="mt-5 rounded-[28px] bg-background px-4 py-5 sm:px-6">
           <div className="flex items-center gap-3">
@@ -224,102 +212,15 @@ export function ApplicationLinkForm({
         setPending(false);
         if ("url" in result) {
           setEmail(nextEmail);
-          setCreated({ url: result.url, token: result.token, commissionLabel: result.commissionLabel });
+          setCreated({ url: result.url, token: result.token });
           return;
         }
         setError(result.error);
       }}
     >
       <div className="rounded-[28px] bg-background px-4 py-5 sm:px-6">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <StepBadge n={1} />
-          <h3 className="text-base font-semibold">Lab commission</h3>
-          <span className="text-sm font-normal text-taupe">paid on lab orders only</span>
-        </div>
-        {LAB_COMMISSIONS_ENABLED ? null : <p className="mt-2 text-sm text-brown">Lab commission is not active.</p>}
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Commission">
-          {modes.map((option) => {
-            const selected = mode === option.id;
-            return (
-              <label
-                key={option.id}
-                className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 bg-white px-4 py-4 transition-colors duration-200 motion-reduce:transition-none focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${
-                  selected ? "border-ink" : "border-ink/10 hover:border-ink/25"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="commissionMode"
-                  value={option.id}
-                  checked={mode === option.id}
-                  onChange={() => setMode(option.id)}
-                  className="sr-only"
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-ink">{option.title}</span>
-                  <span className="mt-1 block text-sm leading-5 text-taupe">{option.detail}</span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 transition-colors duration-200 motion-reduce:transition-none ${selected ? "border-accent" : "border-ink/25"}`}
-                >
-                  <AnimatePresence initial={false}>
-                    {selected ? (
-                      <motion.span
-                        className="size-2.5 rounded-full bg-accent"
-                        initial={reduce ? false : { scale: 0 }}
-                        animate={{ scale: 1 }}
-                        exit={reduce ? undefined : { scale: 0 }}
-                        transition={{ duration: 0.2, ease }}
-                      />
-                    ) : null}
-                  </AnimatePresence>
-                </span>
-              </label>
-            );
-          })}
-        </div>
-        <Reveal show={mode === "percent"}>
-          <label className="block pt-4 text-sm font-medium text-ink" htmlFor="application-link-percent">
-            Percent
-            <input
-              id="application-link-percent"
-              name="commissionPercent"
-              type="number"
-              min={0}
-              max={100}
-              step="0.01"
-              required
-              inputMode="decimal"
-              value={percent}
-              onChange={(event) => setPercent(event.target.value)}
-              className="mt-2 w-full min-h-12 max-w-xs rounded-2xl border border-ink/15 bg-white px-4 py-3 text-sm font-normal text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-            />
-          </label>
-        </Reveal>
-        <Reveal show={mode === "fixed"}>
-          <label className="block pt-4 text-sm font-medium text-ink" htmlFor="application-link-fixed">
-            Amount per order
-            <input
-              id="application-link-fixed"
-              name="commissionFixed"
-              type="number"
-              min={0}
-              max={10000}
-              step="0.01"
-              required
-              inputMode="decimal"
-              placeholder="25.00"
-              value={fixed}
-              onChange={(event) => setFixed(event.target.value)}
-              className="mt-2 w-full min-h-12 max-w-xs rounded-2xl border border-ink/15 bg-white px-4 py-3 text-sm font-normal text-ink placeholder:text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-            />
-          </label>
-        </Reveal>
-      </div>
-      <div className="rounded-[28px] bg-background px-4 py-5 sm:px-6">
         <div className="flex items-center gap-3">
-          <StepBadge n={2} />
+          <StepBadge n={1} />
           <h3 className="text-base font-semibold">Promo code</h3>
         </div>
         <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm text-taupe">
@@ -328,13 +229,6 @@ export function ApplicationLinkForm({
               <path d="M20 6 9 17l-5-5" />
             </svg>
             Customers get the discount on the products the code covers.
-          </li>
-          <li className="inline-flex items-center gap-1.5">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12 2v20" />
-              <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-            </svg>
-            The affiliate earns only on lab orders.
           </li>
           <li>Codes are created in Gen Health.</li>
         </ul>
@@ -404,7 +298,7 @@ export function ApplicationLinkForm({
       </div>
       <div className="rounded-[28px] bg-background px-4 py-5 sm:px-6">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <StepBadge n={3} />
+          <StepBadge n={2} />
           <h3 className="text-base font-semibold">Who&apos;s it for?</h3>
           <span className="text-sm font-normal text-taupe">Optional</span>
         </div>

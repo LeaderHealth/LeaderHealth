@@ -3,6 +3,7 @@ import test from "node:test";
 import { engagementPayCents, socialPayCents } from "./manual-checkpoint";
 import { marketingEventId, marketingPayPath, marketingVisitorAllowed, shouldRecordMarketingEvent } from "./marketing-path";
 import { defaultPaymentRates, marketingPayoutParts, rateFor, socialMonthCents, standingViewRateCents, websiteMonthAmount, websitePayCents, type PaymentRates } from "./payment-rates";
+import { paymentRatesFrom } from "./payment-store";
 
 test("social pay adds engagements and the maximum caps the combined amount", () => {
   assert.equal(
@@ -139,10 +140,8 @@ test("an approved website payout keeps its amount after a later rate change", ()
     period: "2026-11",
     rates,
     snapshot: {
-      impressions: 0,
       clicks: 1,
       pageViews: 0,
-      impressionRateCents: 0,
       clickRateCents: 100,
       pageViewRateCents: 0,
       amountCents: 100,
@@ -184,9 +183,23 @@ test("an approved website payout keeps its amount after a later rate change", ()
     10,
   );
   assert.equal(
-    websitePayCents({ impressions: 50_000, clicks: 300, pageViews: 2_000, impressionRateCents: 500, clickRateCents: 10, pageViewRateCents: 200 }),
+    websitePayCents({ clicks: 300, pageViews: 2_000, clickRateCents: 10, pageViewRateCents: 200 }),
     3400,
   );
+});
+
+test("a saved ad impressions rate is ignored", () => {
+  const rates = paymentRatesFrom({
+    impressions: { enabled: true, rateCents: 500 },
+    clicks: { enabled: true, rateCents: 10 },
+    pageViews: { enabled: true, rateCents: 200 },
+    overrides: { impressions: { angie: 500 } },
+  });
+  assert.equal(Object.hasOwn(rates, "impressions"), false);
+  assert.equal(rates.clicks.rateCents, 10);
+  assert.equal(rates.pageViews.rateCents, 200);
+  assert.equal(Object.hasOwn(rates.overrides, "impressions"), false);
+  assert.equal(websitePayCents({ clicks: 300, pageViews: 2_000, clickRateCents: rates.clicks.rateCents, pageViewRateCents: rates.pageViews.rateCents }), 3400);
 });
 
 test("social and website rates are the same for every affiliate", () => {

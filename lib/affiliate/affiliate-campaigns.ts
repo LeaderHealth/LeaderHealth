@@ -84,6 +84,8 @@ const FORMAT_LABEL: Record<PostFormat, string> = {
   youtube_short: "YouTube Short",
   youtube_video: "YouTube video",
   youtube_post: "YouTube community post",
+  snapchat_spotlight: "Snapchat Spotlight",
+  snapchat_story: "Snapchat story",
 };
 
 function money(cents: number) {

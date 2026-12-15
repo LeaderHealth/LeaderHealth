@@ -17,6 +17,7 @@ export type AreaNavItem = {
   disabled?: boolean;
   hint?: string;
   active?: string[];
+  tour?: string;
 };
 
 export function navItemCurrent(pathname: string, item: { href: string; active?: string[] }) {
@@ -105,7 +106,7 @@ function NavLink({
     );
   }
   return (
-    <Link href={item.href} prefetch aria-current={current ? "page" : undefined} className={className} onClick={(event) => onFollow(event, item)}>
+    <Link href={item.href} prefetch aria-current={current ? "page" : undefined} data-tour={item.tour} className={className} onClick={(event) => onFollow(event, item)}>
       {content}
     </Link>
   );
@@ -297,6 +298,7 @@ function MenuList({
             key={item.href}
             href={item.href}
             prefetch
+            data-tour={item.tour}
             role="option"
             aria-selected={selected}
             className={itemClass}

@@ -1227,6 +1227,18 @@ export const privacyPolicy: LegalPage = {
         },
         {
           "kind": "h3",
+          "text": "Snapchat accounts"
+        },
+        {
+          "kind": "p",
+          "text": "An affiliate can connect a Snapchat Public Profile from Connected accounts. Connecting is optional. When an affiliate connects Snapchat, Leader Health receives the Public Profile name and profile id. Leader Health uses this information to recognize the profile the affiliate posts from. Leader Health does not post, edit, or delete Snapchat content."
+        },
+        {
+          "kind": "p",
+          "text": "To delete this information, email privacy@myleaderhealth.com from the email on the affiliate account and ask Leader Health to delete the Snapchat connection. Leader Health then deletes the profile name and profile id. The affiliate can also remove Leader Health at accounts.snapchat.com under Manage apps. Removing Leader Health there stops new access. The email deletes the copy Leader Health already stored."
+        },
+        {
+          "kind": "h3",
           "text": "Facebook and Instagram accounts"
         },
         {

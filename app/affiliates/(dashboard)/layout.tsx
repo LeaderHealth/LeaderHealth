@@ -5,7 +5,7 @@ import { PortalLegalLinks } from "@/components/affiliate/PortalLegalLinks";
 import { AreaNav, type AreaNavItem } from "@/components/affiliate/AreaNav";
 import { DashboardSections, type DashboardGroup } from "@/components/affiliate/DashboardSections";
 import { PortalBrand } from "@/components/affiliate/PortalBrand";
-import { ProfileCard } from "@/components/affiliate/ProfileCard";
+import { ProfileCard, WalkThroughButton } from "@/components/affiliate/ProfileCard";
 import { AFFILIATE_AGREEMENTS_PATH, hasAcceptedAgreement, loadAffiliateAgreements, sentAgreementWaiting } from "@/lib/affiliate/agreements";
 import { remindManualReports } from "@/lib/affiliate/manual-report";
 import { memo } from "@/lib/affiliate/memo";
@@ -15,11 +15,14 @@ import { namedPlatform, type PostFormat } from "@/lib/affiliate/post-format";
 import { loadMarketingCampaignRecords } from "@/lib/affiliate/roi-store";
 import { BackToSite } from "@/components/affiliate/BackToSite";
 import { DashboardWash } from "@/components/affiliate/DashboardWash";
+import { FeatureTour } from "@/components/affiliate/FeatureTour";
 import { WelcomeArrival } from "@/components/affiliate/WelcomeArrival";
+import { affiliateFeatureTourPending, dashboardTourSteps } from "@/lib/affiliate/feature-tour";
 import { welcomePending } from "@/lib/affiliate/session";
+import { readSocialOnboarding } from "@/lib/affiliate/social-onboarding";
 import { supportNeedsAffiliate } from "@/lib/affiliate/support-rules";
 import { listSupportTickets } from "@/lib/affiliate/support-store";
-import { changeAffiliatePassword, logoutAffiliatePortal } from "../actions";
+import { changeAffiliatePassword, finishAffiliateFeatureTour, logoutAffiliatePortal, startAffiliateFeatureTour } from "../actions";
 import { currentAffiliate } from "../current";
 
 export const runtime = "nodejs";
@@ -44,7 +47,7 @@ function needsPostAction(post: { contentStatus: string; publicationStatus: strin
   return post.contentStatus === "approved" && (post.publicationStatus === "awaiting_publication" || post.publicationStatus === null);
 }
 
-const PLATFORM_ORDER = ["TikTok", "Instagram", "Facebook", "YouTube"] as const;
+const PLATFORM_ORDER = ["TikTok", "Instagram", "Facebook", "YouTube", "Snapchat"] as const;
 
 function approvedPlatform(post: { format: PostFormat | null; agreementPlatform: string }) {
   return namedPlatform(post.format, post.agreementPlatform);
@@ -67,12 +70,14 @@ function approvedMessage(posts: { format: PostFormat | null; agreementPlatform: 
 export default async function AffiliateDashboardLayout({ children }: { children: ReactNode }) {
   const affiliate = await currentAffiliate();
   if (!affiliate) redirect("/affiliates");
-  const [ownAgreements, records, supportReplies] = await Promise.all([
+  const [ownAgreements, records, supportReplies, socialOnboarding, tourPending] = await Promise.all([
     memo(`agreements:${affiliate.code}`, () => loadAffiliateAgreements(affiliate.code)).catch(() => null),
     memo("campaign-records", () => loadMarketingCampaignRecords()).catch(() => null),
     memo(`support:${affiliate.code}`, () => listSupportTickets({ code: affiliate.code }))
       .then((tickets) => tickets.filter(supportNeedsAffiliate).length)
       .catch(() => 0),
+    readSocialOnboarding(affiliate.code).catch(() => "skipped" as const),
+    affiliateFeatureTourPending(affiliate.code).catch(() => false),
   ]);
   const postsOpen = ownAgreements ? hasAcceptedAgreement(ownAgreements) : false;
   let approvedPosts: { id: string; format: PostFormat | null; agreementPlatform: string }[] = [];
@@ -103,21 +108,21 @@ export default async function AffiliateDashboardLayout({ children }: { children:
   }
   const submissionBadge = postsOpen && postsNeedingAction > 0 ? postsNeedingAction : undefined;
   const campaignBadge = campaignInvites > 0 ? campaignInvites : undefined;
-  const createItem: AreaNavItem = { href: createPost, label: "Create post" };
-  const submissionsItem: AreaNavItem = { href: submissions, label: "My posts", badge: submissionBadge };
+  const createItem: AreaNavItem = { href: createPost, label: "Create post", tour: "create-post" };
+  const submissionsItem: AreaNavItem = { href: submissions, label: "My posts", badge: submissionBadge, tour: "my-posts" };
   const nav: AreaNavItem[] = [
-    { href: overview, label: "Overview", icon: "overview", active: [overview] },
-    { href: marketingTools, label: "My marketing tools", icon: "marketing", active: [marketingTools, "/affiliates/tracking-link"] },
+    { href: overview, label: "Overview", icon: "overview", active: [overview], tour: "overview" },
+    { href: marketingTools, label: "My marketing tools", icon: "marketing", active: [marketingTools, "/affiliates/tracking-link"], tour: "marketing" },
     { href: agreementWaiting ? AFFILIATE_AGREEMENTS_PATH : submissions, label: "Content", icon: "content", active: [submissions, createPost, myCampaigns, agreements], badge: submissionBadge },
     { href: stats, label: "Stats", icon: "stats", active: [stats] },
     { href: payments, label: "Payouts", icon: "payouts", active: [payments, orders] },
-    { href: support, label: "Support", icon: "support", active: [support], badge: supportReplies > 0 ? supportReplies : undefined },
-    { href: connected, label: "Settings", icon: "settings", active: [legacyCompliance, connected] },
+    { href: support, label: "Support", icon: "support", active: [support], badge: supportReplies > 0 ? supportReplies : undefined, tour: "support" },
+    { href: connected, label: "Settings", icon: "settings", active: [legacyCompliance, connected], tour: "settings" },
   ];
   const groups: DashboardGroup[] = [
     {
       paths: [submissions, createPost, myCampaigns, agreements],
-      items: [createItem, submissionsItem, { href: myCampaigns, label: "My campaigns", badge: campaignBadge }, { href: agreements, label: "My agreement", badge: agreementWaiting ? 1 : undefined }],
+      items: [createItem, submissionsItem, { href: myCampaigns, label: "My campaigns", badge: campaignBadge, tour: "my-campaigns" }, { href: agreements, label: "My agreement", badge: agreementWaiting ? 1 : undefined, tour: "my-agreement" }],
     },
   ];
 
@@ -125,6 +130,7 @@ export default async function AffiliateDashboardLayout({ children }: { children:
 
   return (
     <WelcomeArrival name={affiliate.name} welcome={welcome}>
+    {socialOnboarding !== "pending" && tourPending ? <FeatureTour steps={dashboardTourSteps("affiliate")} finish={finishAffiliateFeatureTour} /> : null}
     <section className="relative isolate px-4 pt-8 pb-[calc(max(0.5rem,env(safe-area-inset-bottom))+3rem)] text-ink sm:px-6 sm:pt-10 sm:pb-16">
       <DashboardWash />
       <div className="mx-auto max-w-[112rem]">
@@ -132,7 +138,10 @@ export default async function AffiliateDashboardLayout({ children }: { children:
           <h1>
             <PortalBrand badge="Affiliates" />
           </h1>
-          <BackToSite />
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <BackToSite />
+            <WalkThroughButton action={startAffiliateFeatureTour} href={overview} />
+          </div>
         </div>
         <p className="mt-4 max-w-2xl text-taupe">
           See your posts, campaigns, stats, payouts, support, and settings.

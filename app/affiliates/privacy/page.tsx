@@ -33,6 +33,15 @@ export default function AffiliatePrivacyPage() {
         <p className="mt-4 leading-relaxed text-brown">
           To delete this information, email privacy@myleaderhealth.com from the email on the affiliate account and ask Leader Health to delete the YouTube connection. Leader Health then deletes the channel name and video list. The affiliate can also remove Leader Health in their Google Account under Security, Third-party apps and services. Removing Leader Health there stops new access. The email deletes the copy Leader Health already stored.
         </p>
+        <h3 id="snapchat-accounts" className="mt-6 text-xl">
+          Snapchat accounts
+        </h3>
+        <p className="mt-4 leading-relaxed text-brown">
+          An affiliate can connect a Snapchat Public Profile from Connected accounts. Connecting is optional. When an affiliate connects Snapchat, Leader Health receives the Public Profile name and profile id. Leader Health uses this information to recognize the profile the affiliate posts from. Leader Health does not post, edit, or delete Snapchat content.
+        </p>
+        <p className="mt-4 leading-relaxed text-brown">
+          To delete this information, email privacy@myleaderhealth.com from the email on the affiliate account and ask Leader Health to delete the Snapchat connection. Leader Health then deletes the profile name and profile id. The affiliate can also remove Leader Health at accounts.snapchat.com under Manage apps. Removing Leader Health there stops new access. The email deletes the copy Leader Health already stored.
+        </p>
         <h3 id="facebook-instagram-accounts" className="mt-6 text-xl">
           Facebook and Instagram accounts
         </h3>

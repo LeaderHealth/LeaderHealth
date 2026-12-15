@@ -24,7 +24,7 @@ test("removed promo rows keep sales and clicks after the code leaves the active 
       affiliateCodes: ["angie", "shalaka"],
       orders: 2,
       salesCents: 32700,
-      commissionCents: 4905,
+      commissionCents: 0,
       clicks: 1,
     },
   ]);

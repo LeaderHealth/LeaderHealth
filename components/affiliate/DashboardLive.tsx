@@ -35,6 +35,7 @@ type PerformanceTile = {
   key: string;
   value: string;
   chip: { text: string; className: string } | null;
+  note?: string;
 };
 
 const DashboardPosts = createContext<DashboardMetricPost[] | null>(null);
@@ -105,6 +106,7 @@ export function LivePerformanceGrid({
         <div key={item.key} className="flex flex-col gap-1 rounded-2xl border border-[#E8DEDC] px-[18px] py-4">
           <span className="text-sm text-[#4A3A37]">{item.key}</span>
           <span className="text-[30px] font-medium leading-none">{item.value}</span>
+          {item.note ? <span className="text-[13px] text-[#6B5A57]">{item.note}</span> : null}
           {item.chip ? <span className={`mt-1 self-start rounded-full px-2 py-0.5 text-[13px] font-semibold ${item.chip.className}`}>{item.chip.text}</span> : null}
         </div>
       ))}

@@ -9,7 +9,7 @@ import { loadMarketingEvents } from "@/lib/affiliate/marketing-events";
 import { toAffiliateOrder } from "@/lib/affiliate/order-view";
 import { placedSlotNumber, postIdentity, postPlaceLabel, postTypeLabel, reservedPostMonth, type AgreementBoardPost } from "@/lib/affiliate/post-agreement";
 import { loadContentSubmissions, type ContentSubmission } from "@/lib/affiliate/post-review";
-import { adjustedCommissionCents, remainingSalesCents } from "@/lib/affiliate/refunds";
+import { remainingSalesCents } from "@/lib/affiliate/refunds";
 import { boardKind, boardPlatform, utcDay, type SaleDayCount, type SalePeriodRefs, type StatsBoardDay, type StatsBoardPost } from "@/lib/affiliate/stats-board";
 import { payoutPeriod } from "@/lib/affiliate/payouts";
 import { loadAffiliateActivity, loadUncommissionedPendingOrders, type ConversionSummary } from "@/lib/affiliate/store";
@@ -28,6 +28,7 @@ const socialErrors: Record<string, string> = {
   "social-denied": "The connection was cancelled.",
   "social-page": "Connect a Facebook Page to import posts.",
   "social-channel": "This Google account has no YouTube channel.",
+  "social-profile": "This Snapchat account has no Public Profile.",
 };
 
 function titleOf(caption: string) {
@@ -105,22 +106,17 @@ function boardSales(conversions: ConversionSummary[]) {
   for (const conversion of conversions) {
     if (conversion.dryRun || !conversion.createdAt) continue;
     const period = payoutPeriod(conversion.createdAt);
-    if (!period || remainingSalesCents(conversion.amountCents, conversion.refundedAmountCents) <= 0) continue;
-    const commissionCents = adjustedCommissionCents(conversion.commissionCents, conversion.commissionRefundedCents);
-    const commissioned = conversion.orderKind === "lab" && commissionCents > 0;
-    const countedCommission = commissioned ? commissionCents : 0;
+    const salesCents = remainingSalesCents(conversion.amountCents, conversion.refundedAmountCents);
+    if (!period || salesCents <= 0) continue;
     const day = conversion.createdAt.slice(0, 10);
-    const dayKey = `${day}:${commissioned}`;
-    const dayRow = days.get(dayKey) ?? { day, commissioned, orders: 0, commissionCents: 0 };
+    const dayRow = days.get(day) ?? { day, commissioned: false, orders: 0, commissionCents: 0, salesCents: 0 };
     dayRow.orders += 1;
-    dayRow.commissionCents += countedCommission;
-    days.set(dayKey, dayRow);
-    const periodKey = `${period}:${commissioned}`;
-    const periodRow = periods.get(periodKey) ?? { period, commissioned, orders: 0, commissionCents: 0, refs: [] };
+    dayRow.salesCents = (dayRow.salesCents ?? 0) + salesCents;
+    days.set(day, dayRow);
+    const periodRow = periods.get(period) ?? { period, commissioned: false, orders: 0, commissionCents: 0, refs: [] };
     periodRow.orders += 1;
-    periodRow.commissionCents += countedCommission;
     periodRow.refs.push(toAffiliateOrder({ orderId: conversion.orderId }).ref);
-    periods.set(periodKey, periodRow);
+    periods.set(period, periodRow);
   }
   return { days: [...days.values()], periods: [...periods.values()] };
 }

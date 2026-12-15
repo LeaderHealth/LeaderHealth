@@ -17,6 +17,7 @@ export type SlidingTabItem = {
   hint?: string;
   current: boolean;
   onSelect?: () => void;
+  tour?: string;
 };
 
 const ease = "duration-[140ms] ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none";
@@ -261,7 +262,7 @@ export function SlidingTabs({
         if (item.disabled || !item.href) {
           if (!item.onSelect || item.disabled) {
             return (
-              <span key={item.id} ref={ref} aria-disabled="true" title={item.hint} className={className}>
+              <span key={item.id} ref={ref} aria-disabled="true" title={item.hint} data-tour={item.tour} className={className}>
                 {content}
               </span>
             );
@@ -272,6 +273,7 @@ export function SlidingTabs({
               ref={ref}
               type="button"
               role="tab"
+              data-tour={item.tour}
               aria-selected={item.current}
               className={className}
               onClick={item.onSelect}
@@ -288,6 +290,7 @@ export function SlidingTabs({
             ref={ref}
             href={item.href}
             prefetch
+            data-tour={item.tour}
             aria-current={item.current ? "page" : undefined}
             title={item.hint}
             className={className}

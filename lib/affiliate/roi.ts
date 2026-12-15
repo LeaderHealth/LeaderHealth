@@ -1,5 +1,5 @@
 import { affiliateCampaign } from "./link";
-import { adjustedCommissionCents, remainingSalesCents } from "./refunds";
+import { remainingSalesCents } from "./refunds";
 
 export const ROI_UNASSIGNED = "No promo code";
 
@@ -25,7 +25,8 @@ export type RoiPostPay = {
 };
 
 export function roiCommissionCents(order: Pick<RoiOrder, "commissionCents" | "commissionRefundedCents">) {
-  return adjustedCommissionCents(order.commissionCents ?? 0, order.commissionRefundedCents ?? 0);
+  void order;
+  return 0;
 }
 
 export function roiPostPayCents(pay: Pick<RoiPostPay, "amountCents">) {

@@ -6,7 +6,6 @@ import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { AgreementSummary } from "@/components/affiliate/AgreementSummary";
 import { MyAgreement, type MyAgreementCard } from "@/components/affiliate/MyAgreement";
 import type { AgreementView } from "@/components/affiliate/agreement-types";
-import { LAB_COMMISSIONS_ENABLED } from "@/lib/affiliate/code";
 import { agreementMonthPeriods } from "@/lib/affiliate/agreement-earnings";
 import { verifiedPostsSubject } from "@/lib/affiliate/agreement-pay";
 import { affiliateAgreementPlace, presentAgreement } from "@/lib/affiliate/agreement-view";
@@ -55,7 +54,7 @@ export default async function AffiliateContractsPage({ searchParams }: { searchP
   const rates = await ratesPromise;
   const viewRate = rates ? standingViewRateCents(rates) : null;
   const fee = viewRate == null ? "Not set" : `${formatCents(viewRate)} per 1,000 views`;
-  const payLabel = LAB_COMMISSIONS_ENABLED ? `${fee}. Lab commission applies to lab orders.` : `${fee}. Lab commission is not active.`;
+  const payLabel = fee;
   let unavailable = false;
   let agreements: ReturnType<typeof presentAgreement>[] = [];
   let posts: ContentSubmission[] = [];

@@ -1,4 +1,3 @@
-import type { CommissionMode } from "@/lib/affiliate/code";
 import { formatPrice } from "@/lib/genhealth/types";
 
 export function formatCents(cents: number) {
@@ -17,15 +16,6 @@ export function viewPayFormula(rateCents: number, maxPayCents: number | null, tr
   const views = `views ÷ 1,000 × ${formatCents(rateCents)}`;
   const engagements = engagementRateCents != null && engagementRateCents > 0 ? ` + engagements × ${formatCents(engagementRateCents)}` : "";
   return `${views}${engagements}, ${cap}, after ${period}`;
-}
-
-export function formatCommissionRate(input: {
-  commissionMode: CommissionMode;
-  commissionPercent: number;
-  commissionFixedCents: number;
-}) {
-  if (input.commissionMode === "fixed") return formatCents(input.commissionFixedCents);
-  return `${input.commissionPercent}%`;
 }
 
 export function formatWhen(value: string | null) {

@@ -1,23 +1,8 @@
 import { randomBytes } from "node:crypto";
-import {
-  type CommissionMode,
-  DEFAULT_COMMISSION_PERCENT,
-  normalizeAffiliateEmail,
-  normalizeAffiliateName,
-  normalizeCommissionMode,
-  normalizeCommissionPercent,
-  normalizeFixedCommissionCents,
-} from "./code";
-import { formatCommissionRate } from "./format";
+import { normalizeAffiliateEmail, normalizeAffiliateName } from "./code";
 import { affiliateFirebaseConfigured, affiliateFirestore } from "./firebase";
 
 const LINK_TOKEN = /^[A-Za-z0-9_-]{20,200}$/;
-
-export type ApplicationCommission = {
-  commissionMode: CommissionMode;
-  commissionPercent: number;
-  commissionFixedCents: number;
-};
 
 export function applicationLinkPromo(choice: unknown, code: unknown) {
   if (choice == null || choice === "" || choice === "later") return "";
@@ -31,24 +16,6 @@ export function applicationLinkPromo(choice: unknown, code: unknown) {
 export function promoAvailableForNewLink(row: { statusLabel: string; affiliates: { utmSlug: string }[] } | null) {
   if (!row || row.statusLabel !== "Active") return false;
   return row.affiliates.every((affiliate) => affiliate.utmSlug.trim() === "");
-}
-
-export function applicationCommission(input: {
-  commissionMode: unknown;
-  commissionPercent: unknown;
-  commissionFixed: unknown;
-}): ApplicationCommission | null {
-  const commissionMode = normalizeCommissionMode(input.commissionMode);
-  if (!commissionMode) return null;
-  const commissionPercent =
-    commissionMode === "default"
-      ? DEFAULT_COMMISSION_PERCENT
-      : commissionMode === "fixed"
-        ? 0
-        : normalizeCommissionPercent(input.commissionPercent, null);
-  const commissionFixedCents = commissionMode === "fixed" ? normalizeFixedCommissionCents(input.commissionFixed) : 0;
-  if (commissionPercent == null || commissionFixedCents == null) return null;
-  return { commissionMode, commissionPercent, commissionFixedCents };
 }
 
 export class ApplicationError extends Error {
@@ -65,7 +32,6 @@ export type AffiliateApplication = {
   email: string;
   name: string;
   createdAt: string | null;
-  commissionLabel: string | null;
   promoCode: string;
 };
 
@@ -87,35 +53,18 @@ async function affiliateCodeForEmail(email: string) {
   return snap.empty ? null : snap.docs[0].id;
 }
 
-function storedCommission(value: unknown): ApplicationCommission | null {
-  if (!value || typeof value !== "object") return null;
-  const data = value as Record<string, unknown>;
-  return applicationCommission({
-    commissionMode: data.commissionMode,
-    commissionPercent: data.commissionPercent,
-    commissionFixed: typeof data.commissionFixedCents === "number" ? data.commissionFixedCents / 100 : data.commissionFixedCents,
-  });
-}
-
 function storedPromoCode(value: unknown) {
   if (!value || typeof value !== "object") return "";
   const code = (value as Record<string, unknown>).promoCode;
   return applicationLinkPromo("assign", code) ?? "";
 }
 
-export async function createApplicationLink(input: {
-  commissionMode: unknown;
-  commissionPercent: unknown;
-  commissionFixed: unknown;
-  promoCode?: unknown;
-}) {
-  const commission = applicationCommission(input);
+export async function createApplicationLink(input: { promoCode?: unknown }) {
   const promoCode = input.promoCode == null || input.promoCode === "" ? "" : applicationLinkPromo("assign", input.promoCode);
-  if (!commission || promoCode == null) throw new ApplicationError("invalid");
+  if (promoCode == null) throw new ApplicationError("invalid");
   if (!affiliateFirebaseConfigured()) throw new ApplicationError("unavailable");
   const token = randomBytes(32).toString("base64url");
   await affiliateFirestore().collection("applicationLinks").doc(token).create({
-    ...commission,
     promoCode,
     createdAt: new Date(),
   });
@@ -127,16 +76,14 @@ export async function readApplicationLink(token: unknown) {
   if (!affiliateFirebaseConfigured()) return null;
   const snap = await affiliateFirestore().collection("applicationLinks").doc(token).get();
   if (!snap.exists) return null;
-  const commission = storedCommission(snap.data());
-  if (!commission) return null;
-  return { ...commission, promoCode: storedPromoCode(snap.data()) };
+  return { promoCode: storedPromoCode(snap.data()) };
 }
 
 export async function saveAffiliateApplication(input: { name: unknown; email: unknown; link: unknown }) {
   const name = normalizeAffiliateName(input.name);
   const email = normalizeAffiliateEmail(input.email);
-  const commission = await readApplicationLink(input.link);
-  if (!name || !email || !commission) throw new ApplicationError("invalid");
+  const link = await readApplicationLink(input.link);
+  if (!name || !email || !link) throw new ApplicationError("invalid");
   if (!affiliateFirebaseConfigured()) throw new ApplicationError("unavailable");
   if (await affiliateCodeForEmail(email)) throw new ApplicationError("taken");
   const ref = applicationRef(email);
@@ -147,8 +94,7 @@ export async function saveAffiliateApplication(input: { name: unknown; email: un
     tx.set(ref, {
       name,
       email,
-      ...commission,
-      promoCode: commission.promoCode,
+      promoCode: link.promoCode,
       status: "pending",
       createdAt: new Date(),
       decidedAt: null,
@@ -165,12 +111,10 @@ export async function listOpenApplications() {
       const data = doc.data();
       const name = typeof data.name === "string" ? data.name : "";
       const email = typeof data.email === "string" ? data.email : doc.id;
-      const commission = storedCommission(data);
       return {
         name,
         email,
         createdAt: asDate(data.createdAt)?.toISOString() ?? null,
-        commissionLabel: commission ? formatCommissionRate(commission) : null,
         promoCode: storedPromoCode(data),
       };
     })
@@ -190,10 +134,8 @@ export async function claimAffiliateApplication(emailInput: unknown) {
     const status = data?.status;
     if (!snap.exists || !data || typeof data.name !== "string" || !data.name) throw new ApplicationError("missing");
     if (status !== "pending" && status !== "approving") throw new ApplicationError("decided");
-    const commission = storedCommission(data);
-    if (!commission) throw new ApplicationError("invalid");
     tx.update(ref, { status: "approving" });
-    return { name: data.name, email, ...commission, promoCode: storedPromoCode(data) };
+    return { name: data.name, email, promoCode: storedPromoCode(data) };
   });
 }
 

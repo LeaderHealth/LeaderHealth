@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { TOUR_SECTION_EVENT, TOUR_SECTION_STORAGE, type TourSectionDetail } from "@/lib/affiliate/tour-signal";
 import { useLivePostCounts } from "./DashboardLive";
 import { DateRangeBar } from "./DateRangeBar";
 import { SlidingTabs, TabPanel } from "./SlidingTabs";
@@ -70,9 +71,25 @@ export function AffiliateStatsBoard({ today, posts: initialPosts, traffic, saleD
   const posts = useLivePostCounts(initialPosts);
   const [range, setRange] = useState<AppliedRange>("this");
   const [tab, setTab] = useState<"social" | "web" | "posts" | "labs">(initialTab);
+  useEffect(() => {
+    function apply(detail: TourSectionDetail) {
+      if (detail.href !== "/affiliates/stats") return;
+      if (detail.section === "social" || detail.section === "web" || detail.section === "posts" || detail.section === "labs") setTab(detail.section);
+    }
+    try {
+      const raw = sessionStorage.getItem(TOUR_SECTION_STORAGE);
+      if (raw) apply(JSON.parse(raw) as TourSectionDetail);
+    } catch {
+      /* storage can be blocked */
+    }
+    function onSection(event: Event) {
+      apply((event as CustomEvent<TourSectionDetail>).detail);
+    }
+    window.addEventListener(TOUR_SECTION_EVENT, onSection);
+    return () => window.removeEventListener(TOUR_SECTION_EVENT, onSection);
+  }, []);
   const [platform, setPlatform] = useState<BoardPlatform>("all");
   const [postFilter, setPostFilter] = useState<BoardPostFilter>("all");
-  const [saleView, setSaleView] = useState<"commission" | "none">("commission");
   const [openId, setOpenId] = useState<string | null>(null);
   const bounds = appliedBounds(today, range);
   const currentDays = useMemo(() => inclusiveDays(bounds.start, bounds.end), [bounds.start, bounds.end]);
@@ -108,21 +125,18 @@ export function AffiliateStatsBoard({ today, posts: initialPosts, traffic, saleD
   const clickMax = chartMax(clickSeries);
   const pageMax = chartMax(pageSeries);
   const shownPosts = contentPosts(posts, currentDays, postFilter);
-  const showCommission = saleView === "commission";
-  const currentSales = saleDaysIn(saleDays, currentDays, showCommission);
-  const previousSales = saleDaysIn(saleDays, previousDays, showCommission);
-  const labNow = salesTotals(currentSales);
-  const labBefore = salesTotals(previousSales);
+  const currentSales = saleDaysIn(saleDays, currentDays);
+  const previousSales = saleDaysIn(saleDays, previousDays);
+  const ordersNow = salesTotals(currentSales);
+  const ordersBefore = salesTotals(previousSales);
+  const salesOf = (days: { salesCents?: number }[]) => days.reduce((total, day) => total + (day.salesCents ?? 0), 0);
+  const salesNow = salesOf(currentSales);
+  const salesBefore = salesOf(previousSales);
   const rangePeriods = [...new Set(currentDays.map((day) => day.slice(0, 7)))];
   const countSeries = rangePeriods.map((period) => salesTotals(currentSales.filter((sale) => sale.day.startsWith(period))).orders);
-  const commissionDollars = rangePeriods.map((period) => salesTotals(currentSales.filter((sale) => sale.day.startsWith(period))).commissionCents / 100);
   const orderMax = chartMax(countSeries);
-  const commissionDollarMax = chartMax(commissionDollars);
   const orderLine = linePath(countSeries, orderMax, 10, 250);
-  const commissionLine = linePath(commissionDollars, commissionDollarMax, 10, 250);
-  const history = saleHistory(salePeriods, saleDays, currentDays, showCommission);
-  const activePeriods = history.length;
-  const previousActivePeriods = saleHistory(salePeriods, saleDays, previousDays, showCommission).length;
+  const history = saleHistory(salePeriods, saleDays, currentDays);
   const checkoutsIn = (days: string[]) => {
     if (!checkoutStarts) return 0;
     const wanted = new Set(days);
@@ -171,9 +185,10 @@ export function AffiliateStatsBoard({ today, posts: initialPosts, traffic, saleD
       <SlidingTabs
         variant="track"
         label="Stats sections"
-        items={([["social", "Social media"], ["web", "Website traffic"], ["posts", "Content"], ["labs", "Orders"]] as const).map(([id, name]) => ({
+        items={([["social", "Social media", "stats-social"], ["web", "Website traffic", "stats-web"], ["posts", "Content", "stats-posts"], ["labs", "Orders", "stats-orders"]] as const).map(([id, name, tour]) => ({
           id,
           label: name,
+          tour,
           current: tab === id,
           onSelect: () => setTab(id),
         }))}
@@ -237,7 +252,6 @@ export function AffiliateStatsBoard({ today, posts: initialPosts, traffic, saleD
         <section aria-labelledby="web-stats-title" className="flex flex-col gap-[18px] rounded-3xl bg-white px-4 py-6 sm:px-6">
           <div className="flex flex-wrap items-center gap-3">
             <h3 id="web-stats-title" className="flex-1 text-xl font-semibold">Website traffic</h3>
-            <span className="text-[13px] text-[#6B5A57]">Ad impressions aren’t counted.</span>
           </div>
           <div className="flex flex-wrap gap-5 text-sm text-[#4A3A37]">
             <Legend mark="square" color="#D9C6C2" label="Verified link clicks" value={compactCount(site.clicks)} />
@@ -322,81 +336,39 @@ export function AffiliateStatsBoard({ today, posts: initialPosts, traffic, saleD
       ) : null}
 
       {tab === "labs" ? (
-        <section aria-labelledby="lab-sales-title" className="flex flex-col gap-[18px] rounded-3xl bg-white px-4 py-6 sm:px-6">
+        <section aria-labelledby="order-stats-title" className="flex flex-col gap-[18px] rounded-3xl bg-white px-4 py-6 sm:px-6">
           <div className="flex flex-wrap items-center gap-3">
-            <h3 id="lab-sales-title" className="flex-1 text-xl font-semibold">Orders</h3>
-            <div role="group" aria-label="Lab orders" className="flex flex-wrap gap-2">
-              <Chip pressed={showCommission} onClick={() => setSaleView("commission")}>Lab commission</Chip>
-              <Chip pressed={!showCommission} onClick={() => setSaleView("none")}>No commission</Chip>
-            </div>
+            <h3 id="order-stats-title" className="flex-1 text-xl font-semibold">Orders</h3>
           </div>
-          {showCommission ? (
-            <>
-              <p className="text-[13px] text-[#6B5A57]">These lab orders earn commission.</p>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                <LabStat label="Lab orders" value={compactCount(labNow.orders)} detail={versus} current={labNow.orders} previous={labBefore.orders} />
-                <LabStat label="Lab commission" value={formatCents(labNow.commissionCents)} detail="Lab commission for this range" current={labNow.commissionCents} previous={labBefore.commissionCents} />
-                <CheckoutStat count={checkoutStarts == null ? null : checkoutNow} previous={checkoutBefore} versus={versus} />
-              </div>
-              <div className="flex flex-col gap-3">
-                <h4 className="text-[15px] font-semibold">Orders by pay period</h4>
-                <div className="flex flex-wrap gap-5 text-sm text-[#4A3A37]">
-                  <Legend mark="line" color="#33130F" label="Lab orders" value={compactCount(labNow.orders)} />
-                  <Legend mark="dashed" color="#1D6340" label="Lab commission" value={formatCents(labNow.commissionCents)} />
-                </div>
-                <Chart
-                  label="Orders by pay period"
-                  left={[axisCount(orderMax), axisCount(orderMax / 2), "0"]}
-                  leftClass="text-ink"
-                  right={[axisDollars(commissionDollarMax), axisDollars(commissionDollarMax / 2), "$0"]}
-                  rightClass="text-[#1D6340]"
-                  height={260}
-                  start={periodStart}
-                  middle={periodMiddle}
-                  end={periodEnd}
-                >
-                  <line x1="0" y1="10" x2="1000" y2="10" stroke="#F0E8E6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-                  <line x1="0" y1="130" x2="1000" y2="130" stroke="#F0E8E6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-                  <line x1="0" y1="250" x2="1000" y2="250" stroke="#DCCFCC" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-                  {orderLine ? <path d={`${orderLine} L1000 250 L0 250 Z`} fill="#33130F" fillOpacity="0.06" /> : null}
-                  {orderLine ? <path d={orderLine} fill="none" stroke="#33130F" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" /> : null}
-                  {commissionLine ? <path d={commissionLine} fill="none" stroke="#1D6340" strokeWidth="2.5" strokeLinejoin="round" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" /> : null}
-                </Chart>
-              </div>
-            </>
-          ) : (
-            <>
-              <p className="text-[13px] text-[#6B5A57]">HIPAA-friendly stats for these orders: a count grouped by pay period, and an opaque referral ID. Patient names, contact details, products, and purchase dates are not shown.</p>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                <LabStat label="Paid orders" value={compactCount(labNow.orders)} detail={versus} current={labNow.orders} previous={labBefore.orders} />
-                <LabStat label="Pay periods" value={compactCount(activePeriods)} detail="With an order" current={activePeriods} previous={previousActivePeriods} />
-                <CheckoutStat count={checkoutStarts == null ? null : checkoutNow} previous={checkoutBefore} versus={versus} />
-              </div>
-              <div className="flex flex-col gap-3">
-                <h4 className="text-[15px] font-semibold">Orders by pay period</h4>
-                <div className="flex flex-wrap gap-5 text-sm text-[#4A3A37]">
-                  <Legend mark="line" color="#33130F" label="Paid orders" value={compactCount(labNow.orders)} />
-                </div>
-                <Chart
-                  label="Orders by pay period"
-                  left={[axisCount(orderMax), axisCount(orderMax / 2), "0"]}
-                  leftClass="text-ink"
-                  right={["", "", ""]}
-                  rightClass="text-[#D9534A]"
-                  height={260}
-                  start={periodStart}
-                  middle={periodMiddle}
-                  end={periodEnd}
-                >
-                  <line x1="0" y1="10" x2="1000" y2="10" stroke="#F0E8E6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-                  <line x1="0" y1="130" x2="1000" y2="130" stroke="#F0E8E6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-                  <line x1="0" y1="250" x2="1000" y2="250" stroke="#DCCFCC" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-                  {orderLine ? <path d={`${orderLine} L1000 250 L0 250 Z`} fill="#33130F" fillOpacity="0.06" /> : null}
-                  {orderLine ? <path d={orderLine} fill="none" stroke="#33130F" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" /> : null}
-                </Chart>
-              </div>
-            </>
-          )}
+          <p className="text-[13px] text-[#6B5A57]">Paid orders from your tracking link and promo code, counted together. Medications and labs are included.</p>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <LabStat label="Paid orders" value={compactCount(ordersNow.orders)} detail={versus} current={ordersNow.orders} previous={ordersBefore.orders} />
+            <LabStat label="Total sales" value={formatCents(salesNow)} detail="Medications and labs" current={salesNow} previous={salesBefore} />
+            <CheckoutStat count={checkoutStarts == null ? null : checkoutNow} previous={checkoutBefore} versus={versus} />
+          </div>
+          <div className="flex flex-col gap-3">
+            <h4 className="text-[15px] font-semibold">Orders by pay period</h4>
+            <div className="flex flex-wrap gap-5 text-sm text-[#4A3A37]">
+              <Legend mark="line" color="#33130F" label="Paid orders" value={compactCount(ordersNow.orders)} />
+            </div>
+            <Chart
+              label="Orders by pay period"
+              left={[axisCount(orderMax), axisCount(orderMax / 2), "0"]}
+              leftClass="text-ink"
+              right={["", "", ""]}
+              rightClass="text-[#D9534A]"
+              height={260}
+              start={periodStart}
+              middle={periodMiddle}
+              end={periodEnd}
+            >
+              <line x1="0" y1="10" x2="1000" y2="10" stroke="#F0E8E6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              <line x1="0" y1="130" x2="1000" y2="130" stroke="#F0E8E6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              <line x1="0" y1="250" x2="1000" y2="250" stroke="#DCCFCC" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              {orderLine ? <path d={`${orderLine} L1000 250 L0 250 Z`} fill="#33130F" fillOpacity="0.06" /> : null}
+              {orderLine ? <path d={orderLine} fill="none" stroke="#33130F" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" /> : null}
+            </Chart>
+          </div>
           <div className="flex flex-col gap-3 pt-1">
             <h4 className="text-[15px] font-semibold">Order history</h4>
             <div className="overflow-x-auto">
@@ -404,21 +376,19 @@ export function AffiliateStatsBoard({ today, posts: initialPosts, traffic, saleD
                 <thead>
                   <tr className="border-b border-[#E8DEDC] text-xs font-semibold uppercase tracking-wide text-[#6B5A57]">
                     <th className="px-2 py-1.5 font-semibold">Pay period</th>
-                    <th className="px-2 py-1.5 font-semibold">{showCommission ? "Lab orders" : "Paid orders"}</th>
-                    {showCommission ? <th className="px-2 py-1.5 font-semibold">Lab commission</th> : null}
+                    <th className="px-2 py-1.5 font-semibold">Paid orders</th>
                     <th className="px-2 py-1.5 font-semibold">Referral ID</th>
                   </tr>
                 </thead>
                 <tbody>
                   {history.length === 0 ? (
                     <tr>
-                      <td colSpan={showCommission ? 4 : 3} className="px-2 py-3 text-[15px] text-[#6B5A57]">{showCommission ? "No lab orders in this date range." : "No paid orders in this date range."}</td>
+                      <td colSpan={3} className="px-2 py-3 text-[15px] text-[#6B5A57]">No paid orders in this date range.</td>
                     </tr>
                   ) : history.map((group) => (
                     <tr key={group.period} className="border-b border-[#F0E8E6]">
                       <td className="px-2 py-3 text-[15px] font-semibold">{salePeriodLabel(group.period)}</td>
                       <td className="px-2 py-3 text-[15px]">{compactCount(group.orders)}</td>
-                      {showCommission ? <td className="px-2 py-3 text-[15px]">{formatCents(group.commissionCents)}</td> : null}
                       <td className="px-2 py-3">
                         {group.refs.length > 0 ? (
                           <span className="flex flex-wrap gap-2">
@@ -450,14 +420,6 @@ function platformLabel(platform: StatsBoardPost["platform"] | BoardPlatform) {
   if (platform === "youtube") return "YouTube";
   if (platform === "all") return "All";
   return "Other";
-}
-
-function axisDollars(dollars: number) {
-  const amount = Math.max(0, dollars);
-  if (amount >= 1000) return `$${(amount / 1000).toFixed(amount >= 10000 ? 0 : 1)}k`;
-  if (amount >= 100) return `$${Math.round(amount)}`;
-  if (amount > 0 && amount < 1) return `$${amount.toFixed(2)}`;
-  return `$${Math.round(amount)}`;
 }
 
 function sum<T>(items: T[], value: (item: T) => number) {

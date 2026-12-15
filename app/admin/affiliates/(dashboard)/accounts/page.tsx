@@ -4,18 +4,16 @@ import Link from "next/link";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { accountColumnTotals } from "@/lib/affiliate/account-figures";
 import { normalizeAffiliateCode } from "@/lib/affiliate/code";
-import { LAB_COMMISSIONS_ENABLED } from "@/lib/affiliate/code";
 import { loadDeliverablePayments, type DeliverablePayment } from "@/lib/affiliate/deliverable-payments";
-import { formatCents, formatCommissionRate } from "@/lib/affiliate/format";
+import { formatCents } from "@/lib/affiliate/format";
 import { memo } from "@/lib/affiliate/memo";
 import { loadAllWebsitePayouts, loadMarketingEvents } from "@/lib/affiliate/marketing-events";
 import { eventPeriod, socialMonthCents, standingViewRateCents, websiteMonthAmount, type PaymentRates } from "@/lib/affiliate/payment-rates";
 import { loadPaymentRates } from "@/lib/affiliate/payment-store";
-import { currentPayoutPeriod, formatPayoutMonth, normalizePayoutPeriod, payoutLines, payoutPeriod } from "@/lib/affiliate/payouts";
+import { currentPayoutPeriod, formatPayoutMonth, normalizePayoutPeriod, payoutPeriod } from "@/lib/affiliate/payouts";
 import { affiliateTrackingLink } from "@/lib/affiliate/link";
-import { loadPayoutRecords, type PayoutRecord } from "@/lib/affiliate/payouts";
 import { reportHandledAffiliateError } from "@/lib/affiliate/report";
-import { earnsLabCommission, remainingSalesCents } from "@/lib/affiliate/refunds";
+import { remainingSalesCents } from "@/lib/affiliate/refunds";
 import {
   AffiliateStoreError,
   AFFILIATE_MAX_AGE,
@@ -77,7 +75,7 @@ const FILTERS: { id: "all" | StatusKey; label: string }[] = [
 ];
 
 const GRID =
-  "grid grid-cols-[minmax(9.5rem,1.7fr)_minmax(8.5rem,1.25fr)_minmax(5.5rem,0.8fr)_minmax(6.75rem,0.9fr)_minmax(5.25rem,0.75fr)_minmax(5.25rem,0.75fr)_minmax(5rem,0.75fr)_minmax(7.5rem,1fr)_minmax(6.5rem,0.9fr)_6.5rem] gap-x-2";
+  "grid grid-cols-[minmax(9.5rem,1.7fr)_minmax(8.5rem,1.25fr)_minmax(5.5rem,0.8fr)_minmax(6.75rem,0.9fr)_minmax(6.5rem,0.9fr)_minmax(5.25rem,0.75fr)_minmax(5rem,0.75fr)_minmax(6.5rem,0.9fr)_6.5rem] gap-x-2";
 const muted = "text-[#B3A5A2]";
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 const textLink = `text-sm font-medium text-ink underline underline-offset-4 hover:text-brown ${focusRing}`;
@@ -176,13 +174,6 @@ function discountText(promo: PromoCodeRow) {
   return promo.discount.label;
 }
 
-function paidEarningsCents(code: string, payouts: PayoutRecord[]) {
-  return payouts.reduce((sum, payout) => {
-    if (payout.code !== code || payout.status !== "paid" || payout.paidCents == null) return sum;
-    return sum + payout.paidCents;
-  }, 0);
-}
-
 function money(cents: number | null) {
   return cents == null ? "—" : formatCents(cents);
 }
@@ -190,7 +181,7 @@ function money(cents: number | null) {
 function marketingPayText(rates: PaymentRates | null) {
   const cents = standingViewRateCents(rates);
   const fee = cents == null ? "Not set" : `${formatCents(cents)} per 1,000 views`;
-  return LAB_COMMISSIONS_ENABLED ? `${fee}. Lab commission applies to lab orders.` : `${fee}. Lab commission is not active.`;
+  return fee;
 }
 
 function editableAgreement(current: AffiliateAgreement | null, editable: boolean) {
@@ -316,7 +307,7 @@ export default async function AffiliateAccountsPage({
   void memo("stats-refresh:all", () => refreshDueMetrics(undefined, 8)).catch((caught: unknown) => {
     reportHandledAffiliateError("[affiliate] post metrics refresh failed", caught);
   });
-  const [ratesResult, coreResult, unpaidResult, payoutResult, catalogResult, reportsResult, agreementResult, postResult, websiteResult] = await Promise.all([
+  const [ratesResult, coreResult, unpaidResult, catalogResult, reportsResult, agreementResult, postResult, websiteResult] = await Promise.all([
     memo("payment-rates", () => loadPaymentRates()).then(
       (value) => value as PaymentRates | null,
       () => null,
@@ -329,10 +320,6 @@ export default async function AffiliateAccountsPage({
       (caught: unknown) => ({ ok: false as const, caught }),
     ),
     memo("unpaid-orders", () => loadUncommissionedPendingOrders()).then(
-      (value) => ({ ok: true as const, value }),
-      () => ({ ok: false as const }),
-    ),
-    memo("payout-records:all", () => loadPayoutRecords()).then(
       (value) => ({ ok: true as const, value }),
       () => ({ ok: false as const }),
     ),
@@ -385,16 +372,10 @@ export default async function AffiliateAccountsPage({
   const unpaidOrders = new Map<string, number>();
   const pendingCheckouts = !loadError && unpaidResult.ok ? [...unpaidResult.value.values()] : null;
   let unpaidOrdersReady = false;
-  let payouts: PayoutRecord[] = [];
-  let payoutsReady = false;
   if (!loadError && unpaidResult.ok) {
     for (const row of unpaidResult.value.values()) unpaidOrders.set(row.code, (unpaidOrders.get(row.code) ?? 0) + 1);
       unpaidOrdersReady = true;
     }
-  if (!loadError && payoutResult.ok) {
-    payouts = payoutResult.value;
-      payoutsReady = true;
-  }
   const catalog: PromoCodeRow[] | null = catalogResult.ok ? catalogResult.value : null;
   const promoError = catalogResult.ok ? "" : "Promo codes are unavailable right now.";
 
@@ -427,7 +408,7 @@ export default async function AffiliateAccountsPage({
       clicks: clickCounts.get(affiliate.code) ?? 0,
       orders: conversions,
       unpaidOrders: unpaidOrdersReady ? (unpaidOrders.get(affiliate.code) ?? 0) : null,
-      paidOutCents: payoutsReady ? paidEarningsCents(affiliate.code, payouts) : null,
+      paidOutCents: null,
     });
   }
 
@@ -500,12 +481,6 @@ export default async function AffiliateAccountsPage({
       reportHandledAffiliateError("[affiliate] website pay load failed", websiteResult.caught);
     }
   }
-  const labByCode = new Map<string, number>();
-  if (payoutsReady) {
-    for (const line of payoutLines({ affiliates, orders: conversions, payouts })) {
-      labByCode.set(line.code, (labByCode.get(line.code) ?? 0) + line.earnedCents);
-    }
-  }
   function payFor(code: string) {
     const posts = contentPosts.filter((post) => post.code === code);
     const payments = deliverablePayments.filter((payment) => payment.code === code);
@@ -542,7 +517,7 @@ export default async function AffiliateAccountsPage({
         websiteCents += websiteMonthAmount({ events: marketingEvents, code, period, rates: contentRates, snapshot }).amountCents;
       }
     }
-    return { socialCents, websiteCents, labCents: labByCode.get(code) ?? 0 };
+    return { socialCents, websiteCents };
   }
 
   function monthlyRate(code: string, period: string) {
@@ -562,13 +537,9 @@ export default async function AffiliateAccountsPage({
     const monthly = monthlyRate(code, period).earnedCents;
     const snapshot = websiteSnapshots.find((row) => row.code === code && row.period === period) ?? null;
     const website = contentRates ? websiteMonthAmount({ events: marketingEvents, code, period, rates: contentRates, snapshot }).amountCents : null;
-    const lab = payoutLines({ affiliates, orders: conversions, payouts, period })
-      .filter((line) => line.code === code)
-      .reduce((sum, line) => sum + line.earnedCents, 0);
     return {
       social: postsUnavailable ? null : social.socialCents + social.adjustmentCents + monthly,
       website: websiteUnavailable || !contentRates ? null : website,
-      lab: payoutsReady ? lab : null,
     };
   }
 
@@ -582,7 +553,6 @@ export default async function AffiliateAccountsPage({
     return {
       name: affiliate.name,
       code: affiliate.code,
-      labRate: !LAB_COMMISSIONS_ENABLED ? "Off" : affiliate.commissionMode === "fixed" ? formatCommissionRate(affiliate) : `${formatCommissionRate(affiliate)} of lab orders`,
       standingRate: standingViewRateCents(contentRates) == null ? "Not set" : `${formatCents(standingViewRateCents(contentRates) ?? 0)} per 1,000 views`,
       unavailable: agreementsUnavailable,
       agreements: (current ? [current, ...history] : history).map((agreement) => presentAgreement(agreement)),
@@ -608,8 +578,7 @@ export default async function AffiliateAccountsPage({
     const pay = payFor(affiliate.code);
     const social = postsUnavailable ? null : pay.socialCents;
     const website = websiteUnavailable || !contentRates ? null : pay.websiteCents;
-    const lab = LAB_COMMISSIONS_ENABLED && payoutsReady ? pay.labCents : null;
-    return { social, website, lab, total: sumKnown([social, website, lab]) };
+    return { social, website, total: sumKnown([social, website]) };
   }
 
   function metricCount(value: number | null | undefined) {
@@ -623,10 +592,10 @@ export default async function AffiliateAccountsPage({
       .reduce((sum, post) => sum + metricCount(post.likes) + metricCount(post.comments) + metricCount(post.shares) + metricCount(post.saves), 0);
   }
 
-  function labOrdersFor(code: string) {
-    return conversions.filter(
-      (order) => order.code === code && !order.dryRun && remainingSalesCents(order.amountCents, order.refundedAmountCents) > 0 && earnsLabCommission(order),
-    ).length;
+  function salesCentsFor(code: string) {
+    return conversions
+      .filter((order) => order.code === code && !order.dryRun && remainingSalesCents(order.amountCents, order.refundedAmountCents) > 0)
+      .reduce((sum, order) => sum + remainingSalesCents(order.amountCents, order.refundedAmountCents), 0);
   }
 
   const rows = affiliates.map((affiliate) => ({
@@ -634,7 +603,7 @@ export default async function AffiliateAccountsPage({
     status: statusKey(affiliate),
     stats: figures(affiliate),
     engagements: engagementsFor(affiliate.code),
-    labOrders: labOrdersFor(affiliate.code),
+    salesCents: salesCentsFor(affiliate.code),
     pay: earnings(affiliate),
     deal: agreementFor(affiliate),
   }));
@@ -685,10 +654,12 @@ export default async function AffiliateAccountsPage({
     const status = STATUS[row.status];
     const agreement = agreementProps(affiliate);
     const posts = contentPosts.filter((post) => post.code === affiliate.code);
-    const ownPayouts = payouts.filter((payout) => payout.code === affiliate.code);
     const ownAgreements = agreements.filter((item) => item.code === affiliate.code);
     const waitingPosts = posts.filter((post) => post.contentStatus === "submitted").length;
-    const approvedCents = ownPayouts.filter((payout) => payout.status === "approved").reduce((sum, payout) => sum + payout.earnedCents, 0);
+    const approvedCents =
+      deliverablePayments.filter((payment) => payment.code === affiliate.code && payment.status === "approved").reduce((sum, payment) => sum + payment.amountCents, 0) +
+      agreementPayouts.filter((row) => row.code === affiliate.code && row.status === "approved").reduce((sum, row) => sum + row.amountCents, 0) +
+      websiteSnapshots.filter((row) => row.code === affiliate.code && row.status === "approved").reduce((sum, row) => sum + row.amountCents, 0);
     const requestedMonth = normalizePayoutPeriod(query.month);
     const selectedPeriod = requestedMonth && requestedMonth <= currentPeriod ? requestedMonth : currentPeriod;
     const thisMonth = sumKnown(Object.values(monthPay(affiliate.code, selectedPeriod)));
@@ -696,13 +667,12 @@ export default async function AffiliateAccountsPage({
     const postsShort = rateThisMonth.requiredPosts - rateThisMonth.verifiedPosts;
     const earnedNote =
       rateThisMonth.status === "none"
-        ? "Agreement pay, social performance, website and lab"
+        ? "Agreement pay, social performance, and website"
         : rateThisMonth.status === "short"
           ? `Agreement pay needs ${postsShort} more ${postsShort === 1 ? "post" : "posts"}`
           : "Includes agreement pay";
     const promoCodes = promosFor(affiliate).map((promo) => promo.code);
     const joined = shortDate(affiliate.createdAt, true);
-    const labRate = LAB_COMMISSIONS_ENABLED ? formatCommissionRate(affiliate) : "Off";
     const profileHref = `/admin/affiliates/accounts?code=${encodeURIComponent(affiliate.code)}${fromRoi ? "&from=roi" : ""}`;
     const agreementsHref = `${profileHref}&view=agreements`;
     const postsHref = `${profileHref}&view=posts`;
@@ -822,7 +792,7 @@ export default async function AffiliateAccountsPage({
         ),
       });
     }
-    if (payoutsReady && approvedCents > 0) {
+    if (approvedCents > 0) {
       attention.push({
         text: `${formatCents(approvedCents)} is approved and not sent.`,
         cta: (
@@ -863,11 +833,6 @@ export default async function AffiliateAccountsPage({
       if (post.reviewedAt && post.contentStatus === "approved") activity.push({ at: post.reviewedAt, text: `Post approved${caption(post.caption)}` });
       if (post.publishedAt) activity.push({ at: post.publishedAt, text: `Post published${caption(post.caption)}` });
     }
-    for (const payout of ownPayouts) {
-      if (payout.paidAt && payout.paidCents != null) {
-        activity.push({ at: payout.paidAt, text: `Paid ${formatCents(payout.paidCents)} for ${formatPayoutMonth(payout.period)}` });
-      }
-    }
     const recent = activity
       .filter((item) => !Number.isNaN(new Date(item.at).getTime()))
       .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
@@ -877,7 +842,6 @@ export default async function AffiliateAccountsPage({
       { label: "Affiliate ID", value: affiliate.code },
       { label: "Promo code", value: promoError ? "Unavailable" : promoCodes.length ? `${promoCodes.join(", ")} (GenHealth)` : "Not assigned" },
       { label: "Tracking link", value: affiliate.active ? affiliateTrackingLink(affiliate.code) : `${affiliateTrackingLink(affiliate.code)} (off)` },
-      { label: "Lab commission", value: LAB_COMMISSIONS_ENABLED ? `${labRate} of lab orders` : "Not active" },
       {
         label: "Pay formula",
         value: (
@@ -900,18 +864,21 @@ export default async function AffiliateAccountsPage({
             payoutPeriod(order.createdAt) === selectedPeriod &&
             remainingSalesCents(order.amountCents, order.refundedAmountCents) > 0,
         );
-    const monthLab = monthPaid?.filter((order) => earnsLabCommission(order)).length ?? 0;
-    const monthPlain = monthPaid == null ? 0 : monthPaid.length - monthLab;
+    const monthSales = monthPaid == null ? null : monthPaid.reduce((sum, order) => sum + remainingSalesCents(order.amountCents, order.refundedAmountCents), 0);
     const monthCheckouts = checkoutMonthBounds(selectedPeriod);
     const unpaidCount = countCheckoutsIn(pendingCheckouts, monthCheckouts.start, monthCheckouts.end, affiliate.code);
-    const monthApproved = payoutsReady ? ownPayouts.filter((payout) => payout.period === selectedPeriod && payout.status === "approved").reduce((sum, payout) => sum + payout.earnedCents, 0) : null;
+    const monthRate = monthlyRate(affiliate.code, selectedPeriod);
+    const monthApproved =
+      (monthRate.status === "approved" ? monthRate.earnedCents : 0) +
+      deliverablePayments.filter((payment) => payment.code === affiliate.code && payment.status === "approved" && eventPeriod(payment.approvedAt ?? "") === selectedPeriod).reduce((sum, payment) => sum + payment.amountCents, 0) +
+      websiteSnapshots.filter((row) => row.code === affiliate.code && row.period === selectedPeriod && row.status === "approved").reduce((sum, row) => sum + row.amountCents, 0);
     const covering = ownAgreements
       .filter((item) => (item.status === "signed" || item.status === "ended") && agreementMonthPeriods(item.effectiveOn, item.expiresOn).includes(selectedPeriod))
       .sort((a, b) => Number(b.current) - Number(a.current) || (b.effectiveOn ?? "").localeCompare(a.effectiveOn ?? ""));
     const periodAgreement = covering[0] ? presentAgreement(covering[0]) : null;
     const periodProgress = covering[0] ? monthProgress(contentPosts, affiliate.code, covering[0].id, agreementPostTotal(covering[0].posts), covering[0].posts, selectedPeriod) : null;
     const postingMonth = Boolean(periodAgreement && agreementMonthPeriods(periodAgreement.effectiveValue, periodAgreement.expiresValue).includes(selectedPeriod));
-    const knownMonths = [payoutPeriod(affiliate.createdAt), ...reportMonths.map((month) => month.month), ...ownPayouts.map((payout) => normalizePayoutPeriod(payout.period))].filter((period): period is string => Boolean(period));
+    const knownMonths = [payoutPeriod(affiliate.createdAt), ...reportMonths.map((month) => month.month)].filter((period): period is string => Boolean(period));
     const oldestKnown = knownMonths.sort()[0];
     const yearBack = shiftMonth(currentPeriod, -23);
     const oldestMonth = oldestKnown && oldestKnown < yearBack ? oldestKnown : yearBack;
@@ -958,9 +925,8 @@ export default async function AffiliateAccountsPage({
 
         <TabPanel tabKey={trackingTab ? "tracking" : postsTab ? "posts" : agreementsTab ? "agreements" : "overview"} className="flex flex-col gap-[18px]">
         {trackingTab ? (
-        <AccountTracking
+          <AccountTracking
           name={affiliate.name}
-            commission={formatCommissionRate(affiliate)}
             viewRate={marketingPayText(contentRates)}
           cookieDays={cookieDays}
           trackingLink={affiliateTrackingLink(affiliate.code)}
@@ -1013,12 +979,12 @@ export default async function AffiliateAccountsPage({
               label="Paid orders"
               value={monthPaid == null ? "—" : String(monthPaid.length)}
               tone={monthPaid?.length ? "text-[#1D6340]" : ""}
-              note={monthPaid == null ? "Unavailable right now" : `Lab orders ${monthLab} · Orders without commission ${monthPlain}`}
+              note={monthSales == null ? "Unavailable right now" : formatCents(monthSales)}
             />
             <Tile
               label="Checkouts not finished"
               value={unpaidCount == null ? "—" : String(unpaidCount)}
-              note={unpaidCount == null ? "Unavailable right now" : "Started checkout. Not a promo use, and no commission."}
+              note={unpaidCount == null ? "Unavailable right now" : "Started checkout. Not a promo use."}
             />
             <Tile
               label="Posts verified"
@@ -1194,11 +1160,11 @@ export default async function AffiliateAccountsPage({
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Tile label="Total link visits" value={String(rows.reduce((sum, row) => sum + row.stats.visitors, 0))} note="Tracking and promo links, all time. Not the verified link clicks used for pay." />
             <Tile
-              label="Lab orders"
-              value={String(rows.reduce((sum, row) => sum + row.labOrders, 0))}
-              note="All time. These are the only orders that earn commission."
+              label="Total sales"
+              value={money(rows.reduce((sum, row) => sum + row.salesCents, 0))}
+              note="Medications and labs, all time."
             />
-            <Tile label="Total earned" value={money(sumKnown(rows.map((row) => row.pay.total)))} note="Agreement pay, social performance, website and lab, all time" />
+            <Tile label="Total earned" value={money(sumKnown(rows.map((row) => row.pay.total)))} note="Agreement pay, social performance, and website, all time." />
             <Tile
               label="Total active agreements"
               value={agreementsUnavailable ? "—" : String(rows.filter((row) => row.deal.view?.phase === "active").length)}
@@ -1239,14 +1205,13 @@ export default async function AffiliateAccountsPage({
                           <span className="grid grid-cols-3 gap-2">
                             <CompactStat label="Link visits" value={String(row.stats.visitors)} empty={!row.stats.visitors} hint="All time · not for pay" />
                             <CompactStat label="Engagements" value={row.engagements == null ? "—" : String(row.engagements)} empty={!row.engagements} hint=" " />
-                            <CompactStat label="Lab orders" value={String(row.labOrders)} empty={!row.labOrders} tone={row.labOrders ? "text-[#1D6340]" : ""} hint=" " />
+                            <CompactStat label="Total sales" value={money(row.salesCents)} empty={!row.salesCents} tone={row.salesCents ? "text-[#1D6340]" : ""} hint=" " />
                           </span>
                         </span>
                         <span className="flex flex-col gap-2">
                           <span className="grid grid-cols-3 gap-2">
                             <CompactStat label="Social" value={money(row.pay.social)} empty={!row.pay.social} />
                             <CompactStat label="Website" value={money(row.pay.website)} empty={!row.pay.website} />
-                            <CompactStat label="Lab commission" value={LAB_COMMISSIONS_ENABLED ? money(row.pay.lab) : "Off"} empty={LAB_COMMISSIONS_ENABLED ? !row.pay.lab : true} />
                           </span>
                         </span>
                       </span>
@@ -1265,12 +1230,11 @@ export default async function AffiliateAccountsPage({
                     <span className="grid grid-cols-3 gap-2">
                       <CompactStat label="Link visits" value={String(visibleTotal((row) => row.stats.visitors) ?? 0)} empty={!visibleTotal((row) => row.stats.visitors)} hint="All time · not for pay" />
                       <CompactStat label="Engagements" value={String(visibleTotal((row) => row.engagements) ?? 0)} empty={!visibleTotal((row) => row.engagements)} hint=" " />
-                      <CompactStat label="Lab orders" value={String(visibleTotal((row) => row.labOrders) ?? 0)} empty={!visibleTotal((row) => row.labOrders)} hint=" " />
+                      <CompactStat label="Total sales" value={money(visibleTotal((row) => row.salesCents))} empty={!visibleTotal((row) => row.salesCents)} hint=" " />
                     </span>
                     <span className="grid grid-cols-3 gap-2">
                       <CompactStat label="Social" value={money(visibleTotal((row) => row.pay.social))} empty={!visibleTotal((row) => row.pay.social)} />
                       <CompactStat label="Website" value={money(visibleTotal((row) => row.pay.website))} empty={!visibleTotal((row) => row.pay.website)} />
-                      <CompactStat label="Lab commission" value={LAB_COMMISSIONS_ENABLED ? money(visibleTotal((row) => row.pay.lab)) : "Off"} empty={!LAB_COMMISSIONS_ENABLED || !visibleTotal((row) => row.pay.lab)} />
                     </span>
                   </span>
                   <span className="mt-3 flex items-baseline justify-between gap-3">
@@ -1293,16 +1257,13 @@ export default async function AffiliateAccountsPage({
                       Engagements
                     </span>
                     <span role="columnheader" className="text-right">
-                      Lab orders
+                      Total sales
                     </span>
                     <span role="columnheader" className="border-l border-[#E8DEDC] pl-3 text-right">
                       Social
                     </span>
                     <span role="columnheader" className="text-right">
                       Website
-                    </span>
-                    <span role="columnheader" className="text-right">
-                      Lab commission
                     </span>
                     <span role="columnheader" className="text-right">
                       Total earned
@@ -1335,16 +1296,9 @@ export default async function AffiliateAccountsPage({
                       </span>
                       <Count value={row.stats.visitors} />
                       <Count value={row.engagements} />
-                      <Count value={row.labOrders} tone="text-[#1D6340]" />
+                      <Amount cents={row.salesCents} />
                       <Amount cents={row.pay.social} group />
                       <Amount cents={row.pay.website} />
-                      {LAB_COMMISSIONS_ENABLED ? (
-                        <Amount cents={row.pay.lab} />
-                      ) : (
-                        <span role="cell" className={`text-right text-[15px] ${muted}`}>
-                          Off
-                        </span>
-                      )}
                       <Amount cents={row.pay.total} strong />
                       <span role="cell" aria-hidden="true" className="inline-flex items-center justify-end gap-0.5 whitespace-nowrap text-[13px] font-medium text-[#8A7A77] underline-offset-4 group-hover:text-ink group-hover:underline">
                         View profile
@@ -1360,10 +1314,9 @@ export default async function AffiliateAccountsPage({
                   <span role="cell" />
                   <Count value={visibleTotal((row) => row.stats.visitors)} />
                   <Count value={visibleTotal((row) => row.engagements)} />
-                  <Count value={visibleTotal((row) => row.labOrders)} />
+                  <Amount cents={visibleTotal((row) => row.salesCents)} />
                   <Amount cents={visibleTotal((row) => row.pay.social)} group />
                   <Amount cents={visibleTotal((row) => row.pay.website)} />
-                  {LAB_COMMISSIONS_ENABLED ? <Amount cents={visibleTotal((row) => row.pay.lab)} /> : <span role="cell" />}
                   <Amount cents={visibleTotal((row) => row.pay.total)} strong />
                   <span role="cell" />
                 </div>

@@ -31,11 +31,17 @@ export async function patchOrderPaid(orderId: string, transactionId: string) {
     throw Object.assign(new Error(lastError), { status: 502 });
 }
 
+export type OrderProductLine = {
+  productId: string;
+  amountCents: number | null;
+};
+
 export type PaidOrder = {
   orderId: string;
   amountCents: number | null;
   productName: string;
   productIds: string[];
+  lines: OrderProductLine[];
   createdAt: Date;
   source: string;
   promoCode: string;
@@ -101,19 +107,50 @@ function addProductId(ids: Set<string>, value: unknown) {
   if (id) ids.add(id);
 }
 
+function lineQuantity(value: unknown) {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 100) return null;
+  return value;
+}
+
+function lineAmountCents(record: Record<string, unknown>) {
+  const total =
+    amountCents(record.amount) ??
+    amountCents(record.amountCents) ??
+    amountCents(record.lineTotal) ??
+    amountCents(record.line_total);
+  if (total != null) return total;
+  const unit = amountCents(record.price) ?? amountCents(record.unitPrice) ?? amountCents(record.unit_price);
+  if (unit == null) return null;
+  const quantity = lineQuantity(record.quantity) ?? 1;
+  const amount = unit * quantity;
+  return Number.isSafeInteger(amount) ? amount : null;
+}
+
+function lineProductId(record: Record<string, unknown>) {
+  return asString(record.clientProductId) || asString(record.productId) || asString(record.sourceProductId);
+}
+
+export function orderProductLines(order: Record<string, unknown>): OrderProductLine[] {
+  const items = Array.isArray(order.items) ? order.items : [];
+  const lines: OrderProductLine[] = [];
+  for (const item of items) {
+    const record = asRecord(item);
+    if (!record) continue;
+    const productId = lineProductId(record);
+    if (!productId) continue;
+    lines.push({ productId, amountCents: lineAmountCents(record) });
+  }
+  if (lines.length > 0) return lines;
+  const productId = lineProductId(order);
+  return productId ? [{ productId, amountCents: null }] : [];
+}
+
 function productIds(order: Record<string, unknown>) {
   const ids = new Set<string>();
   addProductId(ids, order.clientProductId);
   addProductId(ids, order.productId);
   addProductId(ids, order.sourceProductId);
-  const items = Array.isArray(order.items) ? order.items : [];
-  for (const item of items) {
-    const record = asRecord(item);
-    if (!record) continue;
-    addProductId(ids, record.clientProductId);
-    addProductId(ids, record.productId);
-    addProductId(ids, record.sourceProductId);
-  }
+  for (const line of orderProductLines(order)) addProductId(ids, line.productId);
   return [...ids];
 }
 
@@ -192,6 +229,7 @@ function mapClientOrder(order: Record<string, unknown>): ClientOrder | null {
     amountCents: amount,
     productName: productName(order),
     productIds: productIds(order),
+    lines: orderProductLines(order),
     createdAt,
     source: fallbackSource(order),
     promoCode: orderPromoCode(order),

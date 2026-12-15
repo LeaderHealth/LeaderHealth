@@ -302,16 +302,6 @@ export function PaymentRatesPanel({
         </div>
       </section>
 
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-full bg-white px-5 py-4">
-        <p className="text-sm">
-          <span className="font-medium">Lab commission</span>
-          <span className="text-taupe"> · set on each affiliate&apos;s account</span>
-        </p>
-        <Link href="/admin/affiliates/accounts" className="text-sm text-ink underline underline-offset-4">
-          Open accounts
-        </Link>
-      </section>
-
       <div className="flex flex-wrap items-center justify-between gap-3 px-1">
         <button
           type={dirty ? "submit" : "button"}

@@ -5,17 +5,7 @@ import { cookies } from "next/headers";
 import { AFFILIATE_INVITE_DAYS } from "@/lib/affiliate/email";
 import { affiliateCampaign, affiliateTrackingPath } from "@/lib/affiliate/link";
 import { absoluteUrl } from "@/lib/seo/schema";
-import {
-  type CommissionMode,
-  DEFAULT_COMMISSION_PERCENT,
-  normalizeAffiliateCode,
-  normalizeAffiliateEmail,
-  normalizeAffiliateName,
-  normalizeAffiliatePassword,
-  normalizeCommissionMode,
-  normalizeCommissionPercent,
-  normalizeFixedCommissionCents,
-} from "./code";
+import { normalizeAffiliateCode, normalizeAffiliateEmail, normalizeAffiliateName, normalizeAffiliatePassword } from "./code";
 import { deliverableFeeCents } from "./deliverable-payments";
 import { DEFAULT_TRACKING_DAYS, trackingDaysOf } from "./manual-checkpoint";
 import { affiliateFirebaseConfigured, affiliateFirestore } from "./firebase";
@@ -24,10 +14,8 @@ import { payoutAmountCents } from "./payouts";
 import {
   type RefundObservation,
   type RefundStatus,
-  adjustmentDocId,
-  planRefundAdjustments,
+  observedRefundedCents,
   refundStatusOf,
-  totalRefundedAmount,
 } from "./refunds";
 
 const scrypt = promisify(scryptCallback);
@@ -124,6 +112,8 @@ function asNumber(value: unknown, fallback = 0) {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
+type CommissionMode = "default" | "percent" | "fixed";
+
 function commissionModeFrom(value: unknown): CommissionMode {
   return value === "default" || value === "fixed" ? value : "percent";
 }
@@ -217,7 +207,7 @@ function affiliateFrom(code: string, data: DocumentData | undefined): AffiliateS
     pendingInvite: !affiliateActivated(data),
     clickCount: asNumber(data.clickCount),
     paidConversionCount: asNumber(data.paidConversionCount),
-    commissionCents: asNumber(data.commissionCents),
+    commissionCents: 0,
     deliverableFeeCents: deliverableFeeCents(data.deliverableFeeCents),
     deliverableMaxPayCents: deliverableFeeCents(data.deliverableMaxPayCents),
     deliverableTrackingDays: trackingDaysOf(data.deliverableTrackingDays) ?? DEFAULT_TRACKING_DAYS,
@@ -254,8 +244,8 @@ function conversionFrom(id: string, data: DocumentData): ConversionSummary {
     commissionMode: commissionModeFrom(data.commissionMode),
     commissionPercent: asNumber(data.commissionPercent),
     commissionFixedCents: asNumber(data.commissionFixedCents),
-    commissionCents: asNumber(data.commissionCents),
-    commissionRefundedCents: asNumber(data.commissionRefundedCents),
+    commissionCents: 0,
+    commissionRefundedCents: 0,
     refundedAmountCents: asNumber(data.refundedAmountCents),
     refundStatus: data.refundStatus === "full" || data.refundStatus === "partial" ? data.refundStatus : "none",
     dryRun: data.dryRun === true,
@@ -331,6 +321,7 @@ export async function recordAffiliateConversion(input: {
   promoCode?: string | null;
   viaPromoLink?: boolean;
   productIds?: readonly string[];
+  lines?: readonly { productId: string; amountCents: number | null }[];
 }) {
   if (!affiliateFirebaseConfigured()) return false;
   const code = normalizeAffiliateCode(input.code);
@@ -347,18 +338,11 @@ export async function recordAffiliateConversion(input: {
     if (existing.exists) return false;
     const affiliate = await tx.get(affiliateRef);
     if (!affiliate.exists || affiliate.data()?.active !== true) return false;
-    const affiliateData = affiliate.data();
-    const commissionMode = commissionModeFrom(affiliateData?.commissionMode);
-    const commissionPercent = asNumber(affiliateData?.commissionPercent);
-    const commissionFixedCents = asNumber(affiliateData?.commissionFixedCents);
     const recorded = commissionForRecordedOrder({
       productIds: input.productIds ?? [],
-      mode: commissionMode,
-      percent: commissionPercent,
-      fixedCents: commissionFixedCents,
+      lines: input.lines,
       amountCents,
     });
-    const commissionCents = recorded.commissionCents;
     const promoCode = storedCampaign(input.promoCode, "");
     tx.set(conversionRef, {
       code,
@@ -366,10 +350,7 @@ export async function recordAffiliateConversion(input: {
       amountCents,
       productName: "Order",
       orderKind: recorded.orderKind,
-      commissionMode,
-      commissionPercent,
-      commissionFixedCents,
-      commissionCents,
+      commissionCents: 0,
       dryRun: input.dryRun,
       ...(promoCode ? { promoCode, ...(input.viaPromoLink ? { viaPromoLink: true } : {}) } : {}),
       createdAt:
@@ -380,7 +361,6 @@ export async function recordAffiliateConversion(input: {
     if (!input.dryRun) {
       tx.update(affiliateRef, {
         paidConversionCount: asNumber(affiliate.data()?.paidConversionCount) + 1,
-        commissionCents: asNumber(affiliate.data()?.commissionCents) + commissionCents,
       });
     }
     return true;
@@ -398,67 +378,18 @@ export async function applyOrderRefund(input: { orderId: string; incoming: reado
     const conversion = await tx.get(conversionRef);
     const data = conversion.data();
     if (!conversion.exists || !data || data.dryRun === true) return false;
-    const existing = await tx.get(db.collection("commissionAdjustments").where("orderId", "==", orderId));
-    const recorded = existing.docs.flatMap((doc) => {
-      const row = doc.data();
-      const key = typeof row.key === "string" ? row.key : "";
-      if (!key) return [];
-      return [
-        {
-          key,
-          refundedAmountCents: asNumber(row.refundedAmountCents),
-          commissionCents: asNumber(row.commissionCents),
-          cumulative: row.cumulative === true,
-        },
-      ];
-    });
     const originalAmount = typeof data.amountCents === "number" ? data.amountCents : null;
-    const originalCommission = asNumber(data.commissionCents);
-    const storedPercent = typeof data.commissionPercent === "number" && Number.isFinite(data.commissionPercent) ? data.commissionPercent : null;
-    const commissionPercent = (data.commissionMode === "percent" || data.commissionMode === "default") && storedPercent != null && storedPercent > 0 ? storedPercent : undefined;
-    const plans = planRefundAdjustments({
-      originalAmountCents: originalAmount,
-      originalCommissionCents: originalCommission,
-      recorded,
-      incoming: input.incoming,
-      commissionPercent,
-    });
-    if (plans.length === 0) return false;
-    const affiliateCode = typeof data.code === "string" ? data.code : "";
-    const affiliateRef = affiliateCode ? db.collection("affiliates").doc(affiliateCode) : null;
-    const affiliate = affiliateRef ? await tx.get(affiliateRef) : null;
-    let addedCommission = 0;
-    for (const plan of plans) {
-      const ref = db.collection("commissionAdjustments").doc(adjustmentDocId(orderId, plan.key));
-      tx.set(ref, {
-        key: plan.key,
-        orderId,
-        code: affiliateCode,
-        refundedAmountCents: plan.refundedAmountCents,
-        commissionCents: plan.commissionCents,
-        cumulative: plan.cumulative,
-        full: plan.full,
-        createdAt: new Date(),
-      });
-      addedCommission += plan.commissionCents;
-      recorded.push(plan);
-    }
-    const commissionRefundedCents = recorded.reduce((sum, refund) => sum + asNumber(refund.commissionCents), 0);
+    const next = Math.max(asNumber(data.refundedAmountCents), observedRefundedCents(input.incoming));
+    if (next <= asNumber(data.refundedAmountCents)) return false;
     tx.update(conversionRef, {
-      refundedAmountCents: totalRefundedAmount(recorded),
-      commissionRefundedCents,
+      refundedAmountCents: next,
       refundStatus: refundStatusOf({
         originalAmountCents: originalAmount,
-        originalCommissionCents: originalCommission,
-        refundedAmountCents: totalRefundedAmount(recorded),
-        commissionRefundedCents,
+        originalCommissionCents: 0,
+        refundedAmountCents: next,
+        commissionRefundedCents: 0,
       }),
     });
-    if (affiliateRef && affiliate?.exists && addedCommission > 0) {
-      tx.update(affiliateRef, {
-        commissionCents: Math.max(0, asNumber(affiliate.data()?.commissionCents) - addedCommission),
-      });
-    }
     return true;
   });
 }
@@ -546,9 +477,6 @@ export async function affiliateCampaignFromCookies() {
 export async function createAffiliate(input: {
   name: string;
   email: string;
-  commissionMode?: unknown;
-  commissionPercent?: unknown;
-  commissionFixed?: unknown;
   password?: string;
 }) {
   if (!affiliateFirebaseConfigured()) {
@@ -556,18 +484,10 @@ export async function createAffiliate(input: {
   }
   const name = normalizeAffiliateName(input.name);
   const email = normalizeAffiliateEmail(input.email);
-  const commissionMode = normalizeCommissionMode(input.commissionMode) ?? "percent";
-  const commissionPercent =
-    commissionMode === "default"
-      ? DEFAULT_COMMISSION_PERCENT
-      : commissionMode === "fixed"
-        ? 0
-        : normalizeCommissionPercent(input.commissionPercent, null);
-  const commissionFixedCents = commissionMode === "fixed" ? normalizeFixedCommissionCents(input.commissionFixed) : 0;
   const passwordProvided = typeof input.password === "string" && input.password.length > 0;
   const password = passwordProvided ? normalizeAffiliatePassword(input.password) : null;
-  if (!name || !email || commissionPercent == null || commissionFixedCents == null || (passwordProvided && !password)) {
-    throw new AffiliateStoreError("invalid", "Check the name, email, commission, and password.");
+  if (!name || !email || (passwordProvided && !password)) {
+    throw new AffiliateStoreError("invalid", "Check the name, email, and password.");
   }
   const db = affiliateFirestore();
   const taken = await db.collection("affiliates").where("email", "==", email).limit(1).get();
@@ -579,9 +499,6 @@ export async function createAffiliate(input: {
       await db.collection("affiliates").doc(code).create({
         name,
         email,
-        commissionMode,
-        commissionPercent,
-        commissionFixedCents,
         passwordHash,
         active: true,
         invitePending: true,
@@ -784,6 +701,7 @@ export async function acceptAffiliateInvitation(token: string, passwordInput: st
       activatedAt: new Date(),
       inviteUsedAt: new Date(),
       socialOnboarding: "pending",
+      featureTour: "pending",
     });
     return { status: "ok" as const, code: snap.id };
   });

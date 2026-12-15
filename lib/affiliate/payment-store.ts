@@ -40,7 +40,6 @@ export function paymentRatesFrom(data: DocumentData | undefined): PaymentRates {
   return {
     views: categoryFrom(data.views, defaults.views.enabled),
     engagements: categoryFrom(data.engagements, defaults.engagements.enabled),
-    impressions: categoryFrom(data.impressions, defaults.impressions.enabled),
     clicks: categoryFrom(data.clicks, defaults.clicks.enabled),
     pageViews: categoryFrom(data.pageViews, defaults.pageViews.enabled),
     overrides: overridesFrom(data.overrides),

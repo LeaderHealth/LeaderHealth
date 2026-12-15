@@ -60,7 +60,6 @@ function Note({ children }: { children: ReactNode }) {
 
 export function AccountTracking({
   name,
-  commission,
   viewRate,
   cookieDays,
   trackingLink,
@@ -68,7 +67,6 @@ export function AccountTracking({
   unavailable,
 }: {
   name: string;
-  commission: string;
   viewRate: string;
   cookieDays: number;
   trackingLink: string;
@@ -88,7 +86,6 @@ export function AccountTracking({
               <span className="text-ink">utm_campaign</span> is the affiliate ID. Opening it stores {name} for {cookieDays} days. If that visitor pays later, {name} is credited even when the order has no promo code.
             </Note>
           </Row>
-          <Row label="Commission">{commission}</Row>
           <Row label="View rate">{viewRate}</Row>
           <Row label="Cookie duration">{cookieDays} days</Row>
         </dl>
@@ -109,7 +106,6 @@ export function AccountTracking({
                 <CopyValue value={promo.code} label={`${promo.code} promo code`} />
               </Row>
               <Row label="Discount">{promo.discount}</Row>
-              <Row label="Promo commission">{commission}</Row>
               <Row label="Promo link">
                 <CopyValue value={promo.url} label={`${promo.code} promo link`} />
                 <Note>

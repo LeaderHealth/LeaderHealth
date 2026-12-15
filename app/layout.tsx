@@ -3,6 +3,7 @@ import Script from "next/script";
 import { Suspense } from "react";
 import { Geist, Great_Vibes, Instrument_Sans, Instrument_Serif, Lexend } from "next/font/google";
 import { Analytics } from "@/components/analytics/Analytics";
+import { MetaPixel } from "@/components/analytics/MetaPixel";
 import { SiteShell } from "@/components/SiteShell";
 import { site } from "@/lib/content/site";
 import "./globals.css";
@@ -98,6 +99,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={null}>
           <Analytics />
         </Suspense>
+        <MetaPixel />
         <SiteShell>{children}</SiteShell>
       </body>
     </html>

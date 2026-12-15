@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { facebookTrackedCounts, youtubeSocialPosts } from "./social-fetch";
-import { approvableCents } from "./payouts";
 import { marketingReportFields } from "./marketing";
 import { campaignReports, rememberedFacebookPosts, samePublishedPost, selectCampaignPosts, selectFacebookCaption, selectFacebookUpdate, selectTikTokUpdate, type SocialPost } from "./social-match";
 
@@ -176,7 +175,6 @@ test("a synced report has no commission and does not change the amount owed", ()
   assert.equal(report.spendCents, 0);
   assert.equal("commissionCents" in report, false);
   assert.equal("engagement" in report, false);
-  assert.equal(approvableCents({ orders: [], payouts: [], code: report.code, period: report.month }), 0);
 });
 
 test("a saved TikTok video id updates metrics without a matching permalink", () => {

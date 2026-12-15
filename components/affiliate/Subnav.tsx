@@ -21,6 +21,7 @@ export function Subnav({ label, items }: { label: string; items: AreaNavItem[] }
           badge: item.badge,
           disabled: item.disabled,
           hint: item.hint,
+          tour: item.tour,
           current: navItemCurrent(pathname, item),
         }))}
       />

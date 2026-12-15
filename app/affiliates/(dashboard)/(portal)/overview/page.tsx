@@ -19,7 +19,7 @@ import type { PayoutBoardItem } from "@/lib/affiliate/payout-board";
 import { currentPayoutPeriod, formatPayoutMonth } from "@/lib/affiliate/payouts";
 import { agreementSlotRows, agreementSlotState, mixSentence, placedSlotNumber, postIdentity, postPlaceLabel, postTypeLabel, reservedPostMonth, type AgreementBoardPost } from "@/lib/affiliate/post-agreement";
 import { contentStatusLabel, loadContentSubmissions, type ContentSubmission } from "@/lib/affiliate/post-review";
-import { earnsLabCommission, remainingSalesCents } from "@/lib/affiliate/refunds";
+import { remainingSalesCents } from "@/lib/affiliate/refunds";
 import { friendlyRange } from "@/lib/affiliate/stats-board";
 import { affiliateTrackingLink, shortTrackingLink } from "@/lib/affiliate/link";
 import { memo } from "@/lib/affiliate/memo";
@@ -339,11 +339,13 @@ export default async function AffiliatePortalOverviewPage({
   const trackingLink = affiliateTrackingLink(affiliate.code);
   const promoLink = acknowledged && personalCode ? affiliateTrackingLink(affiliate.code, personalCode) : null;
 
-  const countedIn = (start: number, end: number, commissioned: boolean) =>
+  const paidIn = (start: number, end: number) =>
     conversions.filter((conversion) => {
-      if (conversion.dryRun || !inWindow(conversion.createdAt, start, end) || remainingSalesCents(conversion.amountCents, conversion.refundedAmountCents) <= 0) return false;
-      return earnsLabCommission(conversion) === commissioned;
-    }).length;
+      if (conversion.dryRun || !inWindow(conversion.createdAt, start, end)) return false;
+      return remainingSalesCents(conversion.amountCents, conversion.refundedAmountCents) > 0;
+    });
+  const salesIn = (start: number, end: number) =>
+    paidIn(start, end).reduce((sum, conversion) => sum + remainingSalesCents(conversion.amountCents, conversion.refundedAmountCents), 0);
   const clicksIn = (start: number, end: number) => clickTimes.filter((createdAt) => inWindow(createdAt, start, end)).length;
   const checkoutsIn = (start: number, end: number) => checkoutStarts.filter((createdAt) => inWindow(createdAt, start, end)).length;
   const metricPosts = ownPosts.map((post) => ({
@@ -365,14 +367,14 @@ export default async function AffiliatePortalOverviewPage({
   const viewsNow = socialWindowTotals(metricPosts, windowStart, windowEnd);
   const viewsBefore = socialWindowTotals(metricPosts, previousStart, previousEnd);
   const clicks = clicksIn(windowStart, windowEnd);
-  const labOrders = countedIn(windowStart, windowEnd, true);
-  const plainOrders = countedIn(windowStart, windowEnd, false);
+  const paidOrders = paidIn(windowStart, windowEnd).length;
+  const totalSales = salesIn(windowStart, windowEnd);
   const performance = [
     { key: "Views", value: countLabel(viewsNow.views), chip: performanceChange(viewsNow.views, viewsBefore.views, versus) },
     { key: "Engagements", value: countLabel(viewsNow.engagements), chip: performanceChange(viewsNow.engagements, viewsBefore.engagements, versus) },
     { key: "Verified link clicks", value: countLabel(clicks), chip: performanceChange(clicks, clicksIn(previousStart, previousEnd), versus) },
-    { key: "Lab orders", value: String(labOrders), chip: performanceChange(labOrders, countedIn(previousStart, previousEnd, true), versus) },
-    { key: "Orders without commission", value: String(plainOrders), chip: performanceChange(plainOrders, countedIn(previousStart, previousEnd, false), versus) },
+    { key: "Paid orders", value: String(paidOrders), chip: performanceChange(paidOrders, paidIn(previousStart, previousEnd).length, versus) },
+    { key: "Total sales", value: formatCents(totalSales), chip: performanceChange(totalSales, salesIn(previousStart, previousEnd), versus), note: "Medications and labs" },
     { key: "Checkouts not finished", value: String(checkoutsIn(windowStart, windowEnd)), chip: performanceChange(checkoutsIn(windowStart, windowEnd), checkoutsIn(previousStart, previousEnd), versus) },
   ];
 

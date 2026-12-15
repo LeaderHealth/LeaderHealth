@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { approvableCents } from "./payouts";
 import {
   advertisingEfficiencyCents,
   costPerMilleCents,
@@ -30,15 +29,6 @@ test("a marketing report stores totals and not a commission", () => {
   assert.equal("engagement" in report, false);
   assert.equal(costPerMilleCents(report.spendCents, report.impressions), null);
   assert.equal(advertisingEfficiencyCents(report.spendCents, 0), null);
-  assert.equal(
-    approvableCents({
-      orders: [],
-      payouts: [],
-      code: report.code,
-      period: report.month,
-    }),
-    0,
-  );
 });
 
 test("a YouTube report is labeled YouTube", () => {

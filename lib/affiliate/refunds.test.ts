@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { accountColumnTotals } from "./account-figures";
-import { adjustedCommissionCents, commissionRefundTarget, earnsLabCommission, planRefundAdjustments, remainingSalesCents } from "./refunds";
+import { adjustedCommissionCents, commissionRefundTarget, planRefundAdjustments, remainingSalesCents } from "./refunds";
 
 test("remaining sales drop a full refund, keep a partial refund, and ignore a missing amount", () => {
   assert.equal(remainingSalesCents(32700, 32700), 0);
@@ -10,13 +10,7 @@ test("remaining sales drop a full refund, keep a partial refund, and ignore a mi
   assert.equal(remainingSalesCents(1000, 2500), 0);
 });
 
-test("lab commission stays only on a lab order that still has commission", () => {
-  assert.equal(earnsLabCommission({ orderKind: "lab", commissionCents: 4905, commissionRefundedCents: 0 }), true);
-  assert.equal(earnsLabCommission({ orderKind: "lab", commissionCents: 4905, commissionRefundedCents: 4905 }), false);
-  assert.equal(earnsLabCommission({ orderKind: "treatment", commissionCents: 4905, commissionRefundedCents: 0 }), false);
-});
-
-test("a full refund deducts the entire commission", () => {
+test("a refund does not reduce commission", () => {
   assert.equal(
     commissionRefundTarget({
       originalAmountCents: 32700,
@@ -24,7 +18,19 @@ test("a full refund deducts the entire commission", () => {
       refundedAmountCents: 32700,
       full: true,
     }),
-    4905,
+    0,
+  );
+});
+
+test("a full refund records the sale amount and leaves commission at zero", () => {
+  assert.equal(
+    commissionRefundTarget({
+      originalAmountCents: 32700,
+      originalCommissionCents: 4905,
+      refundedAmountCents: 32700,
+      full: true,
+    }),
+    0,
   );
   const [plan] = planRefundAdjustments({
     originalAmountCents: 32700,
@@ -32,9 +38,10 @@ test("a full refund deducts the entire commission", () => {
     recorded: [],
     incoming: [{ key: "status:full", amountCents: 32700, cumulative: true, full: true }],
   });
-  assert.equal(plan.commissionCents, 4905);
-  assert.equal(plan.full, true);
-  assert.equal(adjustedCommissionCents(4905, plan.commissionCents), 0);
+  assert.equal(plan.commissionCents, 0);
+  assert.equal(plan.full, false);
+  assert.equal(plan.refundedAmountCents, 32700);
+  assert.equal(adjustedCommissionCents(4905, plan.commissionCents), 4905);
 });
 
 test("a partial refund leaves the rounded percent of the sale still left", () => {
@@ -45,9 +52,19 @@ test("a partial refund leaves the rounded percent of the sale still left", () =>
     full: false,
     commissionPercent: 15,
   });
-  assert.equal(clawback, 2452);
-  assert.equal(adjustedCommissionCents(4905, clawback), 2453);
-  assert.equal(adjustedCommissionCents(4905, clawback), Math.round((16350 * 15) / 100));
+  assert.equal(clawback, 0);
+  assert.equal(adjustedCommissionCents(4905, clawback), 4905);
+  assert.equal(
+    commissionRefundTarget({
+      originalAmountCents: 32700,
+      labAmountCents: 32700,
+      originalCommissionCents: 4905,
+      refundedAmountCents: 16350,
+      full: false,
+      commissionPercent: 15,
+    }),
+    0,
+  );
 });
 
 test("a fixed commission uses the same proportion of the original order", () => {
@@ -58,7 +75,17 @@ test("a fixed commission uses the same proportion of the original order", () => 
       refundedAmountCents: 5000,
       full: false,
     }),
-    1250,
+    0,
+  );
+  assert.equal(
+    commissionRefundTarget({
+      originalAmountCents: 20000,
+      labAmountCents: 20000,
+      originalCommissionCents: 5000,
+      refundedAmountCents: 5000,
+      full: false,
+    }),
+    0,
   );
 });
 
@@ -81,7 +108,7 @@ test("two partial refunds add up and a repeated key is deducted once", () => {
   });
   assert.equal(second.length, 1);
   assert.equal(second[0].key, "refund-b");
-  assert.equal(first[0].commissionCents + second[0].commissionCents, 1500);
+  assert.equal(first[0].commissionCents + second[0].commissionCents, 0);
   const repeated = planRefundAdjustments({
     originalAmountCents: 10000,
     originalCommissionCents: 1500,
@@ -108,7 +135,7 @@ test("a cumulative refund only deducts the increase", () => {
     incoming: [{ key: "cumulative:7000", amountCents: 7000, cumulative: true }],
   });
   assert.equal(second.length, 1);
-  assert.equal(second[0].commissionCents, Math.round((1500 * 7000) / 10000) - first[0].commissionCents);
+  assert.equal(second[0].commissionCents, 0);
   const same = planRefundAdjustments({
     originalAmountCents: 10000,
     originalCommissionCents: 1500,
@@ -116,6 +143,80 @@ test("a cumulative refund only deducts the increase", () => {
     incoming: [{ key: "cumulative:7000", amountCents: 7000, cumulative: true }],
   });
   assert.deepEqual(same, []);
+});
+
+test("a mixed-cart refund records the sale and does not reduce commission", () => {
+  const lab = 17900;
+  const medication = 20000;
+  const cart = lab + medication;
+  const commission = Math.round((lab * 15) / 100);
+  assert.equal(commission, 2685);
+  const target = (refunded: number) =>
+    commissionRefundTarget({
+      originalAmountCents: cart,
+      labAmountCents: lab,
+      originalCommissionCents: commission,
+      refundedAmountCents: refunded,
+      full: false,
+      commissionPercent: 15,
+    });
+  assert.equal(target(medication), 0);
+  assert.equal(adjustedCommissionCents(commission, target(medication)), commission);
+  assert.equal(target(lab), 0);
+  const partial = target(medication + 5000);
+  assert.equal(partial, 0);
+  assert.equal(adjustedCommissionCents(commission, partial), commission);
+  assert.equal(target(cart), 0);
+  const [medicationRefund] = planRefundAdjustments({
+    originalAmountCents: cart,
+    labAmountCents: lab,
+    originalCommissionCents: commission,
+    recorded: [],
+    incoming: [{ key: "medication", amountCents: medication, cumulative: false }],
+    commissionPercent: 15,
+  });
+  assert.equal(medicationRefund.commissionCents, 0);
+  assert.equal(medicationRefund.refundedAmountCents, medication);
+  const [labRefund] = planRefundAdjustments({
+    originalAmountCents: cart,
+    labAmountCents: lab,
+    originalCommissionCents: commission,
+    recorded: [{ ...medicationRefund, cumulative: false }],
+    incoming: [{ key: "lab", amountCents: 5000, cumulative: false }],
+    commissionPercent: 15,
+  });
+  assert.equal(labRefund.commissionCents, 0);
+  assert.equal(
+    commissionRefundTarget({
+      originalAmountCents: cart,
+      labAmountCents: lab,
+      originalCommissionCents: 4000,
+      refundedAmountCents: medication,
+      full: false,
+    }),
+    0,
+  );
+  assert.equal(
+    commissionRefundTarget({
+      originalAmountCents: cart,
+      labAmountCents: lab,
+      originalCommissionCents: 4000,
+      refundedAmountCents: medication + 5000,
+      full: false,
+    }),
+    0,
+  );
+  const fullCommission = Math.round((cart * 15) / 100);
+  assert.equal(
+    commissionRefundTarget({
+      originalAmountCents: cart,
+      originalCommissionCents: fullCommission,
+      refundedAmountCents: medication,
+      full: false,
+      commissionPercent: 15,
+    }),
+    0,
+  );
 });
 
 test("a partial refund is skipped when the original amount is missing", () => {
@@ -135,11 +236,11 @@ test("a partial refund is skipped when the original amount is missing", () => {
       refundedAmountCents: 0,
       full: true,
     }),
-    4905,
+    0,
   );
 });
 
-test("a refund can make unpaid earnings negative and a later commission reduces it", () => {
+test("stored commission is not unpaid earnings", () => {
   const refunded = accountColumnTotals({
     code: "88h4dcji",
     clicks: 1,
@@ -149,7 +250,7 @@ test("a refund can make unpaid earnings negative and a later commission reduces 
   });
   assert.equal(refunded.earnedCents, 0);
   assert.equal(refunded.paidOrders, 0);
-  assert.equal(refunded.unpaidEarnings, -4905);
+  assert.equal(refunded.unpaidEarnings, 0);
   const recovered = accountColumnTotals({
     code: "88h4dcji",
     clicks: 1,
@@ -160,5 +261,6 @@ test("a refund can make unpaid earnings negative and a later commission reduces 
     unpaidOrders: 0,
     paidOutCents: 4905,
   });
-  assert.equal(recovered.unpaidEarnings, -2905);
+  assert.equal(recovered.unpaidEarnings, 0);
+  assert.equal(recovered.paidOrders, 1);
 });

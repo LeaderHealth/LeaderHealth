@@ -2,7 +2,8 @@
 
 import Script from "next/script";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect } from "react";
+import { useCookieConsent } from "./useCookieConsent";
 
 type PostHogClient = {
   __loaded: boolean;
@@ -17,7 +18,6 @@ type PostHogClient = {
 const POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
 const POSTHOG_HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST;
 const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
-const COOKIEYES_ID = process.env.NEXT_PUBLIC_COOKIEYES_CLIENT_ID;
 const INTERNAL_HOST = "leaderhealth-platform.vercel.app";
 let posthogClient: PostHogClient | null = null;
 let lastPosthogUrl = "";
@@ -30,15 +30,9 @@ async function loadPosthog() {
   return posthogClient;
 }
 
-type ConsentDetail = {
-  accepted?: string[];
-  categories?: { analytics?: boolean };
-};
-
 declare global {
   interface Window {
     gtag?: (...args: unknown[]) => void;
-    getCkyConsent?: () => { categories?: { analytics?: boolean } };
     [key: `ga-disable-${string}`]: boolean | undefined;
   }
 }
@@ -62,50 +56,13 @@ function posthogUiHost() {
   return "https://us.posthog.com";
 }
 
-function analyticsFromDetail(detail: ConsentDetail | undefined) {
-  if (!detail) return null;
-  if (Array.isArray(detail.accepted)) return detail.accepted.includes("analytics");
-  if (detail.categories) return Boolean(detail.categories.analytics);
-  return null;
-}
-
-function analyticsFromCookieYes() {
-  try {
-    const consent = window.getCkyConsent?.();
-    if (!consent?.categories) return null;
-    return Boolean(consent.categories.analytics);
-  } catch {
-    return null;
-  }
-}
-
 export function Analytics() {
   const pathname = usePathname();
   const query = useSearchParams().toString();
   const blocked = isExcluded(pathname);
   const gaId = measurementId();
-  const [analyticsAllowed, setAnalyticsAllowed] = useState(false);
-  const track = Boolean(COOKIEYES_ID) && analyticsAllowed && !blocked;
-
-  useEffect(() => {
-    if (!COOKIEYES_ID) return;
-
-    const apply = (value: boolean | null) => {
-      if (value !== null) setAnalyticsAllowed(value);
-    };
-
-    const onConsent = (event: Event) => {
-      apply(analyticsFromDetail((event as CustomEvent<ConsentDetail>).detail));
-    };
-
-    apply(analyticsFromCookieYes());
-    document.addEventListener("cookieyes_banner_load", onConsent);
-    document.addEventListener("cookieyes_consent_update", onConsent);
-    return () => {
-      document.removeEventListener("cookieyes_banner_load", onConsent);
-      document.removeEventListener("cookieyes_consent_update", onConsent);
-    };
-  }, []);
+  const analyticsAllowed = useCookieConsent("analytics");
+  const track = analyticsAllowed && !blocked;
 
   useLayoutEffect(() => {
     if (!gaId) return;

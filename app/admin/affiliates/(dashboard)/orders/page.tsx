@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { DateRangeBar } from "@/components/affiliate/DateRangeBar";
 import { countCheckoutsIn, UnfinishedCheckoutsTile } from "@/components/affiliate/UnfinishedCheckoutsTile";
-import { LAB_COMMISSIONS_ENABLED } from "@/lib/affiliate/code";
 import { formatCents } from "@/lib/affiliate/format";
 import { adminOrderDetails, type AdminOrderDetail, type AdminOrderSource } from "@/lib/affiliate/order-view";
 import { formatPayoutMonth } from "@/lib/affiliate/payouts";
@@ -49,12 +48,6 @@ function orderDate(value: string) {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(value));
 }
 
-function labCommission(cents: number, kind: "lab" | "treatment") {
-  if (!LAB_COMMISSIONS_ENABLED) return "Not active";
-  if (kind !== "lab") return "—";
-  return formatCents(cents);
-}
-
 function ordersRange(value: string | undefined): AppliedRange {
   return value === "last" || value === "90" ? value : "this";
 }
@@ -68,9 +61,7 @@ function OrderFacts({ order, name }: { order: AdminOrderDetail; name: string }) 
     ["Date", orderDate(order.createdAt)],
     ["Affiliate", name],
     ["Product", order.productName],
-    ["Type", order.orderKind === "lab" ? "Lab" : "Treatment"],
     ["Sale", formatCents(order.saleCents)],
-    ["Commission", labCommission(order.commissionCents, order.orderKind)],
     ["Order ID", order.orderId],
   ];
   return (
@@ -134,7 +125,7 @@ export default async function AffiliateOrdersPage({ searchParams }: { searchPara
       <UnfinishedCheckoutsTile count={unfinishedCheckouts} note={rangeText} />
     </div>
     <div className="min-w-0 rounded-[28px] bg-white">
-      <p className="px-4 pt-4 text-sm text-brown">All paid orders in this range. {LAB_COMMISSIONS_ENABLED ? "Lab commission applies to lab orders." : "Lab commission is not active."}</p>
+      <p className="px-4 pt-4 text-sm text-brown">All paid orders in this range. Medications and labs are included.</p>
       {orders.length === 0 ? (
         <p className="px-4 py-6 text-sm text-brown">No paid orders in this range.</p>
       ) : (
@@ -149,22 +140,18 @@ export default async function AffiliateOrdersPage({ searchParams }: { searchPara
           </ul>
           <table className="hidden w-full table-fixed border-collapse text-left text-sm leading-6 xl:table" aria-labelledby="recent-orders-title">
           <colgroup>
-            <col className="w-[15%]" />
-            <col className="w-[13%]" />
-            <col className="w-[22%]" />
-            <col className="w-[11%]" />
-            <col className="w-[10%]" />
-            <col className="w-[11%]" />
-            <col className="w-[18%]" />
+            <col className="w-[16%]" />
+            <col className="w-[16%]" />
+            <col className="w-[28%]" />
+            <col className="w-[14%]" />
+            <col className="w-[26%]" />
           </colgroup>
           <thead className="text-brown">
             <tr>
               <th scope="col" className="px-3 py-4 align-bottom font-medium">Date</th>
               <th scope="col" className="px-3 py-4 align-bottom font-medium">Affiliate</th>
               <th scope="col" className="px-3 py-4 align-bottom font-medium">Product</th>
-              <th scope="col" className="px-3 py-4 align-bottom font-medium">Type</th>
               <th scope="col" className="px-3 py-4 align-bottom font-medium">Sale</th>
-              <th scope="col" className="px-3 py-4 align-bottom font-medium">Commission</th>
               <th scope="col" className="px-3 py-4 align-bottom font-medium">Order ID</th>
             </tr>
           </thead>
@@ -183,9 +170,7 @@ export default async function AffiliateOrdersPage({ searchParams }: { searchPara
                   <div>{order.productName}</div>
                   {order.promoCode ? <div className="text-xs text-brown">Promo {order.promoCode}</div> : null}
                 </td>
-                <td className="px-3 py-4 align-top">{order.orderKind === "lab" ? "Lab" : "Treatment"}</td>
                 <td className="px-3 py-4 align-top">{formatCents(order.saleCents)}</td>
-                <td className="px-3 py-4 align-top">{labCommission(order.commissionCents, order.orderKind)}</td>
                 <td className="px-3 py-4 align-top break-all text-xs leading-5">{order.orderId}</td>
               </tr>
             ))}

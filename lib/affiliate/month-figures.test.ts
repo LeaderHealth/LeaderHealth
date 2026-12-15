@@ -48,16 +48,16 @@ const orders = [
   },
 ];
 
-test("month figures keep the prior month and subtract refunded commission", () => {
+test("month figures keep the prior month and do not count commission", () => {
   assert.deepEqual(monthFigures({ code: "athlete", period: "2026-09", orders }), {
     orders: 1,
     salesCents: 10000,
-    earningsCents: 1000,
+    earningsCents: 0,
   });
   assert.deepEqual(monthFigures({ code: "athlete", period: "2026-10", orders }), {
     orders: 1,
     salesCents: 2000,
-    earningsCents: 300,
+    earningsCents: 0,
   });
 });
 

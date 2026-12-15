@@ -5,7 +5,6 @@ import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { CopyTrackingLink } from "@/components/affiliate/CopyTrackingLink";
 import { EligibleProducts } from "@/components/affiliate/EligibleProducts";
 import { eligibleProductGroups } from "@/lib/affiliate/eligibleProducts";
-import { LAB_COMMISSIONS_ENABLED } from "@/lib/affiliate/code";
 import { formatCents } from "@/lib/affiliate/format";
 import { standingViewRateCents } from "@/lib/affiliate/payment-rates";
 import { loadPaymentRates } from "@/lib/affiliate/payment-store";
@@ -55,7 +54,6 @@ export default async function TrackingLinkPage({
     viewRate = null;
   }
   const fee = viewRate == null ? "View rate not set" : `${formatCents(viewRate)} per 1,000 views`;
-  const commission = LAB_COMMISSIONS_ENABLED ? `${fee}. Lab commission applies to lab orders.` : `${fee}. Lab commission is not active.`;
 
   return (
     <div className="min-w-0 rounded-[28px] bg-white p-4 sm:p-8">
@@ -65,7 +63,7 @@ export default async function TrackingLinkPage({
           <span className="shrink-0 text-brown">Affiliate ID</span>
           <span className="ml-1.5 min-w-0 break-all">{affiliate.code}</span>
         </span>
-        <span className={badgeClass}>{commission}</span>
+        <span className={badgeClass}>{fee}</span>
       </div>
       {error ? <TimedNotice message={error} tone="warn" query="error" className="mt-4" /> : null}
       {acknowledged ? null : <AgreementRequired />}
@@ -107,8 +105,7 @@ export default async function TrackingLinkPage({
         </div>
         <p className="mt-2 text-sm text-brown">Stores the visitor for 30 days.</p>
         <p className="mt-4 border-t border-ink/10 pt-4 text-sm text-brown">
-          A paid order is counted once, even if the customer uses your code and a link.{" "}
-          {LAB_COMMISSIONS_ENABLED ? "Lab commission applies to lab orders." : "Lab commission is not active."}
+          A paid order is counted once, even if the customer uses your code and a link.
         </p>
       </div>
       ) : null}

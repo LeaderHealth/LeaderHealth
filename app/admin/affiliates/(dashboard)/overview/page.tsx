@@ -3,7 +3,6 @@ import { AdminOverviewBoard, type OverviewActivity, type OverviewAffiliate, type
 import { agreementForMonth, agreementMonthEarning, agreementOverviewPill } from "@/lib/affiliate/agreement-earnings";
 import { loadAgreementPayouts, type AgreementPayoutRow } from "@/lib/affiliate/agreement-payouts";
 import { loadAffiliateAgreements, openAgreementQuestion, type AffiliateAgreement } from "@/lib/affiliate/agreements";
-import { LAB_COMMISSIONS_ENABLED } from "@/lib/affiliate/code";
 import { loadDeliverablePayments, type DeliverablePayment } from "@/lib/affiliate/deliverable-payments";
 import { formatCents } from "@/lib/affiliate/format";
 import { loadMarketingEvents, loadTrafficKeeps, loadWebsitePayouts } from "@/lib/affiliate/marketing-events";
@@ -15,8 +14,8 @@ import { campaignCentsInRange, campaignListRows, campaignOverviewCounts, campaig
 import { memo } from "@/lib/affiliate/memo";
 import { agreementSlotRows, agreementSlotState, postKindTitle, type AgreementBoardPost } from "@/lib/affiliate/post-agreement";
 import { loadContentSubmissions, type ContentSubmission } from "@/lib/affiliate/post-review";
-import { currentPayoutPeriod, formatPayoutMonth, loadPayoutRecords, payoutLines, previousPayoutPeriod, type PayoutLine, type PayoutRecord } from "@/lib/affiliate/payouts";
-import { adjustedCommissionCents, earnsLabCommission, remainingSalesCents } from "@/lib/affiliate/refunds";
+import { currentPayoutPeriod, formatPayoutMonth, previousPayoutPeriod } from "@/lib/affiliate/payouts";
+import { remainingSalesCents } from "@/lib/affiliate/refunds";
 import { axisTicks, boardPlatform, daySpan, friendlyRange, rangeLabel, shortDay, storedMetric, sumStored } from "@/lib/affiliate/stats-board";
 import { countCheckoutsIn } from "@/components/affiliate/UnfinishedCheckoutsTile";
 import { AffiliateStoreError, loadAffiliateOverview, loadUncommissionedPendingOrders, type AffiliateSummary, type ConversionSummary } from "@/lib/affiliate/store";
@@ -35,7 +34,6 @@ const PAY_COLORS = [
   ["Campaign", "#6B4F4A"],
   ["Social performance", "#A8706A"],
   ["Website performance", "#E33D4D"],
-  ["Lab commission", "#C9A27E"],
 ] as const;
 
 function monthEnd(period: string) {
@@ -165,7 +163,7 @@ export default async function AffiliateOverviewPage() {
   const eventMonths = [...new Set([currentPeriod, priorPeriod, beforePrior])];
 
   const [core, postsBundle, applications, websiteBundle, agreementBundle, unpaidResult, keepsResult, campaignBundle] = await Promise.all([
-    Promise.all([memo("admin-overview", () => loadAffiliateOverview()), memo("payout-records:all", () => loadPayoutRecords())]).then(
+    memo("admin-overview", () => loadAffiliateOverview()).then(
       (value) => ({ ok: true as const, value }),
       (caught: unknown) => ({ ok: false as const, caught }),
     ),
@@ -210,12 +208,10 @@ export default async function AffiliateOverviewPage() {
 
   let affiliates: AffiliateSummary[] = [];
   let conversions: ConversionSummary[] = [];
-  let payouts: PayoutRecord[] = [];
   let loadError = "";
   if (core.ok) {
-    affiliates = core.value[0].affiliates;
-    conversions = core.value[0].conversions;
-    payouts = core.value[1];
+    affiliates = core.value.affiliates;
+    conversions = core.value.conversions;
   } else {
     loadError = core.caught instanceof AffiliateStoreError ? core.caught.message : "Could not load affiliate records.";
   }
@@ -256,7 +252,6 @@ export default async function AffiliateOverviewPage() {
 
   const pendingCheckouts = unpaidResult.ok ? [...unpaidResult.value.values()] : null;
 
-  const labLines: PayoutLine[] = loadError ? [] : payoutLines({ affiliates, orders: conversions, payouts });
   const names = new Map(affiliates.map((affiliate) => [affiliate.code, affiliate.name]));
 
   function earn(code: string, period: string) {
@@ -276,12 +271,10 @@ export default async function AffiliateOverviewPage() {
     });
     const snapshot = websiteSnapshots.find((row) => row.code === code && row.period === period) ?? null;
     const website = websiteReady && contentRates ? websiteMonthAmount({ events: marketingEvents, code, period, rates: contentRates, snapshot }).amountCents : null;
-    const lab = !LAB_COMMISSIONS_ENABLED || loadError ? null : labLines.filter((line) => line.code === code && line.period === period).reduce((sum, line) => sum + line.earnedCents, 0);
     return {
       agreement: monthly.status === "short" || monthly.status === "none" ? 0 : monthly.earnedCents,
       social: social ? social.socialCents + social.adjustmentCents : null,
       website,
-      lab,
       verified: monthly.verifiedPosts,
       required: monthly.requiredPosts,
     };
@@ -295,24 +288,26 @@ export default async function AffiliateOverviewPage() {
           agreement: sum.agreement + month.agreement,
           social: sum.social + (month.social ?? 0),
           website: sum.website + (month.website ?? 0),
-          lab: sum.lab + (month.lab ?? 0),
           verified: sum.verified + month.verified,
           required: sum.required + month.required,
         };
       },
-      { agreement: 0, social: 0, website: 0, lab: 0, verified: 0, required: 0 },
+      { agreement: 0, social: 0, website: 0, verified: 0, required: 0 },
     );
   }
 
-  function paidOrders(code: string, start: string, end: string, kind?: "lab" | "treatment") {
+  function paidOrders(code: string, start: string, end: string) {
     return conversions.filter(
       (conversion) =>
         conversion.code === code &&
         !conversion.dryRun &&
         inSpan(conversion.createdAt, start, end) &&
-        remainingSalesCents(conversion.amountCents, conversion.refundedAmountCents) > 0 &&
-        (kind == null || conversion.orderKind === kind),
+        remainingSalesCents(conversion.amountCents, conversion.refundedAmountCents) > 0,
     );
+  }
+
+  function salesCents(orders: ConversionSummary[]) {
+    return orders.reduce((sum, conversion) => sum + remainingSalesCents(conversion.amountCents, conversion.refundedAmountCents), 0);
   }
 
   function promoUses(code: string, start: string, end: string) {
@@ -352,16 +347,13 @@ export default async function AffiliateOverviewPage() {
     const checkoutNow = countCheckoutsIn(pendingCheckouts, selected.start, selected.end);
     const checkoutThen = countCheckoutsIn(pendingCheckouts, previous.start, previous.end);
     const checkoutChange = checkoutNow == null || checkoutThen == null ? { text: "Unavailable right now", className: "text-[#4A3A37]" } : changeNote(checkoutNow, checkoutThen, selected.previousName);
-    const labSaleOrders = conversions.filter(
-      (conversion) => !conversion.dryRun && conversion.orderKind === "lab" && inSpan(conversion.createdAt, selected.start, selected.end) && remainingSalesCents(conversion.amountCents, conversion.refundedAmountCents) > 0,
+    const saleOrders = conversions.filter(
+      (conversion) => !conversion.dryRun && inSpan(conversion.createdAt, selected.start, selected.end) && remainingSalesCents(conversion.amountCents, conversion.refundedAmountCents) > 0,
     );
-    const labCommissionOrders = labSaleOrders.filter((conversion) => earnsLabCommission(conversion));
-    const labSales = labSaleOrders.reduce((sum, conversion) => sum + remainingSalesCents(conversion.amountCents, conversion.refundedAmountCents), 0);
-    const labCommission = labCommissionOrders.reduce((sum, conversion) => sum + adjustedCommissionCents(conversion.commissionCents, conversion.commissionRefundedCents), 0);
+    const totalSales = salesCents(saleOrders);
     const promoPaid = conversions.filter(
       (conversion) => conversion.promoCode && !conversion.dryRun && inSpan(conversion.createdAt, selected.start, selected.end) && remainingSalesCents(conversion.amountCents, conversion.refundedAmountCents) > 0,
     );
-    const promoLab = promoPaid.filter((conversion) => conversion.orderKind === "lab").length;
     const clicks = marketingEvents.filter((event) => event.kind === "click" && event.payable && event.excluded !== true && inSpan(event.createdAt, selected.start, selected.end)).length;
     const pageViews = marketingEvents.filter((event) => event.kind === "page_view" && event.payable && event.excluded !== true && inSpan(event.createdAt, selected.start, selected.end)).length;
     const verifiedNow = affiliates.reduce((sum, affiliate) => sum + earnedParts(affiliate.code, selected.periods).verified, 0);
@@ -376,26 +368,23 @@ export default async function AffiliateOverviewPage() {
           agreement: sum.agreement + parts.agreement,
           social: sum.social + parts.social,
           website: sum.website + parts.website,
-          lab: sum.lab + parts.lab,
         };
       },
-      { agreement: 0, social: 0, website: 0, lab: 0 },
+      { agreement: 0, social: 0, website: 0 },
     );
     const campaignEarned = affiliates.reduce((sum, affiliate) => sum + campaignIn(affiliate.code, selected.start, selected.end), 0);
-    const payAmounts = [programParts.agreement, campaignEarned, programParts.social, programParts.website, LAB_COMMISSIONS_ENABLED ? programParts.lab : 0];
+    const payAmounts = [programParts.agreement, campaignEarned, programParts.social, programParts.website];
     const payTotal = payAmounts.reduce((sum, value) => sum + value, 0);
     const paySegments: OverviewPay[] = PAY_COLORS.map(([label, color], index) => ({
       label,
       color,
-      value: index === 4 && !LAB_COMMISSIONS_ENABLED ? "Not active" : formatCents(payAmounts[index] ?? 0),
+      value: formatCents(payAmounts[index] ?? 0),
       width: payTotal > 0 ? `${(((payAmounts[index] ?? 0) / payTotal) * 100).toFixed(1)}%` : "0%",
     }));
     const paidRecorded =
-      labLines.filter((line) => periodSet.has(line.period) && line.status === "paid").reduce((sum, line) => sum + (line.paidCents ?? 0), 0) +
       deliverablePayments.filter((payment) => payment.status === "paid" && periodSet.has(eventPeriod(payment.paidAt ?? ""))).reduce((sum, payment) => sum + (payment.paidCents ?? 0) + (payment.adjustmentCents ?? 0), 0) +
       agreementPayouts.filter((row) => periodSet.has(row.period) && row.status === "paid").reduce((sum, row) => sum + row.amountCents, 0);
     const approvedWaiting =
-      labLines.filter((line) => periodSet.has(line.period) && line.status === "approved").reduce((sum, line) => sum + line.earnedCents, 0) +
       deliverablePayments.filter((payment) => payment.status === "approved" && periodSet.has(eventPeriod(payment.approvedAt ?? ""))).reduce((sum, payment) => sum + payment.amountCents, 0) +
       agreementPayouts.filter((row) => periodSet.has(row.period) && row.status === "approved").reduce((sum, row) => sum + row.amountCents, 0);
 
@@ -423,9 +412,9 @@ export default async function AffiliateOverviewPage() {
       { label: "Views", value: postsReady ? (viewNow ?? 0).toLocaleString("en-US") : "—", note: viewChange.text, noteClass: viewChange.className },
       { label: "Verified link clicks", value: websiteReady ? clicks.toLocaleString("en-US") : "—", note: websiteReady ? "Payable clicks" : "Unavailable right now", noteClass: "text-[#4A3A37]" },
       {
-        label: "Lab orders",
-        value: String(labCommissionOrders.length),
-        note: "Paid lab orders",
+        label: "Total sales",
+        value: formatCents(totalSales),
+        note: "Medications and labs",
         noteClass: "text-[#4A3A37]",
       },
       {
@@ -456,14 +445,13 @@ export default async function AffiliateOverviewPage() {
     ];
 
     const stats: OverviewStat[] = [
-      { label: "Lab sales", value: LAB_COMMISSIONS_ENABLED ? formatCents(labSales) : "Not active", note: "Remaining sale amount", noteClass: "text-[#1D6340]", tip: "Remaining customer payment on lab orders" },
-      { label: "Lab commission", value: LAB_COMMISSIONS_ENABLED ? formatCents(labCommission) : "Not active", note: "What the affiliate earns", noteClass: "text-[#1D6340]", tip: "Lab orders that still have commission" },
+      { label: "Total sales", value: formatCents(totalSales), note: "Medications and labs", noteClass: "text-[#1D6340]", tip: "Remaining customer payment on medications and labs" },
       {
         label: "Promo code uses",
         value: String(promoPaid.length),
-        note: `Lab ${promoLab} · Other products ${promoPaid.length - promoLab}`,
+        note: "Paid orders that used a code",
         noteClass: "text-[#6B5A57]",
-        tip: "Paid orders that used the code. Commission is lab orders only.",
+        tip: "Paid orders that used the code.",
       },
       { label: "Public page views", value: websiteReady ? pageViews.toLocaleString("en-US") : "—", note: "Approved Leader Health pages", noteClass: "text-[#6B5A57]", tip: "Public page views" },
     ];
@@ -553,8 +541,8 @@ export default async function AffiliateOverviewPage() {
       const lastClicks = linkClicksFor(code, previous.start, previous.end) ?? 0;
       const nowPaidOrders = paidOrders(code, selected.start, selected.end);
       const lastPaidOrders = paidOrders(code, previous.start, previous.end);
-      const nowLab = nowPaidOrders.filter((order) => earnsLabCommission(order)).length;
-      const lastLab = lastPaidOrders.filter((order) => earnsLabCommission(order)).length;
+      const nowSales = salesCents(nowPaidOrders);
+      const lastSales = salesCents(lastPaidOrders);
       const nowCampaign = campaignIn(code, selected.start, selected.end);
       const lastCampaign = campaignIn(code, previous.start, previous.end);
       const nowCheckouts = countCheckoutsIn(pendingCheckouts, selected.start, selected.end, code);
@@ -568,8 +556,7 @@ export default async function AffiliateOverviewPage() {
         { label: "Engagements", now: nowEng ?? 0, last: lastEng ?? 0, nowText: postsReady ? (nowEng ?? 0).toLocaleString("en-US") : "—", lastText: postsReady ? (lastEng ?? 0).toLocaleString("en-US") : "—" },
         { label: "Verified link clicks", now: nowClicks, last: lastClicks },
         { label: "Paid orders", now: nowPaidOrders.length, last: lastPaidOrders.length },
-        { label: "Lab orders", now: nowLab, last: lastLab },
-        { label: "Orders without commission", now: nowPaidOrders.length - nowLab, last: lastPaidOrders.length - lastLab },
+        { label: "Total sales", now: nowSales, last: lastSales, nowText: formatCents(nowSales), lastText: formatCents(lastSales) },
         { label: "Checkouts not finished", now: nowCheckouts ?? 0, last: lastCheckouts ?? 0, nowText: nowCheckouts == null ? "—" : undefined, lastText: lastCheckouts == null ? "—" : undefined },
         { label: "Promo code uses", now: nowPromo, last: lastPromo },
       ];
@@ -603,7 +590,6 @@ export default async function AffiliateOverviewPage() {
         ["Campaign earnings", nowCampaign, lastCampaign],
         ["Social earnings", nowEarn.social ?? 0, lastEarn.social ?? 0],
         ["Website earnings", nowEarn.website ?? 0, lastEarn.website ?? 0],
-        ["Lab earnings", nowEarn.lab ?? 0, lastEarn.lab ?? 0],
       ] as const;
       for (const [label, now, last] of moneyRows) {
         rows.push({
@@ -618,8 +604,8 @@ export default async function AffiliateOverviewPage() {
           rowClass: "",
         });
       }
-      const nowTotal = nowEarn.agreement + nowCampaign + (nowEarn.social ?? 0) + (nowEarn.website ?? 0) + (nowEarn.lab ?? 0);
-      const lastTotal = lastEarn.agreement + lastCampaign + (lastEarn.social ?? 0) + (lastEarn.website ?? 0) + (lastEarn.lab ?? 0);
+      const nowTotal = nowEarn.agreement + nowCampaign + (nowEarn.social ?? 0) + (nowEarn.website ?? 0);
+      const lastTotal = lastEarn.agreement + lastCampaign + (lastEarn.social ?? 0) + (lastEarn.website ?? 0);
       rows.push({
         label: "Total earned",
         note: nowEarn.agreement ? "" : "Agreement pay comes once all posts are verified",
@@ -637,7 +623,7 @@ export default async function AffiliateOverviewPage() {
     const ranked = affiliates
       .map((affiliate) => {
         const parts = earnedParts(affiliate.code, selected.periods);
-        const earned = parts.agreement + parts.social + parts.website + parts.lab + campaignIn(affiliate.code, selected.start, selected.end);
+        const earned = parts.agreement + parts.social + parts.website + campaignIn(affiliate.code, selected.start, selected.end);
         return { affiliate, views: viewsFor(affiliate.code, selected.start, selected.end) ?? 0, earned };
       })
       .sort((left, right) => right.views - left.views || right.earned - left.earned || left.affiliate.name.localeCompare(right.affiliate.name))
@@ -650,7 +636,7 @@ export default async function AffiliateOverviewPage() {
         ? `${row.affiliate.active ? "Active" : "Inactive"} · ${agreement.monthlyCents ? `${formatCents(agreement.monthlyCents)}/month agreement` : "Agreement"}${mix ? ` · ${mix}` : ""}`
         : `${row.affiliate.active ? "Active" : "Inactive"} · no agreement`;
       const engagements = engagementsFor(row.affiliate.code, selected.start, selected.end);
-      const labOrders = paidOrders(row.affiliate.code, selected.start, selected.end, "lab").filter((order) => earnsLabCommission(order)).length;
+      const affiliateSales = salesCents(paidOrders(row.affiliate.code, selected.start, selected.end));
       return {
         code: row.affiliate.code,
         rank: String(index + 1),
@@ -658,8 +644,8 @@ export default async function AffiliateOverviewPage() {
         views: postsReady ? (viewsFor(row.affiliate.code, selected.start, selected.end) ?? 0).toLocaleString("en-US") : "—",
         linkClicks: linkClicksFor(row.affiliate.code, selected.start, selected.end)?.toLocaleString("en-US") ?? "—",
         engagements: postsReady ? (engagements ?? 0).toLocaleString("en-US") : "—",
-        labOrders: String(labOrders),
-        labClass: labOrders > 0 ? "text-[#1D6340]" : "text-[#B3A5A2]",
+        sales: formatCents(affiliateSales),
+        salesClass: affiliateSales > 0 ? "text-[#1D6340]" : "text-[#B3A5A2]",
         earned: formatCents(row.earned),
         initials: initials(row.affiliate.name),
         sub,
@@ -674,11 +660,6 @@ export default async function AffiliateOverviewPage() {
         if (post.contentStatus === "submitted" && post.submittedAt) items.push({ at: post.submittedAt, text: `Post sent for review · ${name}`, color: "#33130F" });
         if (post.publicationStatus === "tracking_active" && post.publishedAt) items.push({ at: post.publishedAt, text: `Post verified · ${name}`, color: "#1D6340" });
         return items;
-      }),
-      ...payouts.flatMap((payout) => {
-        if (payout.status !== "paid" || !payout.paidAt || payout.paidCents == null) return [];
-        const name = names.get(payout.code) ?? payout.code;
-        return [{ at: payout.paidAt, text: `${formatPayoutMonth(payout.period)} payout recorded · ${name} · ${formatCents(payout.paidCents)}`, color: "#1D6340" }];
       }),
     ]
       .filter((item) => inSpan(item.at, selected.start, selected.end))

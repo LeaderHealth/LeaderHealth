@@ -3,8 +3,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { usePopupMotion } from "./usePopupMotion";
 import { createPortal } from "react-dom";
-import { markPayoutPaidAction } from "@/app/admin/affiliates/actions";
-
 const fieldClass =
   "mt-2 w-full min-h-11 rounded-full border border-ink/40 bg-background px-4 py-3 text-sm text-ink placeholder:text-brown focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 const buttonClass =
@@ -20,7 +18,7 @@ export function MarkPaidButton({
   paidOn,
   monthLabel,
   postId,
-  action = markPayoutPaidAction,
+  action,
   label = "Mark paid",
   triggerClass,
 }: {
@@ -31,7 +29,7 @@ export function MarkPaidButton({
   paidOn: string;
   monthLabel: string;
   postId?: string;
-  action?: (formData: FormData) => void | Promise<void>;
+  action: (formData: FormData) => void | Promise<void>;
   label?: string;
   triggerClass?: string;
 }) {

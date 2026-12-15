@@ -114,21 +114,10 @@ test("payout items use real social, website, and paid amounts", () => {
   assert.equal(receipts[0]?.reference, "ACH · October");
   assert.equal(receipts[0]?.amountCents, 15000);
   assert.equal(payoutReceipts(items, today, "30").length, 1);
-  const lab = labPayoutRows(
-    [{ period: "2026-10", amountCents: 4905, conversions: 3, status: "paid", paidOn: "2026-11-15T00:00:00.000Z", approvedOn: "2026-11-03T00:00:00.000Z", reference: "ACH", terms: "15% of each completed lab order", refs: [{ id: "abc123def456", source: "Tracking link" }] }],
-    today,
-  );
-  assert.equal(lab.items[0]?.kind, "lab");
-  assert.equal(lab.items[0]?.amountCents, 4905);
-  assert.equal(lab.periods[0]?.tone, "paid");
-  assert.equal(lab.periods[0]?.refs[0]?.id, "abc123def456");
-  const withLab = buildPayoutItems({ today, posts: [], payments: [], websites: [], labs: [{ period: "2026-10", amountCents: 4905, conversions: 3, status: "paid", paidOn: "2026-11-15T00:00:00.000Z", approvedOn: null, reference: "", terms: "15%", refs: [] }] });
-  assert.equal(payoutMonths(withLab, today, "90").find((month) => month.period === "2026-10")?.lab, 4905);
-  const combined = payoutPeriodTotals([...items.filter((item) => item.earnedOn.startsWith("2026-10") || item.earnedOn.startsWith("2026-11")), ...withLab]);
-  const octoberTotal = combined.find((month) => month.period === "2026-10");
-  assert.equal(octoberTotal?.base, 0);
-  assert.equal(octoberTotal?.lab, 4905);
-  assert.equal(octoberTotal?.total, 4905);
+  const lab = labPayoutRows([], today);
+  assert.equal(lab.items.length, 0);
+  assert.equal(lab.periods.length, 0);
+  const combined = payoutPeriodTotals(items.filter((item) => item.earnedOn.startsWith("2026-10") || item.earnedOn.startsWith("2026-11")));
   const novemberTotal = combined.find((month) => month.period === "2026-11");
   assert.equal(novemberTotal?.social, 220);
   assert.equal(novemberTotal?.web, 500);
@@ -188,7 +177,7 @@ test("a campaign pays its fee once every required post is verified, and not per 
   assert.equal(december?.campaign, 200);
   assert.equal(december?.base, 0);
   assert.equal(december?.social, 0);
-  assert.equal((december?.base ?? 0) + (december?.campaign ?? 0) + (december?.social ?? 0) + (december?.web ?? 0) + (december?.lab ?? 0), december?.total);
+  assert.equal((december?.base ?? 0) + (december?.campaign ?? 0) + (december?.social ?? 0) + (december?.web ?? 0), december?.total);
 
   const withPerformance = buildPayoutItems({
     today,
@@ -211,6 +200,6 @@ test("a campaign pays its fee once every required post is verified, and not per 
   assert.equal(postMonth?.campaign, 0);
   assert.equal(postMonth?.social, socialPost?.amountCents);
   for (const row of months) {
-    assert.equal(row.base + row.campaign + row.social + row.web + row.lab, row.total);
+    assert.equal(row.base + row.campaign + row.social + row.web, row.total);
   }
 });

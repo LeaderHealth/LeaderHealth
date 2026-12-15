@@ -4,7 +4,7 @@ import { AreaNav, type AreaNavItem } from "@/components/affiliate/AreaNav";
 import { DashboardSections, type DashboardGroup } from "@/components/affiliate/DashboardSections";
 import { PortalLegalLinks } from "@/components/affiliate/PortalLegalLinks";
 import { PortalBrand } from "@/components/affiliate/PortalBrand";
-import { ProfileCard } from "@/components/affiliate/ProfileCard";
+import { ProfileCard, WalkThroughButton } from "@/components/affiliate/ProfileCard";
 import { adminAccountProfile } from "@/lib/affiliate/admin-profile";
 import { listOpenApplications } from "@/lib/affiliate/applications";
 import { memo } from "@/lib/affiliate/memo";
@@ -15,8 +15,10 @@ import { supportNeedsAdmin } from "@/lib/affiliate/support-rules";
 import { listSupportTickets } from "@/lib/affiliate/support-store";
 import { BackToSite } from "@/components/affiliate/BackToSite";
 import { DashboardWash } from "@/components/affiliate/DashboardWash";
+import { FeatureTour } from "@/components/affiliate/FeatureTour";
 import { WelcomeArrival } from "@/components/affiliate/WelcomeArrival";
-import { logoutAffiliateAdmin } from "../actions";
+import { adminFeatureTourPending, dashboardTourSteps, ownerFeatureTourPending } from "@/lib/affiliate/feature-tour";
+import { finishAdminFeatureTour, logoutAffiliateAdmin, startAdminFeatureTour } from "../actions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -63,7 +65,7 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
   ]);
   const reviewBadge = waitingPosts > 0 ? waitingPosts : undefined;
   const nav: AreaNavItem[] = [
-    { href: overview, label: "Overview", icon: "overview", active: [overview] },
+    { href: overview, label: "Overview", icon: "overview", active: [overview], tour: "overview" },
     {
       href: accounts,
       label: "Affiliates",
@@ -72,53 +74,57 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
     },
     { href: pending, label: "Content", icon: "content", active: [submissions, pending, published, campaigns, campaignNew], badge: reviewBadge },
     { href: social, label: "Stats", icon: "stats", active: [roi, social, website, orders] },
-    { href: payouts, label: "Payouts", icon: "payouts", active: [payouts] },
-    { href: support, label: "Support", icon: "support", active: [support], badge: waitingTickets > 0 ? waitingTickets : undefined },
+    { href: payouts, label: "Payouts", icon: "payouts", active: [payouts], tour: "payouts" },
+    { href: support, label: "Support", icon: "support", active: [support], badge: waitingTickets > 0 ? waitingTickets : undefined, tour: "support" },
     { href: records, label: "Settings", icon: "settings", active: [records, compliance, team, payments] },
   ];
   const groups: DashboardGroup[] = [
     {
       paths: [accounts, applications, pendingApplications, "/admin/affiliates/add", promoCodes, trackingLinks],
       items: [
-        { href: accounts, label: "Accounts" },
-        ...(fullAccess ? [{ href: applications, label: "Applications" }] : []),
-        ...(fullAccess ? [{ href: pendingApplications, label: "Pending applications", badge: openApplications > 0 ? openApplications : undefined }] : []),
-        { href: promoCodes, label: "Promo codes" },
-        { href: trackingLinks, label: "Tracking links" },
+        { href: accounts, label: "Accounts", tour: "accounts" },
+        ...(fullAccess ? [{ href: applications, label: "Applications", tour: "applications" }] : []),
+        ...(fullAccess ? [{ href: pendingApplications, label: "Pending applications", badge: openApplications > 0 ? openApplications : undefined, tour: "pending-applications" }] : []),
+        { href: promoCodes, label: "Promo codes", tour: "promo-codes" },
+        { href: trackingLinks, label: "Tracking links", tour: "tracking-links" },
       ],
     },
     {
       paths: [submissions, pending, published, campaigns, campaignNew],
       items: [
-        { href: submissions, label: "All submissions" },
-        { href: pending, label: "Pending approvals", badge: reviewBadge },
-        { href: campaigns, label: "Campaigns" },
-        { href: published, label: "Published content" },
+        { href: submissions, label: "All submissions", tour: "submissions" },
+        { href: pending, label: "Pending approvals", badge: reviewBadge, tour: "pending-posts" },
+        { href: campaigns, label: "Campaigns", tour: "campaigns" },
+        { href: published, label: "Published content", tour: "published" },
       ],
     },
     {
       paths: [roi, social, website, orders],
       items: [
-        { href: roi, label: "ROI" },
-        { href: social, label: "Social media" },
-        { href: website, label: "Website traffic" },
-        { href: orders, label: "Orders" },
+        { href: roi, label: "ROI", tour: "roi" },
+        { href: social, label: "Social media", tour: "social" },
+        { href: website, label: "Website traffic", tour: "website" },
+        { href: orders, label: "Orders", tour: "orders" },
       ],
     },
     {
       paths: [records, compliance, team, payments],
       items: [
-        ...(fullAccess ? [{ href: team, label: "Team" }] : []),
-        ...(fullAccess ? [{ href: payments, label: "Payment rates" }] : []),
-        { href: records, label: "Compliance records", active: [records, compliance] },
+        ...(fullAccess ? [{ href: team, label: "Team", tour: "team" }] : []),
+        ...(fullAccess ? [{ href: payments, label: "Payment rates", tour: "payment-rates" }] : []),
+        { href: records, label: "Compliance records", active: [records, compliance], tour: "records" },
       ],
     },
   ];
   const profileRole = actor.role === "owner" ? "Main admin" : actor.role === "admin" ? "Admin" : "Sub admin";
   const welcome = await welcomePending();
+  const tourPending = "id" in actor
+    ? await adminFeatureTourPending(actor.id).catch(() => false)
+    : await ownerFeatureTourPending().catch(() => false);
 
   return (
     <WelcomeArrival name={admin?.name || "there"} welcome={welcome}>
+    {tourPending ? <FeatureTour steps={dashboardTourSteps(actor.role === "sub" ? "sub" : "admin")} finish={finishAdminFeatureTour} /> : null}
     <section className="relative isolate px-4 pt-8 pb-[calc(max(0.5rem,env(safe-area-inset-bottom))+3rem)] text-ink sm:px-6 sm:pt-10 sm:pb-16">
       <DashboardWash />
       <div className="mx-auto max-w-[112rem]">
@@ -126,7 +132,10 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
           <h1>
             <PortalBrand badge="Admin" />
           </h1>
-          <BackToSite />
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <BackToSite />
+            <WalkThroughButton action={startAdminFeatureTour} href={overview} />
+          </div>
         </div>
         <p className="mt-4 max-w-2xl text-taupe">
           Manage affiliate accounts, content, stats, payouts, support, and settings.

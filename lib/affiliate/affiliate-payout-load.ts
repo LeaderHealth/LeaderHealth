@@ -2,33 +2,27 @@ import { loadAffiliateAgreements } from "./agreements";
 import { agreementMonthEarning } from "./agreement-earnings";
 import { loadAgreementPayoutsForCode } from "./agreement-payouts";
 import { campaignPayouts } from "./campaign-list";
-import { LAB_COMMISSIONS_ENABLED } from "./code";
 import { loadDeliverablePayments } from "./deliverable-payments";
-import { formatCommissionRate } from "./format";
 import { memo } from "./memo";
 import { loadMarketingEvents, loadWebsitePayoutsForCode } from "./marketing-events";
-import { toAffiliateOrder } from "./order-view";
 import { eventPeriod, websiteMonthAmount } from "./payment-rates";
 import { loadPaymentRates } from "./payment-store";
-import { buildPayoutItems, labPayoutRows, type PayoutBoardItem, type PayoutBoardMonthly, type PayoutBoardWebsite, type PayoutLabInput, type PayoutLabPeriod } from "./payout-board";
-import { currentPayoutPeriod, loadPayoutRecords, payoutLines, payoutPeriod, type PayoutLine } from "./payouts";
+import { buildPayoutItems, type PayoutBoardItem, type PayoutBoardMonthly, type PayoutBoardWebsite } from "./payout-board";
+import { currentPayoutPeriod } from "./payouts";
 import { loadContentSubmissions } from "./post-review";
-import { adjustedCommissionCents, remainingSalesCents } from "./refunds";
 import { loadMarketingCampaignRecords } from "./roi-store";
 import { utcDay } from "./stats-board";
-import { loadAffiliateConversions, type AffiliateSummary, type ConversionSummary } from "./store";
+import { type AffiliateSummary } from "./store";
 
 export async function loadAffiliatePayoutBoard(affiliate: AffiliateSummary) {
   const today = utcDay();
   const code = affiliate.code;
-  const [posts, payments, events, websitePayouts, rates, conversions, payouts, agreements, agreementPayouts, records] = await Promise.all([
+  const [posts, payments, events, websitePayouts, rates, agreements, agreementPayouts, records] = await Promise.all([
     memo(`submissions:${code}`, () => loadContentSubmissions(code)),
     memo(`payments:${code}`, () => loadDeliverablePayments(code)),
     memo(`marketing-events:${code}`, () => loadMarketingEvents({ code })),
     memo(`website-payouts:${code}`, () => loadWebsitePayoutsForCode(code)),
     memo("payment-rates", () => loadPaymentRates()),
-    LAB_COMMISSIONS_ENABLED ? memo(`conversions:${code}`, () => loadAffiliateConversions(code)) : Promise.resolve([]),
-    LAB_COMMISSIONS_ENABLED ? memo(`payout-records:${code}`, () => loadPayoutRecords(code)) : Promise.resolve([]),
     memo(`agreements:${code}`, () => loadAffiliateAgreements(code)),
     memo(`agreement-payouts:${code}`, () => loadAgreementPayoutsForCode(code)),
     memo("campaign-records", () => loadMarketingCampaignRecords()),
@@ -77,11 +71,6 @@ export async function loadAffiliatePayoutBoard(affiliate: AffiliateSummary) {
       reference: snapshot?.reference ?? "",
     };
   });
-  const labRows = labInputs(
-    conversions,
-    payoutLines({ affiliates: [{ code: affiliate.code, name: affiliate.name }], orders: conversions, payouts }),
-    `${formatCommissionRate(affiliate)} of each completed lab order`,
-  );
   const items: PayoutBoardItem[] = buildPayoutItems({
     today,
     posts: posts.map((post) => ({
@@ -120,42 +109,8 @@ export async function loadAffiliatePayoutBoard(affiliate: AffiliateSummary) {
       adjustmentReason: payment.adjustmentReason,
     })),
     websites,
-    labs: labRows,
     monthlies,
     campaigns: campaignPayouts({ records, code: affiliate.code, posts }),
   });
-  const labs: PayoutLabPeriod[] = labPayoutRows(labRows, today).periods;
-  return { today, items, labs };
-}
-
-function labInputs(conversions: ConversionSummary[], lines: PayoutLine[], terms: string): PayoutLabInput[] {
-  const groups = new Map<string, { amountCents: number; refs: PayoutLabInput["refs"] }>();
-  for (const conversion of conversions) {
-    if (conversion.dryRun || conversion.orderKind !== "lab") continue;
-    if (remainingSalesCents(conversion.amountCents, conversion.refundedAmountCents) <= 0) continue;
-    const period = payoutPeriod(conversion.createdAt);
-    if (!period) continue;
-    const current = groups.get(period) ?? { amountCents: 0, refs: [] };
-    current.amountCents += adjustedCommissionCents(conversion.commissionCents, conversion.commissionRefundedCents);
-    current.refs.push({
-      id: toAffiliateOrder({ orderId: conversion.orderId }).ref,
-      source: conversion.promoCode ? "Promo code" : "Tracking link",
-    });
-    groups.set(period, current);
-  }
-  return [...groups.entries()].map(([period, group]) => {
-    const periodLines = lines.filter((line) => line.period === period);
-    const paid = periodLines.filter((line) => line.status === "paid");
-    const approved = periodLines.find((line) => line.status === "approved");
-    const pending = periodLines.find((line) => line.status === "pending");
-    const paidCents = paid.reduce((sum, line) => sum + (line.paidCents ?? line.earnedCents), 0);
-    const latest = [...paid].sort((left, right) => (right.paidAt ?? "").localeCompare(left.paidAt ?? ""))[0];
-    if (group.amountCents > 0 && paidCents >= group.amountCents && !approved && !pending) {
-      return { period, amountCents: group.amountCents, conversions: group.refs.length, status: "paid" as const, paidOn: latest?.paidAt ?? null, approvedOn: latest?.paidAt ?? null, reference: latest?.reference ?? "", terms, refs: group.refs };
-    }
-    if (approved && !pending) {
-      return { period, amountCents: group.amountCents, conversions: group.refs.length, status: "approved" as const, paidOn: null, approvedOn: approved.approvedAt, reference: "", terms, refs: group.refs };
-    }
-    return { period, amountCents: group.amountCents, conversions: group.refs.length, status: "pending" as const, paidOn: null, approvedOn: null, reference: "", terms, refs: group.refs };
-  });
+  return { today, items, labs: [] };
 }

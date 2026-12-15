@@ -107,6 +107,10 @@ export const cookiesPolicy: LegalPage = {
         {
           "kind": "p",
           "text": "On public pages, after you accept analytics Cookies, Google Analytics 4 and PostHog may set performance and analytics Cookies. Checkout and admin pages do not load those tools."
+        },
+        {
+          "kind": "p",
+          "text": "After you accept advertising Cookies, the Meta Pixel records page views on general pages of the Site, such as the home page. It does not load on treatment, lab, article, search, checkout, or admin pages."
         }
       ]
     },

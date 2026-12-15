@@ -17,6 +17,7 @@ import {
   subAdminIdForPassword,
   acceptSubAdminInvitation,
 } from "@/lib/affiliate/admins";
+import { beginAdminFeatureTour, beginOwnerFeatureTour, completeAdminFeatureTour, completeOwnerFeatureTour } from "@/lib/affiliate/feature-tour";
 import { affiliateFirebaseConfigured } from "@/lib/affiliate/firebase";
 import {
   affiliateEmailConfigured,
@@ -30,7 +31,6 @@ import {
 } from "@/lib/affiliate/email";
 import { noteComplianceEvent } from "@/lib/affiliate/compliance-log";
 import { adjustDeliverablePayment, approveDeliverablePayment, canReleaseDeliverablePayment, DeliverablePaymentError, forfeitDeliverable, markDeliverablePaid, recheckDeliverable, reinstateDeliverable } from "@/lib/affiliate/deliverable-payments";
-import { approvePayout, formatPayoutMonth, markPayoutPaid, PayoutError } from "@/lib/affiliate/payouts";
 import { notifyAffiliatePayout } from "@/lib/affiliate/payout-mail";
 import { campaignChangeDetail } from "@/lib/affiliate/campaign-edit";
 import { campaignListRows } from "@/lib/affiliate/campaign-list";
@@ -40,7 +40,6 @@ import { RoiStoreError, copyCampaignAsDraft, deleteCampaignDraft, deleteMarketin
 import { roiRange } from "@/lib/affiliate/roi";
 import {
   ApplicationError,
-  applicationCommission,
   applicationLinkPromo,
   promoAvailableForNewLink,
   claimAffiliateApplication,
@@ -53,7 +52,6 @@ import {
 } from "@/lib/affiliate/applications";
 import { normalizeAffiliateEmail } from "@/lib/affiliate/code";
 import { clearLoginFailures, loginBlocked, recordLoginFailure } from "@/lib/affiliate/login-guard";
-import { formatCommissionRate } from "@/lib/affiliate/format";
 import { absoluteUrl } from "@/lib/seo/schema";
 import { acceptMarketingCounter, declineMarketingOffer, MarketingOfferError, saveMarketingOffer, withdrawMarketingOffer } from "@/lib/affiliate/marketing-offers";
 import { AffiliateStoreError, createAffiliate, issueAffiliateInvitation, loadAffiliateOverview, setAffiliateActive, setAffiliatePassword } from "@/lib/affiliate/store";
@@ -257,6 +255,30 @@ export async function logoutAffiliateAdmin() {
   redirect("/admin/affiliates");
 }
 
+export async function startAdminFeatureTour() {
+  const actor = await adminSessionActor();
+  if (!actor) return { ok: false };
+  try {
+    if (!("id" in actor)) return { ok: await beginOwnerFeatureTour() };
+    return { ok: await beginAdminFeatureTour(actor.id) };
+  } catch (error) {
+    console.error("[affiliate] feature tour start failed", error instanceof Error ? error.message : "unknown");
+    return { ok: false };
+  }
+}
+
+export async function finishAdminFeatureTour() {
+  const actor = await adminSessionActor();
+  if (!actor) return { ok: false };
+  try {
+    if (!("id" in actor)) return { ok: await completeOwnerFeatureTour() };
+    return { ok: await completeAdminFeatureTour(actor.id) };
+  } catch (error) {
+    console.error("[affiliate] feature tour save failed", error instanceof Error ? error.message : "unknown");
+    return { ok: false };
+  }
+}
+
 async function requireAdmin() {
   if (!(await adminIsSignedIn())) redirect("/admin/affiliates");
 }
@@ -405,79 +427,10 @@ function refreshPayouts() {
   refreshSavedPage(PAYOUT_PATH, ["payout-records:all", "payments:all", "agreement-payouts:all", "website-payouts:all"]);
 }
 
-function payoutFail(code: string, period: string): never {
-  const params = new URLSearchParams({ error: `payout-${code}` });
-  if (/^\d{4}-\d{2}$/.test(period)) params.set("month", period);
-  redirect(`${PAYOUT_PATH}?${params.toString()}`);
-}
-
 function payoutDone(period: string, notice: string): never {
   const params = new URLSearchParams({ notice });
   if (/^\d{4}-\d{2}$/.test(period)) params.set("month", period);
   redirect(`${PAYOUT_PATH}?${params.toString()}`);
-}
-
-export async function approvePayoutAction(formData: FormData) {
-  await requireFullAdmin(PAYOUT_PATH);
-  const period = String(formData.get("period") ?? "");
-  let amountCents = 0;
-  try {
-    amountCents = await approvePayout(String(formData.get("code") ?? ""), period);
-  } catch (error) {
-    if (error instanceof PayoutError) payoutFail(error.code, period);
-    console.error("[affiliate] payout approve failed", error instanceof Error ? error.message : "unknown");
-    payoutFail("unavailable", period);
-  }
-  await noteComplianceEvent({
-    actor: await complianceActor(),
-    action: "payout-approved",
-    code: formData.get("code"),
-    detail: `Approved the ${period} payout.`,
-  });
-  await notifyAffiliatePayout({
-    code: String(formData.get("code") ?? ""),
-    stage: "approved",
-    label: `${formatPayoutMonth(period)} lab commission`,
-    amountCents,
-  });
-  refreshPayouts();
-  payoutDone(period, "approved");
-}
-
-export async function markPayoutPaidAction(formData: FormData) {
-  await requireFullAdmin(PAYOUT_PATH);
-  const period = String(formData.get("period") ?? "");
-  let paid: { paidCents: number; reference: string } | undefined;
-  try {
-    paid = await markPayoutPaid({
-      code: String(formData.get("code") ?? ""),
-      period,
-      amount: formData.get("amount"),
-      paidOn: formData.get("paidOn"),
-      reference: formData.get("reference"),
-    });
-  } catch (error) {
-    if (error instanceof PayoutError) payoutFail(error.code, period);
-    console.error("[affiliate] payout payment failed", error instanceof Error ? error.message : "unknown");
-    payoutFail("unavailable", period);
-  }
-  await noteComplianceEvent({
-    actor: await complianceActor(),
-    action: "payout-paid",
-    code: formData.get("code"),
-    detail: `Marked the ${period} payout paid.`,
-  });
-  if (paid) {
-    await notifyAffiliatePayout({
-      code: String(formData.get("code") ?? ""),
-      stage: "sent",
-      label: `${formatPayoutMonth(period)} lab commission`,
-      amountCents: paid.paidCents,
-      reference: paid.reference,
-    });
-  }
-  refreshPayouts();
-  payoutDone(period, "paid");
 }
 
 function deliverableFail(code: string): never {
@@ -969,13 +922,6 @@ async function confirmedPromoCode(code: string) {
 
 export async function createApplicationLinkAction(formData: FormData) {
   await requireFullAdmin(APPLY_PATH);
-  const input = {
-    commissionMode: formData.get("commissionMode"),
-    commissionPercent: formData.get("commissionPercent"),
-    commissionFixed: formData.get("commissionFixed"),
-  };
-  const commission = applicationCommission(input);
-  if (!commission) return { error: "Check the commission, then create the link again." };
   const requested = applicationLinkPromo(formData.get("promoChoice"), formData.get("promoCode"));
   if (requested == null) return { error: "Enter the Gen Health promo code, or choose Not yet." };
   let promoCode = "";
@@ -990,15 +936,14 @@ export async function createApplicationLinkAction(formData: FormData) {
     }
   }
   try {
-    const token = await createApplicationLink({ ...input, promoCode });
+    const token = await createApplicationLink({ promoCode });
     return {
       url: absoluteUrl(`/affiliates/apply?link=${encodeURIComponent(token)}`),
       token,
-      commissionLabel: formatCommissionRate(commission),
     };
   } catch (error) {
     if (error instanceof ApplicationError && error.code === "invalid") {
-      return { error: "Check the commission, then create the link again." };
+      return { error: "Check the promo code, then create the link again." };
     }
     console.error("[affiliate] application link failed", error instanceof Error ? error.message : "unknown");
     return { error: "The link could not be created." };
@@ -1012,9 +957,9 @@ export async function sendApplicationLinkAction(formData: FormData) {
   if (!affiliateEmailConfigured()) return { error: "Email is not set up. Copy the link instead." };
   const token = formData.get("link");
   try {
-    const commission = await readApplicationLink(token);
-    if (!commission || typeof token !== "string") return { error: "This link is no longer valid. Create it again." };
-    await sendApplicationLinkEmail(email, absoluteUrl(`/affiliates/apply?link=${encodeURIComponent(token)}`), formatCommissionRate(commission));
+    const link = await readApplicationLink(token);
+    if (!link || typeof token !== "string") return { error: "This link is no longer valid. Create it again." };
+    await sendApplicationLinkEmail(email, absoluteUrl(`/affiliates/apply?link=${encodeURIComponent(token)}`));
     return { sent: true as const };
   } catch (error) {
     console.error("[affiliate] application link email failed", error instanceof Error ? error.message : "unknown");
@@ -1054,9 +999,6 @@ export async function approveAffiliateApplicationAction(formData: FormData) {
     code = await createAffiliate({
       name: claimed.name,
       email: claimed.email,
-      commissionMode: claimed.commissionMode,
-      commissionPercent: claimed.commissionPercent,
-      commissionFixed: (claimed.commissionFixedCents / 100).toFixed(2),
     });
   } catch (error) {
     if (error instanceof AffiliateStoreError && error.code === "email") {
@@ -1080,7 +1022,7 @@ export async function approveAffiliateApplicationAction(formData: FormData) {
     actor: await complianceActor(),
     action: "application-approved",
     code,
-    detail: `Approved ${claimed.name} at ${formatCommissionRate(claimed)}.`,
+    detail: `Approved ${claimed.name}.`,
   });
   const created = `/admin/affiliates/accounts?created=${encodeURIComponent(code)}`;
   if (claimed.promoCode) {

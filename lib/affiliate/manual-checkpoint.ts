@@ -89,6 +89,7 @@ function networkForFormat(format: string | null) {
   if (format === "tiktok") return "tiktok";
   if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "facebook_story") return "facebook";
   if (format === "youtube_short" || format === "youtube_video" || format === "youtube_post") return "youtube";
+  if (format === "snapchat_spotlight" || format === "snapchat_story") return "snapchat";
   return "instagram";
 }
 

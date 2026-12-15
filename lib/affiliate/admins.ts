@@ -272,6 +272,7 @@ export async function acceptSubAdminInvitation(token: string, nameInput: unknown
       passwordHash,
       invitePending: false,
       inviteUsedAt: new Date(),
+      featureTour: "pending",
     });
     return { status: "ok" as const, id: snap.id, role: storedAdminRole(snap.data()?.role) };
   });

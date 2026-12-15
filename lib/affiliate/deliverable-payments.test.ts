@@ -272,32 +272,64 @@ test("a sub admin cannot approve or mark paid", () => {
   assert.equal(adminHasFullAccess({ role: "owner" }), true);
 });
 
-test("treatment orders store zero commission and lab orders follow the flag", () => {
-  const shared = { mode: "percent" as const, percent: 15, fixedCents: 0, amountCents: 10000 };
-  assert.equal(commissionForRecordedOrder({ ...shared, productIds: ["treatment-product"], labCommissionsEnabled: true }).commissionCents, 0);
-  assert.equal(commissionForRecordedOrder({ ...shared, productIds: ["treatment-product"], labCommissionsEnabled: true }).orderKind, "treatment");
-  assert.equal(commissionForRecordedOrder({ ...shared, productIds: [], labCommissionsEnabled: true }).commissionCents, 0);
-  const labOff = commissionForRecordedOrder({ ...shared, productIds: [labId], labCommissionsEnabled: false });
-  assert.equal(labOff.orderKind, "lab");
-  assert.equal(labOff.commissionCents, 0);
-  assert.equal(commissionForRecordedOrder({ ...shared, productIds: [labId], labCommissionsEnabled: true }).commissionCents, 1500);
-  assert.equal(
-    commissionForRecordedOrder({
-      productIds: [labId],
-      mode: "fixed",
-      percent: 15,
-      fixedCents: 4000,
-      amountCents: 10000,
-      labCommissionsEnabled: true,
-    }).commissionCents,
-    4000,
-  );
-  assert.equal(
-    commissionForRecordedOrder({
-      ...shared,
-      productIds: [labId, "treatment-product"],
-      labCommissionsEnabled: true,
-    }).orderKind,
-    "treatment",
-  );
+test("recorded orders keep a lab or treatment kind and store no commission", () => {
+  const treatment = commissionForRecordedOrder({ productIds: ["treatment-product"], amountCents: 10000 });
+  assert.equal(treatment.orderKind, "treatment");
+  assert.equal(treatment.commissionCents, 0);
+  assert.equal(treatment.labAmountCents, null);
+  assert.equal(commissionForRecordedOrder({ productIds: [], amountCents: 10000 }).orderKind, "treatment");
+  const lab = commissionForRecordedOrder({ productIds: [labId], amountCents: 10000 });
+  assert.equal(lab.orderKind, "lab");
+  assert.equal(lab.commissionCents, 0);
+  assert.equal(lab.labAmountCents, null);
+  const mixedWithoutPrices = commissionForRecordedOrder({
+    productIds: [labId, "treatment-product"],
+    amountCents: 10000,
+  });
+  assert.equal(mixedWithoutPrices.orderKind, "treatment");
+  assert.equal(mixedWithoutPrices.commissionCents, 0);
+});
+
+test("a mixed cart is still a lab order and stores no commission", () => {
+  const lines = [
+    { productId: labId, amountCents: 17900 },
+    { productId: "treatment-product", amountCents: 20000 },
+  ];
+  const mixed = commissionForRecordedOrder({ productIds: [labId, "treatment-product"], lines, amountCents: 37900 });
+  assert.equal(mixed.orderKind, "lab");
+  assert.equal(mixed.commissionCents, 0);
+  assert.equal(mixed.labAmountCents, null);
+  const missingPrice = commissionForRecordedOrder({
+    productIds: [labId, "treatment-product"],
+    amountCents: 37900,
+    lines: [
+      { productId: labId, amountCents: null },
+      { productId: "treatment-product", amountCents: 20000 },
+    ],
+  });
+  assert.equal(missingPrice.orderKind, "treatment");
+  assert.equal(missingPrice.commissionCents, 0);
+  const overTotal = commissionForRecordedOrder({
+    amountCents: 25000,
+    productIds: [labId, "treatment-product"],
+    lines: [
+      { productId: labId, amountCents: 30000 },
+      { productId: "treatment-product", amountCents: 10000 },
+    ],
+  });
+  assert.equal(overTotal.orderKind, "treatment");
+  assert.equal(overTotal.commissionCents, 0);
+  const secondLab = idsForLab(labs[1])[0];
+  const twoLabs = commissionForRecordedOrder({
+    amountCents: 77800,
+    productIds: [labId, secondLab, "treatment-product"],
+    lines: [
+      { productId: labId, amountCents: 17900 },
+      { productId: secondLab, amountCents: 39900 },
+      { productId: "treatment-product", amountCents: 20000 },
+    ],
+  });
+  assert.equal(twoLabs.orderKind, "lab");
+  assert.equal(twoLabs.commissionCents, 0);
+  assert.equal(twoLabs.labAmountCents, null);
 });
