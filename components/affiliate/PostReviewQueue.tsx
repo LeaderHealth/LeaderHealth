@@ -620,7 +620,7 @@ function RightsCard({ post, returnTo, fee, days, onFee, onDays }: { post: Review
       </div>
     );
   }
-  if (rights && rights.requestStatus !== "requested") {
+  if (rights) {
     const detail = rights.requestStatus === "declined"
       ? "Declined. The rest of this post’s pay is unchanged."
       : rights.requestStatus === "withdrawn"
@@ -751,7 +751,6 @@ function SlideMedia({ slide, onFail, onReady }: { slide: ReviewSlide; onFail: ()
           muted
           playsInline
           preload="metadata"
-          fetchPriority="high"
           className="pointer-events-none absolute inset-0 h-full w-full object-contain"
           onLoadedData={onReady}
           onError={onFail}

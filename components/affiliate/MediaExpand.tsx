@@ -22,7 +22,7 @@ export function MediaPreview({
   const [failed, setFailed] = useState(false);
   if (paused || failed) return <span className={`grid place-items-center bg-[#E8DEDC] text-[10px] text-brown ${className}`}>{failed ? "File" : ""}</span>;
   if (media === "video") {
-    return <video src={src} muted playsInline preload={preload} fetchPriority={priority ? "high" : "low"} onError={() => setFailed(true)} className={`pointer-events-none ${className}`} />;
+    return <video src={src} muted playsInline preload={preload} onError={() => setFailed(true)} className={`pointer-events-none ${className}`} />;
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element

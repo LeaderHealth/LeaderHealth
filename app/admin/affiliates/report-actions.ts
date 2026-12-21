@@ -1,6 +1,6 @@
 "use server";
 
-import { visibleReportSections } from "@/lib/affiliate/marketing";
+import { visibleReportSections, type SocialNetwork } from "@/lib/affiliate/marketing";
 import { loadMarketingReports } from "@/lib/affiliate/marketing-store";
 import { forgetAffiliateMemo } from "@/lib/affiliate/memo";
 import { normalizeAffiliateCode } from "@/lib/affiliate/code";
@@ -9,7 +9,7 @@ import { SocialError, loadSocialAccounts, reportingAccounts } from "@/lib/affili
 import { adminIsSignedIn } from "@/lib/affiliate/session";
 
 type SocialAccountSection = {
-  network: string;
+  network: SocialNetwork;
   accountId: string;
   accountName: string;
   collected: boolean;

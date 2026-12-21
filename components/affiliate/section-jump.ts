@@ -79,7 +79,8 @@ export function useRegisterSectionJump(jump: boolean, label: string, items: read
     if (!jump) return;
     const root = rootRef.current;
     if (!root) return;
-    const mine = ++token.current;
+    const owner = token;
+    const mine = ++owner.current;
     let published = 0;
     const sync = () => {
       const box = root.getBoundingClientRect();
@@ -117,7 +118,7 @@ export function useRegisterSectionJump(jump: boolean, label: string, items: read
       attributes.disconnect();
       const captured = published;
       queueMicrotask(() => {
-        if (token.current !== mine) return;
+        if (owner.current !== mine) return;
         clearSectionJump(label, captured);
       });
     };
