@@ -13,6 +13,7 @@ export function Subnav({ label, items }: { label: string; items: AreaNavItem[] }
       <SlidingTabs
         variant="track"
         fluid
+        jump
         label={label}
         items={items.map((item) => ({
           id: item.href,

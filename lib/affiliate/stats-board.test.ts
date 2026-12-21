@@ -3,11 +3,11 @@ import test from "node:test";
 import { axisCount, axisTicks, boardKind, boardPlatform, contentPosts, daySpan, friendlyRange, metricFigure, percentChange, postEngagement, postsIn, rangeLabel, saleDaysIn, saleHistory, salesTotals, storedMetric, sumStored, trafficIn, type SaleDayCount, type SalePeriodRefs, type StatsBoardPost } from "./stats-board";
 
 const posts: StatsBoardPost[] = [
-  { id: "a", title: "Labs", platform: "instagram", kind: "Reel", campaign: "Holiday", agreementLabel: "", postedOn: "2026-11-16", views: 100, likes: 10, comments: 2, shares: 1, saves: 1 },
-  { id: "b", title: "Morning", platform: "tiktok", kind: "Video", campaign: "", agreementLabel: "Post 1 · TikTok video", postedOn: "2026-11-10", views: 50, likes: 5, comments: 0, shares: 0, saves: 0 },
-  { id: "c", title: "Older", platform: "instagram", kind: "Post", campaign: "", agreementLabel: "", postedOn: "2026-10-01", views: 999, likes: 9, comments: 0, shares: 0, saves: 0 },
-  { id: "d", title: "Page", platform: "facebook", kind: "Post", campaign: "", agreementLabel: "", postedOn: "2026-11-12", views: 20, likes: 1, comments: 0, shares: 0, saves: 0 },
-  { id: "e", title: "Watch", platform: "youtube", kind: "Video", campaign: "", agreementLabel: "", postedOn: "2026-11-12", views: 30, likes: 2, comments: 0, shares: null, saves: null },
+  { id: "a", title: "Labs", platform: "instagram", kind: "Reel", campaign: "Holiday", agreementLabel: "", postedOn: "2026-11-16", views: 100, paidViews: null, likes: 10, comments: 2, shares: 1, saves: 1 },
+  { id: "b", title: "Morning", platform: "tiktok", kind: "Video", campaign: "", agreementLabel: "Post 1 · TikTok video", postedOn: "2026-11-10", views: 50, paidViews: 4, likes: 5, comments: 0, shares: 0, saves: 0 },
+  { id: "c", title: "Older", platform: "instagram", kind: "Post", campaign: "", agreementLabel: "", postedOn: "2026-10-01", views: 999, paidViews: null, likes: 9, comments: 0, shares: 0, saves: 0 },
+  { id: "d", title: "Page", platform: "facebook", kind: "Post", campaign: "", agreementLabel: "", postedOn: "2026-11-12", views: 20, paidViews: 0, likes: 1, comments: 0, shares: 0, saves: 0 },
+  { id: "e", title: "Watch", platform: "youtube", kind: "Video", campaign: "", agreementLabel: "", postedOn: "2026-11-12", views: 30, paidViews: null, likes: 2, comments: 0, shares: null, saves: null },
 ];
 
 test("a stats range keeps this window and the matching posts", () => {
@@ -22,6 +22,8 @@ test("a stats range keeps this window and the matching posts", () => {
   assert.deepEqual(postsIn(posts, days, "youtube").map((post) => post.id), ["e"]);
   assert.deepEqual(contentPosts(posts, days, "campaign").map((post) => post.id), ["a"]);
   assert.deepEqual(contentPosts(posts, days, "independent").map((post) => post.id), ["b", "d", "e"]);
+  assert.equal(sumStored(current.map((post) => post.paidViews)), 4);
+  assert.equal(postEngagement(posts[0]), 14);
   assert.equal(percentChange(110, 100), 10);
   assert.equal(percentChange(0, 0), 0);
 });
@@ -56,6 +58,10 @@ test("a missing share or save stays empty and is not counted", () => {
   assert.equal(postEngagement({ likes: 2, comments: 1, shares: 0, saves: 0 }), 3);
   assert.equal(boardPlatform("facebook_reel", "https://example.com/clip"), "facebook");
   assert.equal(boardPlatform("youtube_short", ""), "youtube");
+  assert.equal(boardPlatform("snapchat_spotlight", ""), "snapchat");
+  assert.equal(boardPlatform("snapchat_story", ""), "snapchat");
+  assert.equal(boardPlatform(null, "https://www.snapchat.com/spotlight/W7_EDlXWTBiXAEEniNoMPwAAY"), "snapchat");
+  assert.equal(boardPlatform(null, "https://story.snapchat.com/s/leader"), "snapchat");
   assert.equal(boardKind("youtube_short", 1, "youtube"), "Short");
   assert.equal(boardKind("youtube_video", 1, "youtube"), "Video");
   assert.equal(boardKind("youtube_post", 1, "youtube"), "Community post");

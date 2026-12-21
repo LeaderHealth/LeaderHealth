@@ -15,6 +15,7 @@ const PLATFORMS = [
   { id: "facebook", label: "Facebook" },
   { id: "tiktok", label: "TikTok" },
   { id: "youtube", label: "YouTube" },
+  { id: "snapchat", label: "Snapchat" },
 ] as const;
 
 type PlatformId = (typeof PLATFORMS)[number]["id"];
@@ -32,8 +33,9 @@ export type OverviewKpi = { label: string; value: string; note: string; noteClas
 
 export type OverviewChartPost = {
   day: string;
-  platform: "instagram" | "facebook" | "tiktok" | "youtube" | "other";
+  platform: "instagram" | "facebook" | "tiktok" | "youtube" | "snapchat" | "other";
   views: number;
+  paidViews: number | null;
   engagements: number;
 };
 
@@ -81,7 +83,7 @@ export type OverviewAffiliate = {
   rows: OverviewCompareRow[];
 };
 
-export type OverviewActivity = { text: string; when: string; color: string };
+export type OverviewActivity = { id: string; text: string; when: string; color: string };
 
 export type OverviewRangeId = "this" | "last";
 
@@ -137,12 +139,16 @@ export function AdminOverviewBoard({
   const shown = mounted && lastCompare ? affiliates.find((affiliate) => affiliate.code === lastCompare) ?? null : null;
   const filtered = posts.filter((post) => platform === "all" || post.platform === platform);
   const views = days.map((day) => filtered.filter((post) => post.day === day).reduce((sum, post) => sum + post.views, 0));
+  const paidSeries = days.map((day) => filtered.filter((post) => post.day === day).reduce((sum, post) => sum + (post.paidViews ?? 0), 0));
+  const paidCollected = filtered.some((post) => post.paidViews != null);
   const engagements = days.map((day) => filtered.filter((post) => post.day === day).reduce((sum, post) => sum + post.engagements, 0));
-  const viewMax = chartMax(views);
+  const viewMax = chartMax([...views, ...paidSeries]);
   const engagementMax = chartMax(engagements);
   const viewTotal = views.reduce((sum, value) => sum + value, 0);
+  const paidTotal = paidCollected ? paidSeries.reduce((sum, value) => sum + value, 0) : null;
   const engagementTotal = engagements.reduce((sum, value) => sum + value, 0);
   const viewPath = linePath(views, viewMax, 10, 194);
+  const paidPath = linePath(paidSeries, viewMax, 10, 194);
   const engagementPath = linePath(engagements, engagementMax, 10, 194);
   const rate = viewTotal > 0 ? `${((engagementTotal / viewTotal) * 100).toFixed(1)}%` : "0.0%";
 
@@ -270,6 +276,10 @@ export function AdminOverviewBoard({
                 Views
               </span>
               <span className="inline-flex items-center gap-2">
+                <span className="h-0 w-[18px] border-t-2 border-dotted border-[#1D6340]" />
+                Paid views <b className="text-[#2A1714]">{paidTotal == null ? "Not collected" : compactCount(paidTotal)}</b>
+              </span>
+              <span className="inline-flex items-center gap-2">
                 <span className="h-[3px] w-[18px] rounded-sm bg-[#D9534A]" />
                 Engagements <b className="text-[#2A1714]">{compactCount(engagementTotal)}</b>
               </span>
@@ -283,11 +293,12 @@ export function AdminOverviewBoard({
                 <span>0</span>
               </div>
               <div className="min-w-0 flex-1">
-                <svg role="img" aria-label={`Daily views and engagements, ${platform === "all" ? "all platforms" : platform}`} viewBox="0 0 1000 200" preserveAspectRatio="none" className="block h-[148px] w-full @md:h-[170px]">
+                <svg role="img" aria-label={`Daily views, paid views, and engagements, ${platform === "all" ? "Instagram, Facebook, TikTok, YouTube, and Snapchat" : PLATFORMS.find((item) => item.id === platform)?.label ?? platform}`} viewBox="0 0 1000 200" preserveAspectRatio="none" className="block h-[148px] w-full @md:h-[170px]">
                   <line x1="0" y1="100" x2="1000" y2="100" stroke="#F0E8E6" />
                   <line x1="0" y1="194" x2="1000" y2="194" stroke="#DCCFCC" />
                   {viewPath ? <path d={`${viewPath} L1000 194 L0 194 Z`} fill="#33130F" fillOpacity="0.06" stroke="none" /> : null}
                   {viewPath ? <path d={viewPath} fill="none" stroke="#33130F" strokeWidth="2.5" strokeLinejoin="round" /> : null}
+                  {paidPath ? <path d={paidPath} fill="none" stroke="#1D6340" strokeWidth="2.5" strokeDasharray="2 3" strokeLinejoin="round" /> : null}
                   {engagementPath ? <path d={engagementPath} fill="none" stroke="#D9534A" strokeWidth="2.5" strokeDasharray="6 4" strokeLinejoin="round" /> : null}
                 </svg>
                 <div className="flex justify-between gap-2 pt-1.5 text-xs text-[#6B5A57]">
@@ -511,7 +522,7 @@ export function AdminOverviewBoard({
             <p className="border-t border-[#F0E8E6] py-2.5 text-sm text-[#6B5A57]">No activity in this range.</p>
           ) : (
             activity.map((item) => (
-              <div key={`${item.when}-${item.text}`} className="flex gap-3 border-t border-[#F0E8E6] py-2.5 text-sm">
+              <div key={item.id} className="flex gap-3 border-t border-[#F0E8E6] py-2.5 text-sm">
                 <span className="mt-1.5 size-2 flex-none rounded-full" style={{ background: item.color }} />
                 <span className="min-w-0 flex-1">{item.text}</span>
                 <span className="whitespace-nowrap text-[#6B5A57]">{item.when}</span>

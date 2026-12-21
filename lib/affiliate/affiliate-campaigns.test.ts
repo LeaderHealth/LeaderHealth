@@ -188,6 +188,13 @@ function livePost(id: string, patch: Partial<{ publicationStatus: string | null;
   };
 }
 
+test("a Snapchat campaign requires a Spotlight and a story", () => {
+  const mix = { platforms: ["Snapchat"], contentTypes: ["Spotlight", "Story"], postMix: [{ platform: "Snapchat", type: "Spotlight", count: 1 }, { platform: "Snapchat", type: "Story", count: 1 }] };
+  assert.deepEqual(campaignSlotPlan(mix).map((kind) => kind.format), ["snapchat_spotlight", "snapchat_story"]);
+  assert.deepEqual(campaignSlotPlan({ platforms: ["Snapchat"], contentTypes: ["Story"], postsRequired: 1 }).map((kind) => kind.format), ["snapchat_story"]);
+  assert.deepEqual(campaignSlotPlan({ platforms: ["Instagram"], contentTypes: ["Story"], postsRequired: 1 }).map((kind) => kind.format), ["instagram_story"]);
+});
+
 test("a campaign on two platforms gives each platform its own slots", () => {
   const accepted = record({
     platforms: ["Instagram", "TikTok"],

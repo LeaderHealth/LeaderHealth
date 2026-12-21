@@ -33,6 +33,7 @@ test("a marketing report stores totals and not a commission", () => {
 
 test("a YouTube report is labeled YouTube", () => {
   assert.equal(networkLabel("youtube"), "YouTube");
+  assert.equal(networkLabel("snapchat"), "Snapchat");
 });
 
 test("CPM and efficiency use impressions and visits as the divisor", () => {

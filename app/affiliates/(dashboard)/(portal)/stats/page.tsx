@@ -93,6 +93,7 @@ function boardPost(post: ContentSubmission, label: string): StatsBoardPost | nul
     agreementLabel: label,
     postedOn: day,
     views: post.views,
+    paidViews: post.paidViews,
     likes: post.likes,
     comments: post.comments,
     shares: post.shares,

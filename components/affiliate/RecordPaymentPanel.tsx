@@ -12,6 +12,7 @@ export type PaymentRecord = {
   name: string;
   period: string;
   postId?: string;
+  rightsId?: string;
   amountCents: number;
   paidOn: string;
   action: (formData: FormData) => void | Promise<void>;
@@ -38,6 +39,7 @@ export function RecordPaymentPanel({ record, onCancel }: { record: PaymentRecord
       <input type="hidden" name="code" value={record.code} />
       <input type="hidden" name="period" value={record.period} />
       {record.postId ? <input type="hidden" name="postId" value={record.postId} /> : null}
+      {record.rightsId ? <input type="hidden" name="rightsId" value={record.rightsId} /> : null}
       <input type="hidden" name="amount" value={(record.amountCents / 100).toFixed(2)} />
       <input type="hidden" name="reference" value={reference} />
       <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_1.4fr_1fr] lg:items-end">

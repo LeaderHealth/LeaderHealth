@@ -2,8 +2,8 @@ import { AGREEMENT_PLATFORMS, AGREEMENT_POST_TYPES, type AgreementPlatform } fro
 import { normalizeAffiliateCode } from "./code";
 import { publishDateValue } from "./format";
 
-export const CAMPAIGN_PLATFORMS = ["Instagram", "TikTok", "YouTube", "Facebook"] as const;
-export const CAMPAIGN_CONTENT_TYPES = ["Reel", "Video", "Image post", "Carousel", "Story", "Post", "Short"] as const;
+export const CAMPAIGN_PLATFORMS = ["Instagram", "TikTok", "YouTube", "Facebook", "Snapchat"] as const;
+export const CAMPAIGN_CONTENT_TYPES = ["Reel", "Video", "Image post", "Carousel", "Story", "Post", "Short", "Spotlight"] as const;
 
 export type CampaignPostMixItem = {
   platform: string;

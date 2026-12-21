@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { memo } from "@/lib/affiliate/memo";
 import { PostReviewError, loadContentSubmission, signedContentReadUrl, submissionFile } from "@/lib/affiliate/post-review";
 import { adminSessionActor } from "@/lib/affiliate/session";
 
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
   const id = url.searchParams.get("post")?.trim() ?? "";
   if (!id) return new NextResponse("Not found", { status: 404 });
   try {
-    const post = await loadContentSubmission(id);
+    const post = await memo(`submission:${id}`, () => loadContentSubmission(id));
     if (!post) return new NextResponse("Not found", { status: 404 });
     const requested = url.searchParams.get("slide");
     const slide = requested == null || requested === "" ? 1 : Number(requested);
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
     if (!chosen) return new NextResponse("Not found", { status: 404 });
     const signed = await signedContentReadUrl(chosen.path, fileName(chosen.path, slide));
     const response = NextResponse.redirect(signed, 302);
-    response.headers.set("cache-control", "private, no-store");
+    response.headers.set("cache-control", "private, max-age=300");
     return response;
   } catch (error) {
     if (error instanceof PostReviewError) return new NextResponse("Not found", { status: 404 });

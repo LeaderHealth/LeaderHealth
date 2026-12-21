@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { instagramAuthorizeUrl, metaAuthorizeUrl, metaRedirectUri, openTikTokVerifier, profileAuthorizeUrl, readSocialState, sealTikTokVerifier, signSocialState, snapchatAuthorizeUrl, tiktokAuthorizeUrl, tiktokCodeChallenge, tiktokCodeVerifier, youtubeAuthorizeUrl } from "./social-oauth";
+import { googleAdsAuthorizeUrl, instagramAuthorizeUrl, metaAuthorizeUrl, metaRedirectUri, openTikTokVerifier, profileAuthorizeUrl, readSocialState, sealTikTokVerifier, signSocialState, snapchatAuthorizeUrl, tiktokAdsAuthorizeUrl, tiktokAuthorizeUrl, tiktokCodeChallenge, tiktokCodeVerifier, youtubeAuthorizeUrl } from "./social-oauth";
 
 test("tiktok login sends a hex S256 code challenge and keeps the verifier", () => {
   const verifier = tiktokCodeVerifier();
@@ -23,6 +23,38 @@ test("tiktok login sends a hex S256 code challenge and keeps the verifier", () =
   assert.equal(openTikTokVerifier(sealed, now), verifier);
   assert.equal(openTikTokVerifier(sealed, now + 11 * 60 * 1000), null);
   assert.equal(openTikTokVerifier(`${sealed}x`, now), null);
+});
+
+test("tiktok and google ads login reuse the posting apps and keep their own callbacks", () => {
+  delete process.env.TIKTOK_ADS_APP_ID;
+  delete process.env.TIKTOK_ADS_SECRET;
+  delete process.env.GOOGLE_ADS_CLIENT_ID;
+  delete process.env.GOOGLE_ADS_CLIENT_SECRET;
+  delete process.env.GOOGLE_ADS_DEVELOPER_TOKEN;
+  process.env.TIKTOK_CLIENT_KEY = "tiktok-posting-key";
+  process.env.TIKTOK_CLIENT_SECRET = "tiktok-posting-secret";
+  process.env.GOOGLE_CLIENT_ID = "google-posting-client";
+  process.env.GOOGLE_CLIENT_SECRET = "google-posting-secret";
+  process.env.NEXT_PUBLIC_SITE_URL = "https://leaderhealth.example";
+  process.env.AFFILIATE_SESSION_SECRET = "ads-test-secret";
+  const now = 1_700_000_000_000;
+  const tiktokState = signSocialState({ code: "88h4dcji", network: "tiktok-ads", now });
+  const googleState = signSocialState({ code: "88h4dcji", network: "google-ads", now });
+  assert.ok(tiktokState);
+  assert.ok(googleState);
+  assert.deepEqual(readSocialState(tiktokState, now), { code: "88h4dcji", network: "tiktok-ads" });
+  assert.deepEqual(readSocialState(googleState, now), { code: "88h4dcji", network: "google-ads" });
+  const tiktok = new URL(tiktokAdsAuthorizeUrl(tiktokState));
+  assert.equal(tiktok.origin + tiktok.pathname, "https://ads.tiktok.com/marketing_api/auth");
+  assert.equal(tiktok.searchParams.get("app_id"), "tiktok-posting-key");
+  assert.equal(tiktok.searchParams.get("redirect_uri"), "https://leaderhealth.example/api/affiliate/social/tiktok-ads/callback");
+  assert.equal(tiktok.searchParams.get("state"), tiktokState);
+  const google = new URL(googleAdsAuthorizeUrl(googleState));
+  assert.equal(google.origin + google.pathname, "https://accounts.google.com/o/oauth2/v2/auth");
+  assert.equal(google.searchParams.get("client_id"), "google-posting-client");
+  assert.equal(google.searchParams.get("redirect_uri"), "https://leaderhealth.example/api/affiliate/social/google-ads/callback");
+  assert.equal(google.searchParams.get("scope"), "https://www.googleapis.com/auth/adwords");
+  assert.equal(google.searchParams.get("state"), googleState);
 });
 
 test("youtube login asks Google for read-only channel access", () => {

@@ -899,6 +899,16 @@ export async function alignAffiliateRecordTotals(
   });
 }
 
+export async function loadAffiliateDirectory() {
+  if (!affiliateFirebaseConfigured()) {
+    throw new AffiliateStoreError("unavailable", "Firestore is not configured.");
+  }
+  const snap = await affiliateFirestore().collection("affiliates").get();
+  return snap.docs
+    .map((doc) => affiliateFrom(doc.id, doc.data()))
+    .filter((affiliate): affiliate is AffiliateSummary => affiliate != null);
+}
+
 export async function loadAffiliateOverview() {
   if (!affiliateFirebaseConfigured()) {
     throw new AffiliateStoreError("unavailable", "Firestore is not configured.");

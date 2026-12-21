@@ -5,6 +5,7 @@ import { refreshSavedPage } from "@/lib/affiliate/refresh";
 import { noteComplianceEvent } from "@/lib/affiliate/compliance-log";
 import { affiliateEmailConfigured, sendPostApprovedEmail } from "@/lib/affiliate/email";
 import { formatPlatform } from "@/lib/affiliate/post-format";
+import { AdRightsError, requestAdRights, withdrawAdRights } from "@/lib/affiliate/ad-rights";
 import { PostReviewError, applyMetricChange, approveContentPost, markContentChecked, rejectContentPost, requestContentChange } from "@/lib/affiliate/post-review";
 import { adminAccountEmail, adminIsSignedIn, adminSessionActor } from "@/lib/affiliate/session";
 import { getAffiliate } from "@/lib/affiliate/store";
@@ -52,9 +53,15 @@ function decisionDetail(name: string, campaign: string, sentence: string) {
 }
 
 function refresh(path: string, code = "") {
-  const keys = ["submissions:all"];
-  if (code) keys.push(`submissions:${code}`);
-  refreshSavedPage(path, keys);
+  const keys = ["submissions:all", "ad-rights:all"];
+  if (code) {
+    keys.push(`submissions:${code}`);
+    keys.push(`ad-rights:${code}`);
+  }
+  refreshSavedPage(path, keys, ["submission:"]);
+  refreshSavedPage("/affiliates/posts", keys);
+  refreshSavedPage("/affiliates/payouts", keys);
+  refreshSavedPage("/admin/affiliates/payouts", keys);
 }
 
 async function affiliateName(code: string) {
@@ -179,4 +186,58 @@ export async function applyMetricChangeAction(formData: FormData) {
   const params = new URLSearchParams({ notice: "counts-updated" });
   if (code) params.set("code", code);
   redirect(`/admin/affiliates/accounts?${params.toString()}`);
+}
+
+function rightsBack(notice: string, formData: FormData, postId: string): never {
+  const params = new URLSearchParams({ notice });
+  if (/^[A-Za-z0-9]{8,40}$/.test(postId)) params.set("post", postId);
+  redirect(`${reviewPath(formData)}?${params.toString()}`);
+}
+
+export async function requestAdRightsAction(formData: FormData) {
+  await requireAdmin();
+  const postId = String(formData.get("id") ?? "");
+  let saved: { code: string } | null = null;
+  try {
+    saved = await requestAdRights({
+      postId,
+      amount: formData.get("amount"),
+      days: formData.get("days"),
+      note: formData.get("note"),
+    });
+  } catch (error) {
+    if (error instanceof AdRightsError) fail(`rights-${error.code}`, formData);
+    console.error("[affiliate] advertising rights request failed", error instanceof Error ? error.message : "unknown");
+    fail("rights-unavailable", formData);
+  }
+  await noteComplianceEvent({
+    actor: await actor(),
+    action: "deliverable-fee",
+    code: saved?.code ?? "",
+    detail: "Requested advertising rights for a live post.",
+  });
+  refresh(reviewPath(formData), saved?.code ?? "");
+  rightsBack("rights-requested", formData, postId);
+}
+
+export async function withdrawAdRightsAction(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("rightsId") ?? "");
+  const postId = String(formData.get("id") ?? "");
+  let saved: { code: string } | null = null;
+  try {
+    saved = await withdrawAdRights(id);
+  } catch (error) {
+    if (error instanceof AdRightsError) fail(`rights-${error.code}`, formData);
+    console.error("[affiliate] advertising rights withdraw failed", error instanceof Error ? error.message : "unknown");
+    fail("rights-unavailable", formData);
+  }
+  await noteComplianceEvent({
+    actor: await actor(),
+    action: "deliverable-fee",
+    code: saved?.code ?? "",
+    detail: "Withdrew an advertising rights request.",
+  });
+  refresh(reviewPath(formData), saved?.code ?? "");
+  rightsBack("rights-withdrawn", formData, postId);
 }

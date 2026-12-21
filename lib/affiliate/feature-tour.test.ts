@@ -23,9 +23,11 @@ test("an affiliate tour opens every content, stats, and payout subsection", () =
     assert.ok(steps.some((step) => step.href === "/affiliates/payouts" && step.section === section));
   }
   const earnings = steps.find((step) => step.key === "payouts-earnings");
-  assert.match(earnings?.body ?? "", /agreement, campaign, social, and website/);
+  assert.match(earnings?.body ?? "", /agreement, campaign, social, website, and advertising rights/);
   const orders = steps.find((step) => step.key === "stats-orders");
+  const social = steps.find((step) => step.key === "stats-social");
   assert.match(orders?.body ?? "", /tracking link and promo code/);
+  assert.match(social?.body ?? "", /Instagram, Facebook, TikTok, YouTube, and Snapchat/);
   assert.equal(/commission/i.test(orders?.body ?? ""), false);
 });
 
@@ -40,6 +42,9 @@ test("a sub admin omits admin-only routes and leaves that work with an Admin", (
   assert.match(sub.find((step) => step.key === "accounts")?.body ?? "", /Applications stay with an Admin/);
   assert.match(sub.find((step) => step.key === "payouts")?.body ?? "", /Approving and recording a payment stays with an Admin/);
   assert.match(sub.find((step) => step.key === "records")?.body ?? "", /Team and payment rates stay with an Admin/);
-  assert.match(admin.find((step) => step.key === "payouts")?.points.join(" ") ?? "", /agreement, campaign, social, and website/);
+  assert.match(admin.find((step) => step.key === "payouts")?.points.join(" ") ?? "", /agreement, campaign, social, website, and advertising rights/);
+  assert.match(admin.find((step) => step.key === "pending-posts")?.points.join(" ") ?? "", /Leave the note empty and the button says Approve/);
+  assert.match(admin.find((step) => step.key === "published")?.points.join(" ") ?? "", /Request advertising rights once the post is verified/);
+  assert.match(dashboardTourSteps("affiliate").find((step) => step.key === "my-posts")?.points.join(" ") ?? "", /Accept locks the fee and the days/);
   assert.equal(/lab\s+commission/i.test(admin.find((step) => step.key === "payouts")?.body ?? ""), false);
 });

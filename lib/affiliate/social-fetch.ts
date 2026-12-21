@@ -1,19 +1,26 @@
 import { facebookPostUrl, tiktokPostUrl } from "./post-format";
-import { SocialError, oauthTokenExpired, type FacebookPageSecret, type TikTokConnectionSecret, type YouTubeConnectionSecret } from "./social-store";
+import { SocialError, oauthTokenExpired, type FacebookPageSecret, type SnapchatConnectionSecret, type TikTokConnectionSecret, type YouTubeConnectionSecret } from "./social-store";
+import { snapchatPaidField } from "./ads-match";
 import { facebookLinkToken, type SocialPost } from "./social-match";
 
 const GRAPH = "https://graph.facebook.com/v21.0";
 const INSTAGRAM_GRAPH = "https://graph.instagram.com/v21.0";
 
 const FACEBOOK_COUNT_FIELDS = "shares,comments.summary(true).limit(0),reactions.limit(0).summary(true)";
-const FACEBOOK_POST_FIELDS = `id,message,description,message_tags,permalink_url,created_time,${FACEBOOK_COUNT_FIELDS}`;
-const FACEBOOK_PROFILE_FIELDS = `id,message,message_tags,permalink_url,created_time,${FACEBOOK_COUNT_FIELDS}`;
+// A post has no description field. Asking for it fails the whole read with Graph error 12.
+const FACEBOOK_POST_FIELDS = `id,message,message_tags,permalink_url,created_time,${FACEBOOK_COUNT_FIELDS}`;
+const FACEBOOK_PROFILE_FIELDS = FACEBOOK_POST_FIELDS;
+// A video has no shares or reactions field. Those counts sit on the post it was published as.
+const FACEBOOK_VIDEO_FIELDS = "id,description,permalink_url,created_time,post_id,comments.summary(true).limit(0)";
+// Insight names Graph accepted for this Page. Each returns a breakdown keyed by reaction or action.
+const FACEBOOK_REACTION_INSIGHTS = ["post_reactions_by_type_total", "post_video_likes_by_reaction_type"];
+const FACEBOOK_SHARE_INSIGHTS = ["post_activity_by_action_type", "post_video_social_actions"];
 
 export async function fetchFacebookVideos(page: FacebookPageSecret) {
   const posts = await graphList(
     `/${page.accountId}/videos`,
     page.accessToken,
-    `id,description,permalink_url,created_time,${FACEBOOK_COUNT_FIELDS}`,
+    FACEBOOK_VIDEO_FIELDS,
     "id,description,permalink_url,created_time,comments.summary(true).limit(0)",
   );
   return mapPool(posts, 4, (item) => facebookPost(page, item));
@@ -33,6 +40,11 @@ export async function facebookAccountIsProfile(page: FacebookPageSecret) {
   if (!body || typeof body !== "object" || !("error" in body)) return false;
   const error = (body as { error?: { code?: unknown; message?: unknown } }).error;
   return error?.code === 100 && typeof error.message === "string" && error.message.includes("published_posts");
+}
+
+export function publishedPostsProfileError(error: unknown) {
+  const detail = error instanceof SocialError && error.code === "unavailable" ? error.detail ?? "" : "";
+  return detail.startsWith("100 ") && detail.includes("published_posts");
 }
 
 export async function fetchFacebookPosts(page: FacebookPageSecret) {
@@ -76,6 +88,48 @@ export async function fetchYouTubePosts(connection: Pick<YouTubeConnectionSecret
     videos.push(...(await youtubeVideos(connection.accessToken, ids.slice(index, index + 50))));
   }
   return youtubeSocialPosts(videos, connection);
+}
+
+const SNAPCHAT_API = "https://businessapi.snapchat.com/v1/public_profiles";
+const SNAPCHAT_PAGE_CAP = 3;
+const SPOTLIGHT_STAT_FIELDS = "SPOTLIGHT_VIEWS,SPOTLIGHT_SHARES,SPOTLIGHT_FAVORITES,VIEWS,SHARES,REPLIES";
+const STORY_STAT_FIELDS = "STORY_VIEWS,VIEWS,SHARES,REPLIES,STORY_FAVORITES,FAVORITES";
+
+export type SnapchatAssetKind = "spotlight" | "story";
+
+export type SnapchatListedAsset = {
+  id: string;
+  kind: SnapchatAssetKind;
+  createdAt: string;
+  caption: string;
+};
+
+export async function fetchSnapchatPosts(connection: Pick<SnapchatConnectionSecret, "accountId" | "accountName" | "accessToken">) {
+  const spotlights = await listSnapchatAssets(connection.accessToken, connection.accountId, "spotlights");
+  const stories = await listSnapchatAssets(connection.accessToken, connection.accountId, "stories");
+  const spotlightStats = await snapchatProfileStats(connection.accessToken, connection.accountId, "SPOTLIGHT", SPOTLIGHT_STAT_FIELDS);
+  const storyStats = await snapchatProfileStats(connection.accessToken, connection.accountId, "STORY", STORY_STAT_FIELDS);
+  return snapchatSocialPosts([...spotlights, ...stories], new Map([...spotlightStats, ...storyStats]), connection);
+}
+
+export async function readSnapchatPost(
+  connection: Pick<SnapchatConnectionSecret, "accountId" | "accessToken">,
+  postUrl: string,
+  kind: SnapchatAssetKind,
+): Promise<(TrackedCounts & { paidViews: number | null }) | null> {
+  const id = snapchatAssetId(postUrl);
+  if (!id) return null;
+  const fields = kind === "spotlight" ? `${SPOTLIGHT_STAT_FIELDS},${snapchatPaidField("spotlight")}` : `${STORY_STAT_FIELDS},${snapchatPaidField("story")}`;
+  const collection = kind === "spotlight" ? "spotlights" : "stories";
+  const url = new URL(`${SNAPCHAT_API}/${encodeURIComponent(connection.accountId)}/${collection}/${encodeURIComponent(id)}/stats`);
+  url.searchParams.set("granularity", "LIFETIME");
+  url.searchParams.set("fields", fields);
+  const body = await snapchatJson(connection.accessToken, url);
+  if (!body) return null;
+  const stats = snapchatLifetimeStats(body);
+  const match = stats.get(id) ?? (stats.size === 1 ? [...stats.values()][0] : null);
+  if (!match) return null;
+  return { ...snapchatCounts(kind, match), paidViews: snapchatPaidCount(kind, match) };
 }
 
 export function youtubeSocialPosts(
@@ -225,16 +279,27 @@ export async function readYouTubeVideo(token: string, videoId: string): Promise<
 
 export async function readFacebookPost(page: FacebookPageSecret, postId: string) {
   if (!/^[0-9_]{5,128}$/.test(postId)) return null;
-  const url = new URL(`${GRAPH}/${postId}`);
-  url.searchParams.set("fields", FACEBOOK_POST_FIELDS);
+  const post = await facebookObject(postId, page.accessToken, FACEBOOK_POST_FIELDS);
+  if (post) return facebookPost(page, post, "post");
+  const video = await facebookObject(postId, page.accessToken, FACEBOOK_VIDEO_FIELDS);
+  if (!video) return null;
+  const parent = text(video.post_id);
+  const parentId = !parent || parent.includes("_") ? parent : `${page.accountId}_${parent}`;
+  const published = /^[0-9_]{5,128}$/.test(parentId) ? await facebookObject(parentId, page.accessToken, FACEBOOK_POST_FIELDS) : null;
+  return facebookPost(page, { ...video, reactions: published?.reactions, shares: published?.shares }, "video");
+}
+
+async function facebookObject(id: string, token: string, fields: string) {
+  const url = new URL(`${GRAPH}/${id}`);
+  url.searchParams.set("fields", fields);
   const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${page.accessToken}` },
+    headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(15000),
   });
   const body: unknown = await response.json().catch(() => null);
   if (oauthTokenExpired(body)) throw new SocialError("expired");
   if (!response.ok || !body || typeof body !== "object") return null;
-  return facebookPost(page, body as Record<string, unknown>);
+  return body as Record<string, unknown>;
 }
 
 export type CountedPost = SocialPost & { counts: TrackedCounts };
@@ -268,12 +333,17 @@ function facebookProfilePost(profile: { accountId: string; accountName: string }
   };
 }
 
-async function facebookPost(page: FacebookPageSecret, item: Record<string, unknown>): Promise<CountedPost | null> {
+/** `direct` marks a single read, which also asks insights for a reaction or share total the object left out. */
+async function facebookPost(page: FacebookPageSecret, item: Record<string, unknown>, direct?: "post" | "video"): Promise<CountedPost | null> {
   const id = text(item.id);
   if (!id) return null;
   const insights = await insightValues(id, page.accessToken, ["post_media_view", "post_total_media_view_unique"], ["post_impressions", "post_impressions_unique"]);
+  if (direct) await addFacebookEngagement(insights, item, id, page.accessToken, direct);
   const caption = text(item.message) || text(item.description);
   const counts = facebookTrackedCounts(item, insights);
+  // Facebook leaves shares off a Page post nobody has shared. Reactions come back only when the
+  // full field list, which asks for shares too, was answered, so their presence means no shares.
+  if (counts.shares == null && summaryCount(item.reactions) != null) counts.shares = 0;
   return {
     id,
     network: "facebook",
@@ -388,9 +458,9 @@ export function instagramTrackedCounts(item: { like_count?: unknown; comments_co
 
 export function facebookTrackedCounts(item: { reactions?: unknown; comments?: unknown; shares?: unknown }, insights: Map<string, number>): TrackedCounts {
   return {
-    likes: summaryCount(item.reactions),
+    likes: summaryCount(item.reactions) ?? mappedCount(insights, ...FACEBOOK_REACTION_INSIGHTS),
     comments: summaryCount(item.comments),
-    shares: nestedCount(item.shares),
+    shares: nestedCount(item.shares) ?? mappedCount(insights, ...FACEBOOK_SHARE_INSIGHTS),
     saves: null,
     reach: mappedCount(insights, "post_total_media_view_unique", "post_impressions_unique", "total_video_views_unique"),
     views: mappedCount(insights, "post_media_view", "post_video_views", "post_impressions", "fb_reels_total_plays", "total_video_views", "blue_reels_play_count"),
@@ -414,6 +484,207 @@ export function youtubeStatisticCounts(statistics: { viewCount?: unknown; likeCo
     likes: givenCount(statistics?.likeCount),
     comments: givenCount(statistics?.commentCount),
   };
+}
+
+export function snapchatListedAssets(kind: SnapchatAssetKind, body: unknown): SnapchatListedAsset[] {
+  if (!body || typeof body !== "object") return [];
+  const key = kind === "spotlight" ? "spotlights" : "stories";
+  const itemKey = kind === "spotlight" ? "spotlight" : "story";
+  const rows = (body as Record<string, unknown>)[key];
+  if (!Array.isArray(rows)) return [];
+  return rows.flatMap((row) => {
+    if (!row || typeof row !== "object") return [];
+    const asset = (row as Record<string, unknown>)[itemKey];
+    if (!asset || typeof asset !== "object") return [];
+    const item = asset as Record<string, unknown>;
+    const id = text(item.id);
+    if (!snapchatTokenOk(id)) return [];
+    const caption = [text(item.title), text(item.caption), text(item.description)].filter(Boolean).join("\n");
+    return [{ id, kind, createdAt: text(item.created_at), caption }];
+  });
+}
+
+export function snapchatLifetimeStats(body: unknown) {
+  const totals = new Map<string, Record<string, number>>();
+  if (!body || typeof body !== "object") return totals;
+  const assets = (body as Record<string, unknown>).assets;
+  if (!Array.isArray(assets)) return totals;
+  for (const asset of assets) {
+    if (!asset || typeof asset !== "object") continue;
+    const record = asset as Record<string, unknown>;
+    const id = text(record.asset_id ?? record.assetId);
+    if (!id) continue;
+    totals.set(id, { ...totals.get(id), ...snapchatFieldMap(record) });
+  }
+  return totals;
+}
+
+export function snapchatPaidCount(kind: SnapchatAssetKind, fields: Readonly<Record<string, number | null | undefined>>) {
+  return firstSnapchatCount(fields, [snapchatPaidField(kind)]);
+}
+
+export function snapchatCounts(kind: SnapchatAssetKind, fields: Readonly<Record<string, number | null | undefined>>): TrackedCounts {
+  const views = kind === "spotlight" ? ["SPOTLIGHT_VIEWS", "VIEWS"] : ["STORY_VIEWS", "VIEWS"];
+  const shares = kind === "spotlight" ? ["SPOTLIGHT_SHARES", "SHARES"] : ["SHARES"];
+  const likes = kind === "spotlight" ? ["SPOTLIGHT_FAVORITES", "FAVORITES"] : ["STORY_FAVORITES", "FAVORITES"];
+  return {
+    views: firstSnapchatCount(fields, views),
+    likes: firstSnapchatCount(fields, likes),
+    comments: firstSnapchatCount(fields, ["REPLIES"]),
+    shares: firstSnapchatCount(fields, shares),
+    saves: null,
+    reach: null,
+  };
+}
+
+export function snapchatAssetId(value: string) {
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    return null;
+  }
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  if (host !== "snapchat.com" && host !== "story.snapchat.com" && host !== "t.snapchat.com") return null;
+  const parts = url.pathname.split("/").filter(Boolean);
+  const spotlight = parts.indexOf("spotlight");
+  if (spotlight >= 0) return snapchatToken(parts[spotlight + 1]);
+  const highlight = parts.indexOf("highlight");
+  if (highlight >= 0) return snapchatToken(parts[highlight + 1]);
+  if (host === "story.snapchat.com" && parts[0] === "o") return snapchatToken(parts[1]);
+  if (parts[0] === "p") return snapchatToken(parts[1]);
+  if (parts[0]?.startsWith("@") && parts.length >= 2) return snapchatToken(parts[1]);
+  return null;
+}
+
+export function snapchatSocialPosts(
+  assets: readonly SnapchatListedAsset[],
+  stats: ReadonlyMap<string, Record<string, number>>,
+  connection: Pick<SnapchatConnectionSecret, "accountId" | "accountName">,
+) {
+  return assets.flatMap((asset) => {
+    const counts = snapchatCounts(asset.kind, stats.get(asset.id) ?? {});
+    const permalink = asset.kind === "spotlight" ? `https://www.snapchat.com/spotlight/${asset.id}` : `https://www.snapchat.com/p/${asset.id}`;
+    const post: SocialPost = {
+      id: asset.id,
+      network: "snapchat",
+      accountId: connection.accountId,
+      accountName: connection.accountName,
+      caption: asset.caption,
+      links: urlsIn(asset.caption),
+      permalink,
+      createdAt: asset.createdAt,
+      impressions: counts.views ?? 0,
+      reach: 0,
+      likes: counts.likes ?? 0,
+      comments: counts.comments ?? 0,
+      shares: counts.shares ?? 0,
+      saves: 0,
+    };
+    return [post];
+  });
+}
+
+function firstSnapchatCount(fields: Readonly<Record<string, number | null | undefined>>, keys: readonly string[]) {
+  for (const key of keys) {
+    if (Object.prototype.hasOwnProperty.call(fields, key)) return givenCount(fields[key]);
+  }
+  return null;
+}
+
+function snapchatToken(value: string | undefined) {
+  return value && snapchatTokenOk(value) ? value : null;
+}
+
+function snapchatTokenOk(value: string) {
+  return /^[A-Za-z0-9_-]{8,200}$/.test(value);
+}
+
+function snapchatFieldMap(asset: Record<string, unknown>) {
+  const timeseries = Array.isArray(asset.timeseries) ? asset.timeseries : [];
+  const fields: Record<string, number> = {};
+  for (const point of timeseries) {
+    if (!point || typeof point !== "object") continue;
+    const list = (point as Record<string, unknown>).fields;
+    if (!Array.isArray(list)) continue;
+    for (const entry of list) {
+      if (!entry || typeof entry !== "object") continue;
+      const row = entry as Record<string, unknown>;
+      const field = row.field && typeof row.field === "object" ? (row.field as Record<string, unknown>) : null;
+      const name = text(field?.field_name ?? field?.fieldName);
+      const value = snapchatStatValue(row.stats);
+      if (!name || value == null) continue;
+      fields[name] = value;
+    }
+  }
+  return fields;
+}
+
+function snapchatStatValue(stats: unknown) {
+  if (!Array.isArray(stats)) return null;
+  const preferred = stats.find((item) => {
+    if (!item || typeof item !== "object") return false;
+    const dimension = (item as Record<string, unknown>).dimension_breakdown ?? (item as Record<string, unknown>).dimensionBreakdown;
+    return dimension == null || dimension === "DEFAULT" || dimension === "";
+  });
+  const chosen = preferred ?? stats[0];
+  if (!chosen || typeof chosen !== "object") return null;
+  return givenCount((chosen as { value?: unknown }).value);
+}
+
+async function listSnapchatAssets(token: string, profileId: string, collection: "spotlights" | "stories") {
+  const kind: SnapchatAssetKind = collection === "spotlights" ? "spotlight" : "story";
+  const assets: SnapchatListedAsset[] = [];
+  let cursor = "";
+  for (let page = 0; page < SNAPCHAT_PAGE_CAP; page += 1) {
+    const url = new URL(`${SNAPCHAT_API}/${encodeURIComponent(profileId)}/${collection}`);
+    url.searchParams.set("limit", "50");
+    if (cursor) url.searchParams.set("cursor", cursor);
+    const body = await snapchatJson(token, url);
+    if (!body) break;
+    assets.push(...snapchatListedAssets(kind, body));
+    cursor = snapchatCursor(body);
+    if (!cursor) break;
+  }
+  return assets;
+}
+
+async function snapchatProfileStats(token: string, profileId: string, assetType: "SPOTLIGHT" | "STORY", fields: string) {
+  const totals = new Map<string, Record<string, number>>();
+  let cursor = "";
+  for (let page = 0; page < SNAPCHAT_PAGE_CAP; page += 1) {
+    const url = new URL(`${SNAPCHAT_API}/${encodeURIComponent(profileId)}/stats`);
+    url.searchParams.set("assetType", assetType);
+    url.searchParams.set("granularity", "LIFETIME");
+    url.searchParams.set("fields", fields);
+    url.searchParams.set("limit", "100");
+    if (cursor) url.searchParams.set("cursor", cursor);
+    const body = await snapchatJson(token, url);
+    if (!body) break;
+    for (const [id, values] of snapchatLifetimeStats(body)) totals.set(id, { ...totals.get(id), ...values });
+    cursor = snapchatCursor(body);
+    if (!cursor) break;
+  }
+  return totals;
+}
+
+function snapchatCursor(body: Record<string, unknown>) {
+  const paging = body.paging && typeof body.paging === "object" ? (body.paging as Record<string, unknown>) : null;
+  return text(paging?.next_page_id ?? paging?.nextPageId);
+}
+
+async function snapchatJson(token: string, url: URL) {
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(15000),
+  });
+  const body: unknown = await response.json().catch(() => null);
+  if (response.status === 401 || oauthTokenExpired(body)) throw new SocialError("expired");
+  if (response.status === 404) return null;
+  if (!response.ok || !body || typeof body !== "object") throw new SocialError("unavailable");
+  const record = body as Record<string, unknown>;
+  if (record.request_status === "ERROR") throw new SocialError("unavailable");
+  return record;
 }
 
 export async function fetchInstagramPosts(page: FacebookPageSecret) {
@@ -602,6 +873,16 @@ function tiktokPosts(videos: Record<string, unknown>[], connection: Pick<TikTokC
   });
 }
 
+function graphFailure(body: unknown, token: string) {
+  if (!body || typeof body !== "object" || !("error" in body)) return new SocialError("unavailable");
+  const error = (body as { error?: { code?: unknown; message?: unknown } }).error;
+  const code = error && (typeof error.code === "number" || typeof error.code === "string") ? String(error.code) : "";
+  let message = error && typeof error.message === "string" ? error.message : "";
+  if (token && message.includes(token)) message = "";
+  const detail = [code, message].filter(Boolean).join(" ");
+  return new SocialError("unavailable", detail || undefined);
+}
+
 async function graphList(path: string, token: string, fields: string, fallback?: string, host = GRAPH) {
   try {
     return await graphPages(path, token, fields, host);
@@ -624,7 +905,7 @@ async function graphPages(path: string, token: string, fields: string, host = GR
     });
     const body: unknown = await response.json().catch(() => null);
     if (oauthTokenExpired(body)) throw new SocialError("expired");
-    if (!response.ok || !body || typeof body !== "object") throw new SocialError("unavailable");
+    if (!response.ok || !body || typeof body !== "object") throw graphFailure(body, token);
     const data = "data" in body && Array.isArray(body.data) ? body.data : [];
     for (const item of data) {
       if (item && typeof item === "object") items.push(item as Record<string, unknown>);
@@ -671,14 +952,35 @@ async function profileInsightMap(token: string, item: Record<string, unknown>) {
   const insights = id
     ? await insightValues(id, token, ["post_media_view", "post_total_media_view_unique"], ["post_video_views", "post_impressions", "post_impressions_unique"])
     : new Map<string, number>();
-  if (mappedCount(insights, "post_media_view", "post_video_views", "post_impressions") != null) return insights;
   const videoId = profileVideoId(item) || id;
-  if (!videoId) return insights;
-  const video = await insightMap(videoId, token, ["fb_reels_total_plays", "total_video_views", "blue_reels_play_count", "total_video_views_unique", "post_impressions_unique"], GRAPH, "video_insights", "lifetime");
-  for (const [key, value] of video) {
-    if (!insights.has(key)) insights.set(key, value);
+  if (videoId && mappedCount(insights, "post_media_view", "post_video_views", "post_impressions") == null) {
+    const video = await insightMap(videoId, token, ["fb_reels_total_plays", "total_video_views", "blue_reels_play_count", "total_video_views_unique", "post_impressions_unique"], GRAPH, "video_insights", "lifetime");
+    for (const [key, value] of video) {
+      if (!insights.has(key)) insights.set(key, value);
+    }
+  }
+  if (summaryCount(item.reactions) == null) {
+    if (id) await addFacebookEngagement(insights, item, id, token, "post");
+    if (videoId) await addFacebookEngagement(insights, item, videoId, token, "video");
   }
   return insights;
+}
+
+/** Asks insights for the reaction or share total an object left out. One name per request, so a rejected name costs nothing else. */
+async function addFacebookEngagement(insights: Map<string, number>, item: { reactions?: unknown; shares?: unknown }, id: string, token: string, kind: "post" | "video") {
+  const index = kind === "video" ? 1 : 0;
+  const wanted: string[] = [];
+  if (summaryCount(item.reactions) == null && mappedCount(insights, ...FACEBOOK_REACTION_INSIGHTS) == null) wanted.push(FACEBOOK_REACTION_INSIGHTS[index]);
+  if (nestedCount(item.shares) == null && mappedCount(insights, ...FACEBOOK_SHARE_INSIGHTS) == null) wanted.push(FACEBOOK_SHARE_INSIGHTS[index]);
+  const found = await Promise.all(wanted.map((metric) =>
+    insightMap(id, token, [metric], GRAPH, kind === "video" ? "video_insights" : "insights", "lifetime").catch((error) => {
+      if (error instanceof SocialError) throw error;
+      return new Map<string, number>();
+    }),
+  ));
+  for (const map of found) {
+    for (const [key, value] of map) insights.set(key, value);
+  }
 }
 
 function profileVideoId(item: Record<string, unknown>) {
@@ -761,16 +1063,31 @@ export function givenCount(value: unknown): number | null {
 }
 
 /** Reads an insights row from either the lifetime values list or total_value. */
-export function insightValue(record: { values?: unknown; total_value?: unknown }): number | null {
+export function insightValue(record: { name?: unknown; values?: unknown; total_value?: unknown }): number | null {
+  const name = typeof record.name === "string" ? record.name : "";
   const total = record.total_value;
   if (total && typeof total === "object" && "value" in total) {
-    const parsed = givenCount((total as { value?: unknown }).value);
+    const parsed = insightCount(name, (total as { value?: unknown }).value);
     if (parsed != null) return parsed;
   }
   const list = Array.isArray(record.values) ? record.values : [];
   const latest = list.at(-1);
-  if (latest && typeof latest === "object" && "value" in latest) return givenCount((latest as { value?: unknown }).value);
+  if (latest && typeof latest === "object" && "value" in latest) return insightCount(name, (latest as { value?: unknown }).value);
   return null;
+}
+
+/** A plain number, or one total from a Facebook reaction or action breakdown. An empty breakdown stays missing. */
+function insightCount(name: string, value: unknown) {
+  const plain = givenCount(value);
+  if (plain != null || !value || typeof value !== "object" || Array.isArray(value)) return plain;
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (FACEBOOK_SHARE_INSIGHTS.includes(name)) {
+    const share = entries.find(([key]) => /^shares?$/i.test(key));
+    return share ? givenCount(share[1]) : null;
+  }
+  if (!FACEBOOK_REACTION_INSIGHTS.includes(name)) return null;
+  const counts = entries.flatMap(([, entry]) => givenCount(entry) ?? []);
+  return counts.length === 0 ? null : counts.reduce((sum, entry) => sum + entry, 0);
 }
 
 function count(value: unknown) {

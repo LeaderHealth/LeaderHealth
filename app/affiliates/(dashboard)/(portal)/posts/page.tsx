@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AgreementRequired } from "@/components/affiliate/AgreementRequired";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { PostsHub, type HubPost } from "@/components/affiliate/PostsHub";
+import { currentAdRights, loadAdRights, rightsDuration, type AdRights } from "@/lib/affiliate/ad-rights";
 import { deliverableDetail, deliverablePhase, deliverableStatusLabel, holdEndsAt } from "@/lib/affiliate/deliverable-flow";
 import { resolvedTrackingDays, viewPayCents } from "@/lib/affiliate/manual-checkpoint";
 import { loadDeliverablePayments, type DeliverablePayment } from "@/lib/affiliate/deliverable-payments";
@@ -11,7 +12,7 @@ import { standingViewRateCents } from "@/lib/affiliate/payment-rates";
 import { loadPaymentRates } from "@/lib/affiliate/payment-store";
 import { affiliateTrackingLink } from "@/lib/affiliate/link";
 import { postSourceLabel } from "@/lib/affiliate/offer-post";
-import { adminRequestLog, DISCLOSURE_LINE, instagramCheckCopy, instagramLinkChecks, liveHistoryLabel, loadContentSubmissions, manualReportDue, metricLinesForFormat, metricsOriginLabel, networkConnectedForPost, type ContentSubmission } from "@/lib/affiliate/post-review";
+import { adminRequestLog, DISCLOSURE_LINE, instagramCheckCopy, instagramLinkChecks, liveHistoryLabel, loadContentSubmissions, manualReportDue, metricLinesForFormat, metricsOriginLabel, networkConnectedForPost, snapchatMetricHint, snapchatPaidMetricLine, type ContentSubmission } from "@/lib/affiliate/post-review";
 import { formatPlatform } from "@/lib/affiliate/post-format";
 import { campaignContentKinds, campaignRequirementLine, campaignSlotPlan } from "@/lib/affiliate/affiliate-campaigns";
 import { affiliateCanAttachCampaign } from "@/lib/affiliate/campaign-record";
@@ -52,6 +53,9 @@ const postErrors: Record<string, string> = {
   month: "Choose a full month of this agreement that still has room for these posts.",
   requirement: "Choose a post that still needs to be filled in.",
   kind: "Choose a post type that still has room.",
+  "rights-missing": "That advertising rights request was not found.",
+  "rights-status": "That advertising rights request can no longer be changed that way.",
+  "rights-unavailable": "Advertising rights are unavailable right now.",
 };
 
 const notices: Record<string, string> = {
@@ -67,6 +71,8 @@ const notices: Record<string, string> = {
   counts: "Numbers saved.",
   change: "Change requested. A sub-admin or admin updates the numbers.",
   "change-cancelled": "Change request cancelled.",
+  "rights-accepted": "Advertising rights accepted. The amount is locked and waiting for approval.",
+  "rights-declined": "Advertising rights declined. The rest of this post’s pay is unchanged.",
 };
 
 function formatDay(value: string | null) {
@@ -158,9 +164,102 @@ function paymentCopy(post: ContentSubmission, payment: DeliverablePayment | unde
   };
 }
 
-function hubPost(post: ContentSubmission, accounts: SocialAccountView[], payment: DeliverablePayment | undefined, hidePerformancePay: boolean): HubPost {
+function rightsCopy(row: AdRights | null) {
+  if (!row) return null;
+  const payoutLabel = row.requestStatus === "requested"
+    ? "Nothing is owed until you accept. Declining leaves the rest of this post’s pay unchanged."
+    : row.requestStatus === "declined"
+      ? "You declined this. The rest of this post’s pay is unchanged."
+      : row.requestStatus === "withdrawn"
+        ? "This request was withdrawn. The rest of this post’s pay is unchanged."
+        : row.payoutStatus === "paid"
+          ? "Paid."
+          : row.payoutStatus === "approved"
+            ? "Approved, not sent."
+            : "Needs approval.";
+  return {
+    id: row.id,
+    amountLabel: formatCents(row.amountCents),
+    daysLabel: rightsDuration(row.days),
+    note: row.note,
+    requestStatus: row.requestStatus,
+    payoutLabel,
+  };
+}
+
+function sampleSnapchatPost(format: "snapchat_spotlight" | "snapchat_story"): ContentSubmission {
+  const story = format === "snapchat_story";
+  const now = new Date().toISOString();
+  return {
+    id: story ? "sample-snapchat-story" : "sample-snapchat-spotlight",
+    code: "",
+    caption: story ? "Sample Snapchat story" : "Sample Snapchat Spotlight",
+    filePath: "",
+    contentType: story ? "image/jpeg" : "video/mp4",
+    files: [],
+    slideCaptions: [],
+    format,
+    batchId: "",
+    campaign: "",
+    proposedPublishOn: "",
+    reviewedBy: "",
+    revisions: [],
+    adminRequests: [],
+    version: 1,
+    submittedAt: now,
+    contentStatus: "approved",
+    publicationStatus: "tracking_active",
+    reviewNote: "",
+    liveFixNote: "",
+    postUrl: story ? "https://www.snapchat.com/p/85812fe9-ab0b-41a0-9744-21cb9253b459" : "https://www.snapchat.com/spotlight/W7_EDlXWTBiXAEEniNoMPwAAY",
+    instagramMediaId: null,
+    tiktokVideoId: null,
+    verificationNote: "",
+    metricsCheckedAt: now,
+    createdAt: now,
+    reviewedAt: now,
+    publishedAt: now,
+    metricsSource: "automatic",
+    metricsRecordedAt: now,
+    manualReportEmailedAt: null,
+    metricChange: null,
+    agreedFeeCents: null,
+    viewRateCents: null,
+    engagementRateCents: null,
+    maxPayCents: null,
+    trackingDays: 30,
+    offerId: "",
+    agreementId: "",
+    agreementLabel: "",
+    postingMonth: "",
+    agreementSlot: null,
+    agreementPlatform: "Snapchat",
+    agreementPostType: story ? "Story" : "Spotlight",
+    offerKind: "",
+    offerBrief: "",
+    publishBy: "",
+    deliverableHoldStartedAt: null,
+    deliverableRecheckedAt: null,
+    deliverableForfeitedAt: null,
+    deliverableForfeitNote: "",
+    likes: 2,
+    comments: story ? 4 : 1,
+    shares: story ? 1 : 3,
+    saves: null,
+    reach: null,
+    views: story ? 12 : 40,
+    paidViews: story ? 0 : 9,
+  };
+}
+
+function withSnapchatPaidLine<T extends { label: string; value: string; hint?: string }>(lines: T[], format: ContentSubmission["format"], paidViews: number | null) {
+  const paid = snapchatPaidMetricLine(format, paidViews);
+  return paid ? [...lines, paid] : lines;
+}
+
+function hubPost(post: ContentSubmission, accounts: SocialAccountView[], payment: DeliverablePayment | undefined, hidePerformancePay: boolean, rights: AdRights[]): HubPost {
   const platform = formatPlatform(post.format);
-  const copy = instagramCheckCopy(post.publicationStatus, post.verificationNote, platform || "Instagram");
+  const copy = instagramCheckCopy(post.publicationStatus, post.verificationNote, platform || "Instagram", post.format);
   const files = post.files.length ? post.files : post.filePath ? [{ path: post.filePath, contentType: post.contentType }] : [];
   const captions = captionsForSlides(post, files.length);
   const connected = networkConnectedForPost(post.format, accounts);
@@ -201,7 +300,14 @@ function hubPost(post: ContentSubmission, accounts: SocialAccountView[], payment
     checks: instagramLinkChecks(post.publicationStatus, post.verificationNote, platform || "Instagram"),
     headline: copy.headline,
     detail: copy.detail,
-    metrics: post.publicationStatus === "tracking_active" ? metricLinesForFormat(post, post.format) : [],
+    metrics: post.publicationStatus === "tracking_active" ? withSnapchatPaidLine(metricLinesForFormat(post, post.format), post.format, post.paidViews) : [],
+    countHints: {
+      Views: snapchatMetricHint(post.format, "Views"),
+      Likes: snapchatMetricHint(post.format, "Likes"),
+      Comments: snapchatMetricHint(post.format, "Comments"),
+      Shares: snapchatMetricHint(post.format, "Shares"),
+      Saves: snapchatMetricHint(post.format, "Saves"),
+    },
     metricsNote: metricsOriginLabel(post.metricsSource, post.metricsRecordedAt),
     automaticMetrics: post.metricsSource === "automatic",
     counts: { views: post.views, likes: post.likes, comments: post.comments, shares: post.shares, saves: post.saves },
@@ -228,6 +334,7 @@ function hubPost(post: ContentSubmission, accounts: SocialAccountView[], payment
     agreementPlatform: post.agreementPlatform,
     agreementPostType: post.agreementPostType,
     ...paymentCopy(post, payment, hidePerformancePay),
+    adRights: rightsCopy(currentAdRights(rights, post.id)),
     trackingDays: resolvedTrackingDays(post.trackingDays),
   };
 }
@@ -235,7 +342,7 @@ function hubPost(post: ContentSubmission, accounts: SocialAccountView[], payment
 export default async function AffiliatePostsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; notice?: string; post?: string; compose?: string; campaign?: string; return?: string; slot?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string; post?: string; compose?: string; campaign?: string; return?: string; slot?: string; sample?: string }>;
 }) {
   const affiliate = await currentAffiliate();
   if (!affiliate) redirect("/affiliates");
@@ -246,6 +353,7 @@ export default async function AffiliatePostsPage({
   let posts: ContentSubmission[] = [];
   let accounts: SocialAccountView[] = [];
   let payments: DeliverablePayment[] = [];
+  let adRights: AdRights[] = [];
   let assignedCampaigns: string[] = [];
   let campaignBriefs: {
     name: string;
@@ -274,19 +382,21 @@ export default async function AffiliatePostsPage({
   let viewRate: Awaited<ReturnType<typeof loadPaymentRates>> | null = null;
   const performanceOff = new Set<string>();
   if (acknowledged) {
-    const [loadedPosts, loadedAccounts, loadedPayments, records, agreements, rates] = await Promise.all([
+    const [loadedPosts, loadedAccounts, loadedPayments, records, agreements, rates, loadedRights] = await Promise.all([
       memo(`submissions:${code}`, () => loadContentSubmissions(code)).catch(() => null),
       memo(`accounts:${code}`, () => loadSocialAccounts(code)).catch(() => null),
       memo(`payments:${code}`, () => loadDeliverablePayments(code)).catch(() => null),
       memo("campaign-records", () => loadMarketingCampaignRecords()).catch(() => null),
       memo(`agreements:${code}`, () => loadAffiliateAgreements(code)).catch(() => null),
       memo("payment-rates", () => loadPaymentRates().catch(() => null)),
+      memo(`ad-rights:${code}`, () => loadAdRights(code)).catch(() => [] as AdRights[]),
     ]);
     if (!loadedPosts || !loadedAccounts || !loadedPayments) postsUnavailable = true;
     else {
       posts = loadedPosts;
       accounts = loadedAccounts;
       payments = loadedPayments;
+      adRights = loadedRights;
     }
     viewRate = rates;
     if (records) {
@@ -319,7 +429,8 @@ export default async function AffiliatePostsPage({
     }
   }
   const paymentByPost = new Map(payments.map((payment) => [payment.postId, payment]));
-  const focusPostId = query.post ?? "";
+  const samples = query.sample === "snapchat" ? [sampleSnapchatPost("snapchat_spotlight"), sampleSnapchatPost("snapchat_story")] : [];
+  const focusPostId = query.post || (samples[0]?.id ?? "");
   const error = query.error ? (postErrors[query.error] ?? "") : "";
   const notice = notices[query.notice ?? ""] ?? "";
 
@@ -337,7 +448,7 @@ export default async function AffiliatePostsPage({
       {acknowledged && !postsUnavailable ? (
         <PostsHub
           key={query.compose === "1" ? "compose" : focusPostId || "hub"}
-          posts={posts.map((post) => hubPost(post, accounts, paymentByPost.get(post.id), Boolean(post.campaign.trim()) && performanceOff.has(post.campaign.trim().toLowerCase())))}
+          posts={[...samples, ...posts].map((post) => hubPost(post, accounts, paymentByPost.get(post.id), Boolean(post.campaign.trim()) && performanceOff.has(post.campaign.trim().toLowerCase()), adRights))}
           trackingUrl={affiliateTrackingLink(affiliate.code)}
           disclosureLine={DISCLOSURE_LINE}
           affiliateCode={affiliate.code}

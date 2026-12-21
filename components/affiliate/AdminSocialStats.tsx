@@ -34,6 +34,7 @@ const platforms = [
   ["facebook", "Facebook"],
   ["tiktok", "TikTok"],
   ["youtube", "YouTube"],
+  ["snapchat", "Snapchat"],
 ] as const;
 const selectedChip = "border-ink bg-ink text-white";
 const quietChip = "border-[#CDBDBA] bg-white text-ink";
@@ -70,6 +71,8 @@ export function AdminSocialStats({ today, posts }: { today: string; posts: Admin
   const previous = postsIn(posts, previousDays, platform) as AdminSocialPost[];
   const views = sumStored(current.map((post) => post.views));
   const previousViews = sumStored(previous.map((post) => post.views));
+  const paidViews = sumStored(current.map((post) => post.paidViews));
+  const previousPaidViews = sumStored(previous.map((post) => post.paidViews));
   const engagements = sum(current, postEngagement);
   const previousEngagements = sum(previous, postEngagement);
   const viewCount = views ?? 0;
@@ -77,10 +80,12 @@ export function AdminSocialStats({ today, posts }: { today: string; posts: Admin
   const rate = viewCount > 0 ? (engagements / viewCount) * 100 : 0;
   const previousRate = previousViewCount > 0 ? (previousEngagements / previousViewCount) * 100 : 0;
   const viewSeries = currentDays.map((day) => sumStored(current.filter((post) => post.postedOn === day).map((post) => post.views)) ?? 0);
+  const paidSeries = currentDays.map((day) => sumStored(current.filter((post) => post.postedOn === day).map((post) => post.paidViews)) ?? 0);
   const engagementSeries = currentDays.map((day) => sum(current.filter((post) => post.postedOn === day), postEngagement));
-  const viewMax = chartMax(viewSeries);
+  const viewMax = chartMax([...viewSeries, ...paidSeries]);
   const engagementMax = chartMax(engagementSeries);
   const viewLine = linePath(viewSeries, viewMax, 10, 190);
+  const paidLine = linePath(paidSeries, viewMax, 10, 190);
   const breakdown = [
     ["Likes", sumStored(current.map((post) => post.likes)), true],
     ["Comments", sumStored(current.map((post) => post.comments)), true],
@@ -112,8 +117,9 @@ export function AdminSocialStats({ today, posts }: { today: string; posts: Admin
         <DateRangeBar range={range} label={rangeLabel(bounds.start, bounds.end)} options={["this", "last", "90"]} onChange={setRange} />
       </div>
 
-      <section aria-label="Social media totals" className="grid grid-cols-2 gap-2.5 sm:gap-3.5 xl:grid-cols-4">
+      <section aria-label="Social media totals" className="grid grid-cols-2 gap-2.5 sm:gap-3.5 xl:grid-cols-5">
         <Tile label="Views" value={metricFigure(views) || "0"} detail={versus} current={viewCount} previous={previousViewCount} />
+        <Tile label="Paid views" value={paidViews == null ? "Not collected" : metricFigure(paidViews) || "0"} detail="From each affiliate’s ads account. Not used for social pay." current={paidViews ?? 0} previous={previousPaidViews ?? 0} compare={paidViews != null} />
         <Tile label="Engagements" value={compactCount(engagements)} detail="Likes, comments, shares, saves" current={engagements} previous={previousEngagements} />
         <Tile label="Engagement rate" value={`${rate.toFixed(1)}%`} detail="Engagements ÷ views" current={rate} previous={previousRate} points />
         <Tile label="Published posts" value={compactCount(current.length)} detail={versus} current={current.length} previous={previous.length} />
@@ -130,6 +136,7 @@ export function AdminSocialStats({ today, posts }: { today: string; posts: Admin
         </div>
         <div className="flex flex-wrap gap-5 text-sm text-[#4A3A37]">
           <span className="inline-flex items-center gap-2"><span className="h-[3px] w-[18px] rounded-sm bg-ink" />Views <b className="text-ink">{metricFigure(views) || "0"}</b></span>
+          <span className="inline-flex items-center gap-2"><span className="h-0 w-[18px] border-t-2 border-dotted border-[#1D6340]" />Paid views <b className="text-ink">{paidViews == null ? "Not collected" : metricFigure(paidViews) || "0"}</b></span>
           <span className="inline-flex items-center gap-2"><span className="h-0 w-[18px] border-t-2 border-dashed border-[#D9534A]" />Engagements <b className="text-ink">{compactCount(engagements)}</b></span>
         </div>
         <div className="flex gap-2.5">
@@ -139,12 +146,13 @@ export function AdminSocialStats({ today, posts }: { today: string; posts: Admin
             <span>0</span>
           </div>
           <div className="min-w-0 flex-1">
-            <svg role="img" aria-label={`Daily views and engagements, ${platform === "all" ? "all platforms" : platformLabel(platform)}`} viewBox="0 0 1000 200" preserveAspectRatio="none" className="block h-[200px] w-full overflow-visible">
+            <svg role="img" aria-label={`Daily views, paid views, and engagements, ${platform === "all" ? "Instagram, Facebook, TikTok, YouTube, and Snapchat" : platformLabel(platform)}`} viewBox="0 0 1000 200" preserveAspectRatio="none" className="block h-[200px] w-full overflow-visible">
               <line x1="0" y1="10" x2="1000" y2="10" stroke="#F0E8E6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
               <line x1="0" y1="100" x2="1000" y2="100" stroke="#F0E8E6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
               <line x1="0" y1="190" x2="1000" y2="190" stroke="#DCCFCC" strokeWidth="1" vectorEffect="non-scaling-stroke" />
               {viewLine ? <path d={`${viewLine} L1000 190 L0 190 Z`} fill="#33130F" fillOpacity="0.06" /> : null}
               {viewLine ? <path d={viewLine} fill="none" stroke="#33130F" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" /> : null}
+              <path d={paidLine} fill="none" stroke="#1D6340" strokeWidth="2.5" strokeLinejoin="round" strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
               <path d={linePath(engagementSeries, engagementMax, 10, 190)} fill="none" stroke="#D9534A" strokeWidth="2.5" strokeLinejoin="round" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
             </svg>
             <div className="flex justify-between pt-1.5 text-xs text-[#6B5A57]">
@@ -240,13 +248,13 @@ export function AdminSocialStats({ today, posts }: { today: string; posts: Admin
   );
 }
 
-function Tile({ label, value, detail, current, previous, points = false }: { label: string; value: string; detail: string; current: number; previous: number; points?: boolean }) {
+function Tile({ label, value, detail, current, previous, points = false, compare = true }: { label: string; value: string; detail: string; current: number; previous: number; points?: boolean; compare?: boolean }) {
   const delta = deltaLabel(current, previous, points);
   return (
     <div className="flex min-w-0 flex-col gap-1.5 rounded-[20px] bg-white p-3.5 sm:p-[18px]">
       <span className="text-sm text-[#4A3A37]">{label}</span>
       <span className="text-2xl font-medium tracking-tight sm:text-[30px]">{value}</span>
-      <span className={`self-start rounded-full px-2 py-0.5 text-[13px] font-semibold ${delta.up ? "bg-[#DDF0E4] text-[#1D6340]" : "bg-[#FBE3DF] text-[#9B2C1F]"}`}>{delta.text}</span>
+      {compare ? <span className={`self-start rounded-full px-2 py-0.5 text-[13px] font-semibold ${delta.up ? "bg-[#DDF0E4] text-[#1D6340]" : "bg-[#FBE3DF] text-[#9B2C1F]"}`}>{delta.text}</span> : null}
       <span className="text-[13px] text-[#6B5A57]">{detail}</span>
     </div>
   );

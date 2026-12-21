@@ -3,16 +3,30 @@
 import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { usePopupMotion } from "./usePopupMotion";
+import { useTourMediaPaused } from "./FeatureTour";
 
-export function MediaPreview({ src, media, className }: { src: string; media: "photo" | "video"; className: string }) {
+export function MediaPreview({
+  src,
+  media,
+  className,
+  preload = "metadata",
+  priority = false,
+}: {
+  src: string;
+  media: "photo" | "video";
+  className: string;
+  preload?: "none" | "metadata";
+  priority?: boolean;
+}) {
+  const paused = useTourMediaPaused();
   const [failed, setFailed] = useState(false);
-  if (failed) return <span className={`grid place-items-center bg-[#E8DEDC] text-[10px] text-brown ${className}`}>File</span>;
+  if (paused || failed) return <span className={`grid place-items-center bg-[#E8DEDC] text-[10px] text-brown ${className}`}>{failed ? "File" : ""}</span>;
   if (media === "video") {
-    return <video src={src} muted playsInline preload="metadata" onError={() => setFailed(true)} className={`pointer-events-none ${className}`} />;
+    return <video src={src} muted playsInline preload={preload} onError={() => setFailed(true)} className={`pointer-events-none ${className}`} />;
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt="" onError={() => setFailed(true)} className={className} />
+    <img src={src} alt="" fetchPriority={priority ? "high" : "low"} loading={priority ? "eager" : "lazy"} onError={() => setFailed(true)} className={className} />
   );
 }
 

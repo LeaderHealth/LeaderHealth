@@ -16,7 +16,7 @@ type MixRecord = {
   postMix?: readonly CampaignPostMixItem[];
 };
 
-const LEGACY_PLATFORMS = ["Instagram", "TikTok", "YouTube", "Facebook"];
+const LEGACY_PLATFORMS = ["Instagram", "TikTok", "YouTube", "Facebook", "Snapchat"];
 
 function orderedLegacyKinds<T extends { platform: string; type: string }>(kinds: readonly T[]) {
   return [...kinds].sort((left, right) => {
@@ -50,9 +50,13 @@ function legacyContentKinds(record: MixRecord): CampaignContentKind[] {
     if (platforms.includes("Facebook")) add("Facebook", "Image post", "facebook_post");
   }
   if (types.includes("Carousel")) add("Instagram", "Carousel", "instagram_post");
+  if (types.includes("Spotlight") && platforms.includes("Snapchat")) add("Snapchat", "Spotlight", "snapchat_spotlight");
   if (types.includes("Story")) {
-    const facebook = platforms.includes("Facebook") && !platforms.includes("Instagram");
-    add(facebook ? "Facebook" : "Instagram", "Story", facebook ? "facebook_story" : "instagram_story");
+    if (platforms.includes("Snapchat") && !platforms.includes("Instagram") && !platforms.includes("Facebook")) add("Snapchat", "Story", "snapchat_story");
+    else {
+      const facebook = platforms.includes("Facebook") && !platforms.includes("Instagram");
+      add(facebook ? "Facebook" : "Instagram", "Story", facebook ? "facebook_story" : "instagram_story");
+    }
   }
   if (kinds.length === 0) {
     const format = legacyUploadFormats(record)[0] ?? "instagram_reel";
@@ -81,11 +85,16 @@ function legacyUploadFormats(record: MixRecord): PostFormat[] {
   if (types.includes("Short") && (platforms.includes("YouTube") || platforms.length === 0)) add("youtube_short");
   if (types.includes("Post") && (platforms.includes("Facebook") || platforms.length === 0)) add("facebook_post");
   if (types.includes("Image post") || types.includes("Carousel")) add("instagram_post");
-  if (types.includes("Story")) add(platforms.includes("Facebook") && !platforms.includes("Instagram") ? "facebook_story" : "instagram_story");
+  if (types.includes("Spotlight") && platforms.includes("Snapchat")) add("snapchat_spotlight");
+  if (types.includes("Story")) {
+    if (platforms.includes("Snapchat") && !platforms.includes("Instagram") && !platforms.includes("Facebook")) add("snapchat_story");
+    else add(platforms.includes("Facebook") && !platforms.includes("Instagram") ? "facebook_story" : "instagram_story");
+  }
   if (formats.length === 0) {
     if (platforms.length === 1 && platforms[0] === "TikTok") add("tiktok");
     else if (platforms.length === 1 && platforms[0] === "Facebook") add("facebook_post");
     else if (platforms.length === 1 && platforms[0] === "YouTube") add("youtube_video");
+    else if (platforms.length === 1 && platforms[0] === "Snapchat") add("snapchat_spotlight");
     else add("instagram_reel");
   }
   return formats;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildPayoutItems, itemsInRange, labPayoutRows, needsApproval, payoutCents, payoutMonths, payoutPeriodTotals, payoutReceipts, type PayoutBoardPost } from "./payout-board";
+import { buildPayoutItems, itemsInRange, labPayoutRows, needsApproval, payoutCents, payoutMonths, payoutPeriodTotals, payoutReceipts, type PayoutBoardPost, type PayoutBoardRights } from "./payout-board";
 
 const today = "2026-11-17";
 
@@ -200,6 +200,59 @@ test("a campaign pays its fee once every required post is verified, and not per 
   assert.equal(postMonth?.campaign, 0);
   assert.equal(postMonth?.social, socialPost?.amountCents);
   for (const row of months) {
-    assert.equal(row.base + row.campaign + row.social + row.web, row.total);
+    assert.equal(row.base + row.campaign + row.social + row.rights + row.web, row.total);
   }
+});
+
+function rights(overrides: Partial<PayoutBoardRights> = {}): PayoutBoardRights {
+  return {
+    id: "rights0001",
+    caption: "Morning routine",
+    amountCents: 15000,
+    days: 30,
+    note: "",
+    requestStatus: "accepted",
+    payoutStatus: "review",
+    acceptedAt: "2026-12-14T15:00:00.000Z",
+    approvedAt: null,
+    paidAt: null,
+    paidCents: null,
+    reference: "",
+    ...overrides,
+  };
+}
+
+test("advertising rights add to the month without changing social pay or the campaign fee", () => {
+  const independent = buildPayoutItems({
+    today,
+    posts: [post({ views: 4000, viewRateCents: 200, engagementRateCents: 0, likes: 0 })],
+    payments: [],
+    websites: [],
+    rights: [rights()],
+  });
+  const social = independent.find((item) => item.kind === "social");
+  const line = independent.find((item) => item.kind === "rights");
+  assert.equal(social?.amountCents, 800);
+  assert.equal(line?.amountCents, 15000);
+  assert.equal(line?.terms, "30 days");
+  assert.equal(line?.status, "review");
+  assert.equal(line?.earnedOn, "2026-12-14");
+  const december = payoutPeriodTotals(independent).find((row) => row.period === "2026-12");
+  assert.equal(december?.rights, 15000);
+  assert.equal(december?.social, 0);
+  assert.equal((december?.base ?? 0) + (december?.campaign ?? 0) + (december?.social ?? 0) + (december?.rights ?? 0) + (december?.web ?? 0), december?.total);
+
+  const waiting = buildPayoutItems({
+    today,
+    posts: [post({ id: "camp", campaign: "Holiday check" })],
+    payments: [],
+    websites: [],
+    campaigns: [{ name: "Holiday check", requiredPosts: 2, verifiedPosts: 1, rateCents: 30000, earnedCents: 0, earnedOn: "", performance: true }],
+    rights: [rights({ id: "rights0002", caption: "Campaign reel" })],
+  });
+  assert.equal(waiting.some((item) => item.kind === "campaign"), false);
+  assert.equal(waiting.some((item) => item.kind === "social"), false);
+  assert.equal(waiting.find((item) => item.kind === "rights")?.amountCents, 15000);
+  assert.equal(buildPayoutItems({ today, posts: [], payments: [], websites: [], rights: [rights({ requestStatus: "requested", payoutStatus: null, acceptedAt: null })] }).length, 0);
+  assert.equal(buildPayoutItems({ today, posts: [], payments: [], websites: [], rights: [rights({ requestStatus: "declined", payoutStatus: null })] }).length, 0);
 });

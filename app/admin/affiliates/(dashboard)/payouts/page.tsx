@@ -26,7 +26,8 @@ import {
 import { memo } from "@/lib/affiliate/memo";
 import { AffiliateStoreError, loadAffiliateOverview, loadUncommissionedPendingOrders } from "@/lib/affiliate/store";
 import { adminHasFullAccess, adminSessionActor } from "@/lib/affiliate/session";
-import { approveDeliverablePaymentAction, adjustDeliverableAction, forfeitDeliverableAction, markDeliverablePaidAction, recheckDeliverableAction, reinstateDeliverableAction } from "../../actions";
+import { adRightsAmount, loadAdRights, rightsDuration, type AdRights } from "@/lib/affiliate/ad-rights";
+import { approveAdRightsAction, approveDeliverablePaymentAction, adjustDeliverableAction, forfeitDeliverableAction, markAdRightsPaidAction, markDeliverablePaidAction, recheckDeliverableAction, reinstateDeliverableAction } from "../../actions";
 import { approveAgreementPayoutAction, approveWebsitePayoutAction, markAgreementPayoutPaidAction, markWebsitePayoutPaidAction } from "../../payment-actions";
 import { campaignPerformanceUnlocked, campaignPayouts } from "@/lib/affiliate/campaign-list";
 import { loadMarketingCampaignRecords } from "@/lib/affiliate/roi-store";
@@ -58,6 +59,8 @@ const notices: Record<string, string> = {
   "deliverable-adjusted": "Bonus or clawback recorded.",
   "agreement-approved": "Monthly posting rate approved. Send the money, then record the payment.",
   "agreement-paid": "Monthly posting rate payment recorded.",
+  "rights-approved": "Advertising rights approved. Send the money, then record the payment.",
+  "rights-paid": "Advertising rights payment recorded.",
 };
 
 function bucketRank(status: PayoutTableStatus) {
@@ -97,8 +100,9 @@ function payoutMonthStatus(input: {
   monthPostCount: number;
   websiteStatus: "pending" | "approved" | "paid";
   postStatuses: DeliverableLine["status"][];
+  rightsStatuses: ("review" | "approved" | "paid")[];
 }): PayoutTableStatus | null {
-  if (input.totalCents === 0 && input.counts === 0 && input.monthPostCount === 0 && input.agreementStatus === "none" && input.campaignCents === 0) return null;
+  if (input.totalCents === 0 && input.counts === 0 && input.monthPostCount === 0 && input.agreementStatus === "none" && input.campaignCents === 0 && input.rightsStatuses.length === 0) return null;
   const buckets: PayoutTableStatus[] = [];
   if (input.websiteStatus === "paid") buckets.push("paid");
   else if (input.websiteStatus === "approved") buckets.push("approved");
@@ -111,6 +115,11 @@ function payoutMonthStatus(input: {
   for (const status of input.postStatuses) {
     const bucket = postBucket(status);
     if (bucket) buckets.push(bucket);
+  }
+  for (const status of input.rightsStatuses) {
+    if (status === "review") buckets.push("needs");
+    else if (status === "approved") buckets.push("approved");
+    else buckets.push("paid");
   }
   return [...buckets].sort((left, right) => bucketRank(left) - bucketRank(right))[0] ?? "paid";
 }
@@ -143,6 +152,38 @@ function postControl(line: DeliverableLine, paidOn: string, canPay: boolean) {
         action={markDeliverablePaidAction}
         label="Record payment"
         triggerClass={primaryClass}
+      />
+    );
+  }
+  return null;
+}
+
+function rightsControl(row: AdRights, affiliate: { code: string; name: string }, paidOn: string, emphasized: boolean) {
+  const label = `Advertising rights · ${rightsDuration(row.days)}`;
+  if (row.payoutStatus === "review") {
+    return (
+      <form action={approveAdRightsAction}>
+        <input type="hidden" name="code" value={affiliate.code} />
+        <input type="hidden" name="rightsId" value={row.id} />
+        <button type="submit" className={emphasized ? primaryClass : actionClass}>
+          Approve advertising rights {formatCents(row.amountCents)}
+        </button>
+      </form>
+    );
+  }
+  if (row.payoutStatus === "approved") {
+    return (
+      <MarkPaidButton
+        code={affiliate.code}
+        name={affiliate.name}
+        period={row.id}
+        rightsId={row.id}
+        amount={(row.amountCents / 100).toFixed(2)}
+        paidOn={paidOn}
+        monthLabel={label}
+        action={markAdRightsPaidAction}
+        label="Record payment"
+        triggerClass={emphasized ? primaryClass : undefined}
       />
     );
   }
@@ -266,6 +307,7 @@ export default async function AffiliatePayoutsPage({
   let agreements: Awaited<ReturnType<typeof loadAffiliateAgreements>> = [];
   let allAgreementPayouts: Awaited<ReturnType<typeof loadAllAgreementPayouts>> = [];
   let records: Awaited<ReturnType<typeof loadMarketingCampaignRecords>> = [];
+  let adRights: AdRights[] = [];
   let marketingError = "";
   const month = normalizePayoutPeriod(query.month) ?? currentPayoutPeriod();
   const bounds = checkoutMonthBounds(month);
@@ -279,6 +321,7 @@ export default async function AffiliatePayoutsPage({
     memo("agreements:all", () => loadAffiliateAgreements()),
     memo("agreement-payouts:all", () => loadAllAgreementPayouts()),
     memo("campaign-records", () => loadMarketingCampaignRecords()),
+    memo("ad-rights:all", () => loadAdRights()),
   ]);
   let pending: Awaited<ReturnType<typeof loadUncommissionedPendingOrders>> | null = null;
   try {
@@ -291,7 +334,7 @@ export default async function AffiliatePayoutsPage({
     const recorded: PayoutRecord[] = [];
     months = [...new Set([month, ...payoutMonths(overview.conversions, recorded)])].sort((left, right) => right.localeCompare(left));
     try {
-      const [loadedPosts, loadedPayments, loadedEvents, loadedWebsite, loadedAllWebsite, loadedRates, loadedAgreements, loadedAgreementPayouts, loadedRecords] = await detailPromise;
+      const [loadedPosts, loadedPayments, loadedEvents, loadedWebsite, loadedAllWebsite, loadedRates, loadedAgreements, loadedAgreementPayouts, loadedRecords, loadedRights] = await detailPromise;
       agreements = loadedAgreements;
       allAgreementPayouts = loadedAgreementPayouts;
       posts = loadedPosts;
@@ -301,6 +344,7 @@ export default async function AffiliatePayoutsPage({
       allWebsitePayouts = loadedAllWebsite;
       rates = loadedRates;
       records = loadedRecords;
+      adRights = loadedRights;
       const websitePeriods = rates ? payableWebsitePeriods(allEvents, rates, allWebsitePayouts) : allWebsitePayouts.map((row) => row.period);
       months = [...new Set([month, ...payoutMonths(overview.conversions, recorded, websitePeriods)])].sort((left, right) => right.localeCompare(left));
       const payoutsByCode = new Map<string, ReturnType<typeof campaignPayouts>>();
@@ -370,7 +414,9 @@ export default async function AffiliatePayoutsPage({
       socialNote: monthPosts.length === 1 ? monthPosts[0].label : monthPosts.length > 1 ? `${monthPosts.length} posts this month` : "Views and engagements this month",
       baseNote: monthly.status === "none" ? "No monthly posting rate this month" : `Posting rate ${formatCents(monthly.rateCents)} · ${monthly.verifiedPosts} of ${monthly.requiredPosts} posts verified`,
     });
-    const totalCents = marketingPay.socialAndBaseCents + website.amountCents + campaignCents;
+    const monthRights = adRights.filter((row) => row.code === code && row.requestStatus === "accepted" && row.payoutStatus && eventPeriod(row.acceptedAt ?? "") === period);
+    const rightsCents = monthRights.reduce((sum, row) => sum + adRightsAmount(row), 0);
+    const totalCents = marketingPay.socialAndBaseCents + website.amountCents + campaignCents + rightsCents;
     const status = payoutMonthStatus({
       period,
       currentPeriod,
@@ -381,13 +427,14 @@ export default async function AffiliatePayoutsPage({
       monthPostCount: monthPosts.length,
       websiteStatus: website.status,
       postStatuses: monthPosts.map((post) => post.status),
+      rightsStatuses: monthRights.flatMap((row) => (row.payoutStatus ? [row.payoutStatus] : [])),
     });
-    return { campaignCents, social, website, counts, monthly, monthPosts, totalCents, status, agreementSaved };
+    return { campaignCents, social, website, counts, monthly, monthPosts, monthRights, rightsCents, totalCents, status, agreementSaved };
   }
   const rows: PayoutTableRow[] = affiliates.flatMap((affiliate) => {
     const facts = factsFor(affiliate.code, month);
     if (!facts.status) return [];
-    const { campaignCents, social, website, counts, monthly, monthPosts, totalCents, status, agreementSaved } = facts;
+    const { campaignCents, social, website, counts, monthly, monthPosts, monthRights, rightsCents, totalCents, status, agreementSaved } = facts;
     const steps: string[] = [];
     if (canPay && website.status === "pending" && counts > 0) steps.push("website");
     if (canPay && website.status === "approved") steps.push("website-record");
@@ -396,11 +443,15 @@ export default async function AffiliatePayoutsPage({
     for (const post of monthPosts) {
       if (post.status === "pending" || post.status === "approved") steps.push(post.postId);
     }
+    for (const right of monthRights) {
+      if (right.payoutStatus === "review" || right.payoutStatus === "approved") steps.push(`rights:${right.id}`);
+    }
     const primary = steps[0] ?? "";
     const websiteSaved = websitePayouts.find((row) => row.code === affiliate.code) ?? null;
     const notes = paymentNotes([
       ...(agreementSaved?.status === "paid" ? [{ label: "Agreement", paidAt: agreementSaved.paidAt, reference: agreementSaved.reference }] : []),
       ...monthPosts.filter((post) => post.status === "paid").map((post) => ({ label: post.label || "Social", paidAt: post.paidAt, reference: post.reference })),
+      ...monthRights.filter((row) => row.payoutStatus === "paid").map((row) => ({ label: `Advertising rights · ${rightsDuration(row.days)}`, paidAt: row.paidAt, reference: row.reference })),
       ...(websiteSaved?.status === "paid" ? [{ label: "Website", paidAt: websiteSaved.paidAt, reference: websiteSaved.reference }] : []),
     ]);
     const openMonth = month === currentPeriod;
@@ -463,7 +514,9 @@ export default async function AffiliatePayoutsPage({
       />
     );
     const primaryPost = monthPosts.find((post) => post.postId === primary);
+    const primaryRights = monthRights.find((row) => primary === `rights:${row.id}`);
     const otherPosts = canPay ? monthPosts.filter((post) => post.postId !== primary && POST_ACTION_STATUSES.has(post.status)) : [];
+    const otherRights = canPay ? monthRights.filter((row) => `rights:${row.id}` !== primary && (row.payoutStatus === "review" || row.payoutStatus === "approved")) : [];
     const record =
       status === "approved" && canPay && primary === "website-record"
           ? { code: affiliate.code, name: affiliate.name, period: month, amountCents: website.amountCents, paidOn, action: markWebsitePayoutPaidAction }
@@ -471,7 +524,9 @@ export default async function AffiliatePayoutsPage({
             ? { code: affiliate.code, name: affiliate.name, period: month, amountCents: monthly.earnedCents, paidOn, action: markAgreementPayoutPaidAction }
             : status === "approved" && canPay && primaryPost?.status === "approved"
               ? { code: affiliate.code, name: affiliate.name, period: primaryPost.postId, postId: primaryPost.postId, amountCents: primaryPost.amountCents, paidOn, action: markDeliverablePaidAction }
-              : undefined;
+              : status === "approved" && canPay && primaryRights?.payoutStatus === "approved"
+                ? { code: affiliate.code, name: affiliate.name, period: primaryRights.id, rightsId: primaryRights.id, amountCents: adRightsAmount(primaryRights), paidOn, action: markAdRightsPaidAction }
+                : undefined;
     const action = record
       ? undefined
       : primary === "website"
@@ -482,9 +537,11 @@ export default async function AffiliatePayoutsPage({
               ? agreementApprove
               : primary === "agreement-record"
                 ? agreementRecord
-                : primaryPost
-                  ? postControl(primaryPost, paidOn, canPay)
-                  : undefined;
+                : primaryRights
+                  ? rightsControl(primaryRights, affiliate, paidOn, true)
+                  : primaryPost
+                    ? postControl(primaryPost, paidOn, canPay)
+                    : undefined;
     return [
       {
         key: affiliate.code,
@@ -492,6 +549,7 @@ export default async function AffiliatePayoutsPage({
         agreementCents: monthly.earnedCents,
         campaignCents,
         socialCents: social.socialCents + social.adjustmentCents,
+        rightsCents,
         websiteCents: website.amountCents,
         totalCents,
         status,
@@ -501,6 +559,7 @@ export default async function AffiliatePayoutsPage({
         record,
         extra:
           otherPosts.length > 0 ||
+          otherRights.length > 0 ||
           (primary !== "website" && steps.includes("website")) ||
           (primary !== "website-record" && steps.includes("website-record")) ||
           (primary !== "agreement" && steps.includes("agreement")) ||
@@ -512,6 +571,12 @@ export default async function AffiliatePayoutsPage({
                   <div className="mt-2">
                     <MarketingAction line={post} paidOn={paidOn} canPay={canPay} />
                   </div>
+                </div>
+              ))}
+              {otherRights.map((row) => (
+                <div key={row.id}>
+                  <p>Advertising rights · {rightsDuration(row.days)} · {formatCents(adRightsAmount(row))}</p>
+                  <div className="mt-2">{rightsControl(row, affiliate, paidOn, false)}</div>
                 </div>
               ))}
               {primary !== "website" && steps.includes("website") ? websiteApprove : null}
@@ -549,7 +614,7 @@ export default async function AffiliatePayoutsPage({
         <div className="min-w-[16rem] flex-1">
           <h2 className="text-[30px] font-medium">Payouts</h2>
           <p className="mt-1.5 max-w-xl text-[15px] text-[#4a3a37]">
-            {canPay ? "Totals include agreement, campaign, social, and website. Campaign fees wait in Needs approval. Approve, send the money, then record it here." : "Approving and recording a payment is limited to main admins and admins."}
+            {canPay ? "Totals include agreement, campaign, social, website, and advertising rights. Campaign fees wait in Needs approval. Approve, send the money, then record it here." : "Approving and recording a payment is limited to main admins and admins."}
           </p>
         </div>
         <PayoutMonthPicker

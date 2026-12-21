@@ -4,6 +4,7 @@ import Link from "next/link";
 import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useRegisterSectionJump } from "./section-jump";
 
 type Box = { x: number; y: number; w: number; h: number };
 
@@ -143,11 +144,13 @@ export function SlidingTabs({
   items,
   variant = "pills",
   fluid = false,
+  jump = false,
 }: {
   label: string;
   items: SlidingTabItem[];
   variant?: "pills" | "track" | "outline" | "segment";
   fluid?: boolean;
+  jump?: boolean;
 }) {
   const router = useRouter();
   const rootRef = useRef<HTMLElement>(null);
@@ -160,6 +163,7 @@ export function SlidingTabs({
   if (travel && active?.id === travel) setTravel(null);
   const shownId = travel ?? active?.id;
   const activeBox = shownId ? frames[shownId] : undefined;
+  useRegisterSectionJump(jump, label, items, shownId, rootRef);
 
   function follow(event: MouseEvent<HTMLAnchorElement>, item: SlidingTabItem) {
     if (!item.href || item.id === shownId) return;

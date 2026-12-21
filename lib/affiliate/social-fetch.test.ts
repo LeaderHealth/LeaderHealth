@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { selectTikTokUpdate, type SocialPost } from "./social-match";
-import { facebookTrackedCounts, fetchFacebookProfilePosts, givenCount, insightValue, instagramTrackedCounts, resolveFacebookWatchUrl, resolveTikTokVideoUrl, settledFacebookWatchUrl, settledTikTokVideoUrl, tiktokVideoCounts, trackedCounts, youtubeCommunityMatch, youtubeStatisticCounts } from "./social-fetch";
+import { facebookTrackedCounts, fetchFacebookProfilePosts, givenCount, insightValue, instagramTrackedCounts, readFacebookPost, resolveFacebookWatchUrl, resolveTikTokVideoUrl, settledFacebookWatchUrl, settledTikTokVideoUrl, snapchatAssetId, snapchatCounts, snapchatLifetimeStats, snapchatListedAssets, snapchatPaidCount, snapchatSocialPosts, tiktokVideoCounts, trackedCounts, youtubeCommunityMatch, youtubeStatisticCounts } from "./social-fetch";
 
 function landed(url: string, body = "") {
   const response = new Response(body, { status: 200 });
@@ -198,10 +198,152 @@ test("a professional Facebook profile is read from the user feed", async () => {
   }
 });
 
+test("snapchat maps views, shares, favorites, and story replies, and leaves saves uncollected", () => {
+  const spotlightId = "W7_EDlXWTBiXAEEniNoMPwAAYaWd5d21yeG92AX_7pp00AX_7ppwFAAAAAA";
+  const storyId = "85812fe9-ab0b-41a0-9744-21cb9253b459";
+  const listed = snapchatListedAssets("spotlight", {
+    spotlights: [{ spotlight: { id: spotlightId, title: "Leader Health", created_at: "2026-12-01T00:00:00.000Z" } }],
+  });
+  assert.equal(listed[0]?.id, spotlightId);
+  assert.equal(listed[0]?.caption, "Leader Health");
+  const stats = snapchatLifetimeStats({
+    assets: [{
+      asset_id: spotlightId,
+      timeseries: [{
+        fields: [
+          { field: { field_name: "SPOTLIGHT_VIEWS" }, stats: [{ dimension_breakdown: "DEFAULT", value: "40" }] },
+          { field: { field_name: "SPOTLIGHT_SHARES" }, stats: [{ value: "3" }] },
+          { field: { fieldName: "SPOTLIGHT_FAVORITES" }, stats: [{ dimensionBreakdown: "DEFAULT", value: "2" }] },
+          { field: { field_name: "REPLIES" }, stats: [{ value: "1" }] },
+          { field: { field_name: "SPOTLIGHT_PAID_VIEWS" }, stats: [{ dimension_breakdown: "DEFAULT", value: "9" }] },
+        ],
+      }],
+    }],
+  });
+  const counts = snapchatCounts("spotlight", stats.get(spotlightId) ?? {});
+  assert.equal(counts.views, 40);
+  assert.equal(snapchatPaidCount("spotlight", stats.get(spotlightId) ?? {}), 9);
+  assert.equal(snapchatPaidCount("story", { STORY_VIEWS: 9, SNAP_PAID_VIEWS: 0 }), 0);
+  assert.equal(snapchatPaidCount("story", { STORY_VIEWS: 9 }), null);
+  assert.equal(counts.shares, 3);
+  assert.equal(counts.likes, 2);
+  assert.equal(counts.comments, 1);
+  assert.equal(counts.saves, null);
+  const story = snapchatCounts("story", { STORY_VIEWS: 9, SHARES: 1, REPLIES: 4, STORY_FAVORITES: 0 });
+  assert.equal(story.views, 9);
+  assert.equal(story.comments, 4);
+  assert.equal(story.likes, 0);
+  assert.equal(story.saves, null);
+  const [post] = snapchatSocialPosts(listed, stats, { accountId: "profile-1", accountName: "Leader" });
+  assert.equal(post?.network, "snapchat");
+  assert.equal(post?.impressions, 40);
+  assert.equal(post?.permalink, `https://www.snapchat.com/spotlight/${spotlightId}`);
+  assert.equal(snapchatAssetId(post?.permalink ?? ""), spotlightId);
+  assert.equal(snapchatAssetId(`https://www.snapchat.com/@leader/spotlight/${spotlightId}`), spotlightId);
+  assert.equal(snapchatAssetId(`https://www.snapchat.com/@leader/${storyId}`), storyId);
+  assert.equal(snapchatAssetId("https://t.snapchat.com/AbC12345"), null);
+  assert.equal(snapchatAssetId("https://story.snapchat.com/s/leader"), null);
+});
+
 test("an insight total_value is read, and a row with neither number is left out", () => {
   assert.equal(insightValue({ total_value: { value: 9 } }), 9);
   assert.equal(insightValue({ total_value: { value: 0 } }), 0);
   assert.equal(insightValue({ values: [{ value: 4 }] }), 4);
   assert.equal(insightValue({}), null);
   assert.equal(insightValue({ total_value: { value: "no" }, values: [{ value: "no" }] }), null);
+});
+
+test("a Facebook insight fills likes and shares the object left out", () => {
+  const insights = new Map([["post_reactions_by_type_total", 5], ["post_activity_by_action_type", 2]]);
+  const filled = facebookTrackedCounts({}, insights);
+  assert.equal(filled.likes, 5);
+  assert.equal(filled.shares, 2);
+  assert.equal(filled.saves, null);
+
+  const reel = facebookTrackedCounts({}, new Map([["post_video_likes_by_reaction_type", 3], ["post_video_social_actions", 1]]));
+  assert.equal(reel.likes, 3);
+  assert.equal(reel.shares, 1);
+
+  const sent = facebookTrackedCounts({ reactions: { summary: { total_count: 0 } }, shares: { count: 0 } }, insights);
+  assert.equal(sent.likes, 0);
+  assert.equal(sent.shares, 0);
+
+  const viewsOnly = facebookTrackedCounts({}, new Map([["post_media_view", 10]]));
+  assert.equal(viewsOnly.likes, null);
+  assert.equal(viewsOnly.shares, null);
+  assert.equal(viewsOnly.views, 10);
+});
+
+test("a Facebook reaction breakdown is added up, and an empty breakdown stays missing", () => {
+  assert.equal(insightValue({ name: "post_reactions_by_type_total", values: [{ value: { like: 2, love: 1, wow: 0 } }] }), 3);
+  assert.equal(insightValue({ name: "post_video_likes_by_reaction_type", values: [{ value: { REACTION_LIKE: 4, REACTION_LOVE: 1 } }] }), 5);
+  assert.equal(insightValue({ name: "post_reactions_by_type_total", values: [{ value: {} }] }), null);
+  assert.equal(insightValue({ name: "post_activity_by_action_type", values: [{ value: { share: 4, like: 9 } }] }), 4);
+  assert.equal(insightValue({ name: "post_video_social_actions", values: [{ value: { SHARE: 1, COMMENT: 2 } }] }), 1);
+  assert.equal(insightValue({ name: "post_activity_by_action_type", values: [{ value: { like: 9 } }] }), null);
+  assert.equal(insightValue({ name: "post_activity_by_action_type", values: [{ value: {} }] }), null);
+  assert.equal(insightValue({ name: "post_clicks_by_type", values: [{ value: { other: 9 } }] }), null);
+});
+
+test("a Facebook post is read without a description field, and a video takes likes and shares from its post", async () => {
+  const page = { accountId: "1546", accountName: "Leader Page", accessToken: "token", instagramAccountId: null, instagramAccountName: null };
+  const original = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    const fields = url.searchParams.get("fields") ?? "";
+    const metric = url.searchParams.get("metric") ?? "";
+    const path = url.pathname.replace("/v21.0/", "");
+    if (path === "1546_222") {
+      if (fields.includes("description")) return Response.json({ error: { code: 12, message: "(#12) deprecated" } }, { status: 400 });
+      return Response.json({
+        id: "1546_222",
+        message: "Leader Health",
+        permalink_url: "https://www.facebook.com/reel/90000/",
+        created_time: "2026-12-16T00:00:00+0000",
+        comments: { summary: { total_count: 0 } },
+        reactions: { summary: { total_count: 0 } },
+      });
+    }
+    if (path === "90000") {
+      if (fields.includes("message")) return Response.json({ error: { code: 100, message: "(#100) Tried accessing nonexisting field (message)" } }, { status: 400 });
+      return Response.json({ id: "90000", description: "Leader Health", permalink_url: "/reel/90000/", post_id: "222", comments: { summary: { total_count: 1 } } });
+    }
+    if (path === "90001") {
+      if (fields.includes("message")) return Response.json({ error: { code: 100, message: "(#100) Tried accessing nonexisting field (message)" } }, { status: 400 });
+      return Response.json({ id: "90001", description: "Leader Health", permalink_url: "/reel/90001/", comments: { summary: { total_count: 0 } } });
+    }
+    if (path.endsWith("/video_insights")) {
+      const shared = path === "90000/video_insights" && metric === "post_video_social_actions";
+      return Response.json({ data: shared ? [{ name: metric, values: [{ value: { SHARE: 2, COMMENT: 1 } }] }] : [] });
+    }
+    if (path.endsWith("/insights")) {
+      if (metric.startsWith("post_media_view")) return Response.json({ data: [{ name: "post_media_view", values: [{ value: 10 }] }] });
+      return Response.json({ data: [{ name: metric, values: [{ value: {} }] }] });
+    }
+    return Response.json({ error: { code: 100, message: "unknown" } }, { status: 400 });
+  };
+  try {
+    const post = await readFacebookPost(page, "1546_222");
+    const counts = post ? trackedCounts(post) : null;
+    assert.equal(counts?.likes, 0);
+    assert.equal(counts?.comments, 0);
+    assert.equal(counts?.shares, 0);
+    assert.equal(counts?.views, 10);
+    assert.equal(counts?.saves, null);
+
+    const video = await readFacebookPost(page, "90000");
+    const videoCounts = video ? trackedCounts(video) : null;
+    assert.equal(video?.id, "90000");
+    assert.equal(videoCounts?.likes, 0);
+    assert.equal(videoCounts?.comments, 1);
+    assert.equal(videoCounts?.shares, 2);
+
+    const alone = await readFacebookPost(page, "90001");
+    const aloneCounts = alone ? trackedCounts(alone) : null;
+    assert.equal(aloneCounts?.comments, 0);
+    assert.equal(aloneCounts?.likes, null);
+    assert.equal(aloneCounts?.shares, null);
+  } finally {
+    globalThis.fetch = original;
+  }
 });
