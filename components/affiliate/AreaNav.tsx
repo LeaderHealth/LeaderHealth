@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, typ
 import { createPortal } from "react-dom";
 import { NavIcon, type NavIconName } from "./NavIcon";
 import { beginSectionSwitch } from "./SlidingTabs";
+import { useSectionJump, type SectionJumpItem } from "./section-jump";
 import { usePopupMotion } from "./usePopupMotion";
 
 export type AreaNavItem = {
@@ -139,6 +140,7 @@ function MenuSwitch({
   const floatMenuRef = useRef<HTMLDivElement>(null);
   const inlineShown = usePopupMotion(open, inlineMenuRef, { kind: "menu" });
   const floatShown = usePopupMotion(menu === "float", floatMenuRef, { kind: "menuUp" });
+  const sections = useSectionJump();
   const badges = items.reduce((sum, item) => sum + (item.badge ?? 0), 0);
   if (openPath !== pathname) {
     setOpenPath(pathname);
@@ -188,6 +190,7 @@ function MenuSwitch({
           ref={floatMenuRef}
           label={label}
           items={items}
+          sections={sections?.items}
           currentHref={current.href}
           onFollow={onFollow}
           onClose={() => setMenu(null)}
@@ -257,6 +260,7 @@ function MenuList({
   ref,
   label,
   items,
+  sections,
   currentHref,
   onFollow,
   onClose,
@@ -265,13 +269,23 @@ function MenuList({
   ref: RefObject<HTMLDivElement | null>;
   label: string;
   items: AreaNavItem[];
+  sections?: SectionJumpItem[];
   currentHref: string;
   onFollow: (event: MouseEvent<HTMLAnchorElement>, item: AreaNavItem) => void;
   onClose: () => void;
   className: string;
 }) {
+  const sectionChoices = (sections ?? []).filter((item) => item.href);
   return (
     <div ref={ref} role="listbox" aria-label={label} className={`flex flex-col gap-1 rounded-[24px] bg-white p-2 shadow-[0_14px_36px_-8px_rgba(43,24,21,0.28)] ring-1 ring-ink/10 ${className}`}>
+      {sectionChoices.length > 1 ? (
+        <>
+          {sectionChoices.map((item) => (
+            <SectionChoice key={item.id} item={item} onClose={onClose} />
+          ))}
+          <div role="separator" className="mx-2 my-1 h-px bg-[#E8DEDC]" />
+        </>
+      ) : null}
       {items.map((item) => {
         const selected = item.href === currentHref;
         const itemClass = `flex h-11 shrink-0 items-center justify-between gap-3 rounded-full px-4 text-sm font-medium ${focusRing} ${
@@ -312,5 +326,42 @@ function MenuList({
         );
       })}
     </div>
+  );
+}
+
+function SectionChoice({ item, onClose }: { item: SectionJumpItem; onClose: () => void }) {
+  const selected = item.current;
+  const itemClass = `flex h-11 shrink-0 items-center justify-between gap-3 rounded-full px-4 text-sm font-medium ${focusRing} ${
+    item.disabled ? "cursor-not-allowed text-brown" : selected ? "bg-ink text-white" : "text-ink hover:bg-background"
+  }`;
+  const content = (
+    <>
+      <span className="truncate">{item.label}</span>
+      {item.badge ? <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-white">{item.badge}</span> : null}
+    </>
+  );
+  if (item.disabled || !item.href) {
+    return (
+      <span role="option" aria-selected={selected} aria-disabled="true" title={item.hint} className={itemClass}>
+        {content}
+      </span>
+    );
+  }
+  return (
+    <Link
+      href={item.href}
+      prefetch
+      data-tour={item.tour}
+      role="option"
+      aria-selected={selected}
+      className={itemClass}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        beginSectionSwitch(item.href ?? "");
+        onClose();
+      }}
+    >
+      {content}
+    </Link>
   );
 }

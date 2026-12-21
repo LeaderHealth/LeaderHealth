@@ -4,6 +4,7 @@ import { normalizeAffiliateCode } from "./code";
 import {
   SocialError,
   oauthTokenExpired,
+  type AdsConnectionSecret,
   type FacebookPageSecret,
   type InstagramConnectionSecret,
   type SnapchatConnectionSecret,
@@ -41,6 +42,21 @@ export function snapchatConfigured() {
   return Boolean(process.env.SNAPCHAT_CLIENT_ID?.trim() && process.env.SNAPCHAT_CLIENT_SECRET?.trim());
 }
 
+export function metaAdsConfigured() {
+  const app = metaAdsApp();
+  return Boolean(app.id && app.secret);
+}
+
+export function tiktokAdsConfigured() {
+  const app = tiktokAdsApp();
+  return Boolean(app.id && app.secret);
+}
+
+export function googleAdsConfigured() {
+  const app = googleAdsApp();
+  return Boolean(app.id && app.secret);
+}
+
 export function metaRedirectUri() {
   return absoluteUrl("/api/affiliate/social/meta/callback");
 }
@@ -62,7 +78,7 @@ export function snapchatRedirectUri() {
   return absoluteUrl("/api/affiliate/social/snapchat/callback");
 }
 
-export function signSocialState(input: { code: string; network: "facebook" | "instagram" | "tiktok" | "youtube" | "snapchat"; profile?: boolean; now?: number }) {
+export function signSocialState(input: { code: string; network: "facebook" | "instagram" | "tiktok" | "youtube" | "snapchat" | "meta-ads" | "tiktok-ads" | "google-ads"; profile?: boolean; now?: number }) {
   const code = normalizeAffiliateCode(input.code);
   const secret = sessionSecret();
   if (!code || !secret) return null;
@@ -86,7 +102,7 @@ export function readSocialState(value: string, now = Date.now()) {
   try {
     const parsed = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { code?: unknown; network?: unknown; exp?: unknown; profile?: unknown };
     const code = normalizeAffiliateCode(parsed.code);
-    const network = parsed.network === "facebook" || parsed.network === "instagram" || parsed.network === "tiktok" || parsed.network === "youtube" || parsed.network === "snapchat" ? parsed.network : null;
+    const network = parsed.network === "facebook" || parsed.network === "instagram" || parsed.network === "tiktok" || parsed.network === "youtube" || parsed.network === "snapchat" || parsed.network === "meta-ads" || parsed.network === "tiktok-ads" || parsed.network === "google-ads" ? parsed.network : null;
     if (!code || !network || typeof parsed.exp !== "number" || parsed.exp < now) return null;
     const result: { code: string; network: typeof network; profile?: true } = { code, network };
     if (parsed.profile === true) result.profile = true;
@@ -348,6 +364,16 @@ export async function exchangeYouTubeCode(oauthCode: string): Promise<Omit<YouTu
   };
 }
 
+export async function refreshSnapchatToken(refreshToken: string) {
+  if (!snapchatConfigured()) throw new SocialError("setup");
+  return snapchatToken({
+    grant_type: "refresh_token",
+    client_id: env("SNAPCHAT_CLIENT_ID"),
+    client_secret: env("SNAPCHAT_CLIENT_SECRET"),
+    refresh_token: refreshToken,
+  });
+}
+
 export async function refreshYouTubeToken(refreshToken: string) {
   if (!youtubeConfigured()) throw new SocialError("setup");
   return googleToken({
@@ -601,6 +627,239 @@ async function readJson(url: string | URL, token?: string) {
   if (oauthTokenExpired(body)) throw new SocialError("expired");
   if (!response.ok || !body || typeof body !== "object") throw new SocialError("unavailable");
   return body as Record<string, unknown> & { data?: unknown; paging?: { next?: unknown } };
+}
+
+const GOOGLE_ADS = "https://googleads.googleapis.com/v21";
+const TIKTOK_ADS = "https://business-api.tiktok.com/open_api/v1.3";
+
+function metaAdsApp() {
+  return {
+    id: env("META_ADS_APP_ID") || env("FACEBOOK_APP_ID"),
+    secret: env("META_ADS_APP_SECRET") || env("FACEBOOK_APP_SECRET"),
+  };
+}
+
+function tiktokAdsApp() {
+  return {
+    id: env("TIKTOK_ADS_APP_ID") || env("TIKTOK_CLIENT_KEY"),
+    secret: env("TIKTOK_ADS_SECRET") || env("TIKTOK_CLIENT_SECRET"),
+  };
+}
+
+function googleAdsApp() {
+  return {
+    id: env("GOOGLE_ADS_CLIENT_ID") || env("GOOGLE_CLIENT_ID"),
+    secret: env("GOOGLE_ADS_CLIENT_SECRET") || env("GOOGLE_CLIENT_SECRET"),
+  };
+}
+
+export function metaAdsAuthorizeUrl(state: string) {
+  const url = new URL("https://www.facebook.com/v21.0/dialog/oauth");
+  url.searchParams.set("client_id", metaAdsApp().id);
+  url.searchParams.set("redirect_uri", absoluteUrl("/api/affiliate/social/meta-ads/callback"));
+  url.searchParams.set("state", state);
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("scope", "ads_read");
+  return url.toString();
+}
+
+export function tiktokAdsAuthorizeUrl(state: string) {
+  const url = new URL("https://ads.tiktok.com/marketing_api/auth");
+  url.searchParams.set("app_id", tiktokAdsApp().id);
+  url.searchParams.set("redirect_uri", absoluteUrl("/api/affiliate/social/tiktok-ads/callback"));
+  url.searchParams.set("state", state);
+  return url.toString();
+}
+
+export function googleAdsAuthorizeUrl(state: string) {
+  const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  url.searchParams.set("client_id", googleAdsApp().id);
+  url.searchParams.set("redirect_uri", absoluteUrl("/api/affiliate/social/google-ads/callback"));
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("scope", "https://www.googleapis.com/auth/adwords");
+  url.searchParams.set("access_type", "offline");
+  url.searchParams.set("prompt", "consent");
+  url.searchParams.set("state", state);
+  return url.toString();
+}
+
+export async function exchangeMetaAdsCode(oauthCode: string): Promise<Omit<AdsConnectionSecret, "code">> {
+  if (!metaAdsConfigured()) throw new SocialError("setup");
+  const app = metaAdsApp();
+  const shortToken = await metaAccessToken({
+    client_id: app.id,
+    client_secret: app.secret,
+    redirect_uri: absoluteUrl("/api/affiliate/social/meta-ads/callback"),
+    code: oauthCode,
+  });
+  const durable = await metaAccessToken({
+    grant_type: "fb_exchange_token",
+    client_id: app.id,
+    client_secret: app.secret,
+    fb_exchange_token: shortToken.accessToken,
+  });
+  const account = await metaAdAccount(durable.accessToken);
+  if (!account) throw new SocialError("unavailable");
+  return {
+    network: "meta",
+    accountId: account.accountId,
+    accountName: account.accountName,
+    accessToken: durable.accessToken,
+    refreshToken: "",
+    expiresAt: durable.expiresAt,
+  };
+}
+
+export async function exchangeTikTokAdsCode(oauthCode: string): Promise<Omit<AdsConnectionSecret, "code">> {
+  if (!tiktokAdsConfigured()) throw new SocialError("setup");
+  const app = tiktokAdsApp();
+  const token = await tiktokAdsToken({ app_id: app.id, secret: app.secret, auth_code: oauthCode });
+  return token;
+}
+
+export async function refreshTikTokAdsToken(refreshToken: string) {
+  if (!tiktokAdsConfigured()) throw new SocialError("setup");
+  const app = tiktokAdsApp();
+  const token = await tiktokAdsToken({ app_id: app.id, secret: app.secret, grant_type: "refresh_token", refresh_token: refreshToken });
+  return { accessToken: token.accessToken, refreshToken: token.refreshToken, expiresAt: token.expiresAt };
+}
+
+export async function exchangeGoogleAdsCode(oauthCode: string): Promise<Omit<AdsConnectionSecret, "code">> {
+  if (!googleAdsConfigured()) throw new SocialError("setup");
+  const app = googleAdsApp();
+  const token = await googleToken({
+    code: oauthCode,
+    client_id: app.id,
+    client_secret: app.secret,
+    redirect_uri: absoluteUrl("/api/affiliate/social/google-ads/callback"),
+    grant_type: "authorization_code",
+  });
+  const account = await googleAdsCustomer(token.accessToken);
+  if (!account) throw new SocialError("unavailable");
+  return {
+    network: "google",
+    accountId: account.accountId,
+    accountName: account.accountName,
+    accessToken: token.accessToken,
+    refreshToken: token.refreshToken,
+    expiresAt: token.expiresAt,
+  };
+}
+
+export async function refreshGoogleAdsToken(refreshToken: string) {
+  if (!googleAdsConfigured()) throw new SocialError("setup");
+  const app = googleAdsApp();
+  return googleToken({
+    client_id: app.id,
+    client_secret: app.secret,
+    grant_type: "refresh_token",
+    refresh_token: refreshToken,
+  });
+}
+
+async function metaAdAccount(token: string) {
+  const url = new URL(`${GRAPH}/me/adaccounts`);
+  url.searchParams.set("fields", "id,name");
+  url.searchParams.set("limit", "25");
+  const body = await readJson(url, token);
+  const data = Array.isArray(body.data) ? body.data : [];
+  for (const item of data) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    const accountId = asAccountId(record.id);
+    if (!accountId) continue;
+    return { accountId, accountName: label(record.name) ?? accountId };
+  }
+  return null;
+}
+
+async function tiktokAdsToken(params: Record<string, string>): Promise<Omit<AdsConnectionSecret, "code">> {
+  const refresh = params.grant_type === "refresh_token";
+  const response = await fetch(`${TIKTOK_ADS}/oauth2/${refresh ? "refresh_token" : "access_token"}/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+    signal: AbortSignal.timeout(15000),
+  });
+  const body = await response.json().catch(() => null);
+  if (oauthTokenExpired(body)) throw new SocialError("expired");
+  if (!response.ok || !body || typeof body !== "object") throw new SocialError("unavailable");
+  const record = body as Record<string, unknown>;
+  if (record.code !== 0 && record.code !== "0" && record.code !== undefined) throw new SocialError("unavailable");
+  const data = record.data && typeof record.data === "object" ? (record.data as Record<string, unknown>) : record;
+  const accessToken = typeof data.access_token === "string" ? data.access_token : "";
+  const advertiserIds = Array.isArray(data.advertiser_ids) ? data.advertiser_ids : [];
+  const accountId = asAccountId(typeof advertiserIds[0] === "string" || typeof advertiserIds[0] === "number" ? String(advertiserIds[0]) : data.advertiser_id);
+  if (!accessToken || (!refresh && !accountId)) throw new SocialError("unavailable");
+  const expiresIn = typeof data.expires_in === "number" ? data.expires_in : 0;
+  const accountName = accountId ? await tiktokAdvertiserName(accessToken, accountId) : accountId;
+  return {
+    network: "tiktok",
+    accountId: accountId ?? "",
+    accountName: accountName ?? accountId ?? "",
+    accessToken,
+    refreshToken: typeof data.refresh_token === "string" ? data.refresh_token : "",
+    expiresAt: expiresIn > 0 ? new Date(Date.now() + expiresIn * 1000).toISOString() : null,
+  };
+}
+
+async function tiktokAdvertiserName(token: string, accountId: string) {
+  try {
+    const url = new URL(`${TIKTOK_ADS}/advertiser/info/`);
+    url.searchParams.set("advertiser_ids", JSON.stringify([accountId]));
+    const response = await fetch(url, { headers: { "Access-Token": token }, signal: AbortSignal.timeout(15000) });
+    const body = await response.json().catch(() => null);
+    const list = body && typeof body === "object" && "data" in body && body.data && typeof body.data === "object" && "list" in body.data && Array.isArray(body.data.list) ? body.data.list : [];
+    const first = list[0];
+    if (!first || typeof first !== "object") return accountId;
+    return label((first as Record<string, unknown>).name) ?? accountId;
+  } catch {
+    return accountId;
+  }
+}
+
+async function googleAdsCustomer(token: string) {
+  if (!env("GOOGLE_ADS_DEVELOPER_TOKEN")) throw new SocialError("setup");
+  const response = await fetch(`${GOOGLE_ADS}/customers:listAccessibleCustomers`, {
+    headers: { Authorization: `Bearer ${token}`, "developer-token": env("GOOGLE_ADS_DEVELOPER_TOKEN") },
+    signal: AbortSignal.timeout(15000),
+  });
+  const body = await response.json().catch(() => null);
+  if (oauthTokenExpired(body)) throw new SocialError("expired");
+  if (!response.ok || !body || typeof body !== "object") throw new SocialError("unavailable");
+  const names = Array.isArray((body as { resourceNames?: unknown }).resourceNames) ? (body as { resourceNames: unknown[] }).resourceNames : [];
+  const resource = names.find((item) => typeof item === "string" && /^customers\/\d{1,20}$/.test(item));
+  if (typeof resource !== "string") return null;
+  const accountId = asAccountId(resource.slice("customers/".length));
+  if (!accountId) return null;
+  const accountName = await googleAdsCustomerName(token, accountId);
+  return { accountId, accountName: accountName ?? accountId };
+}
+
+async function googleAdsCustomerName(token: string, accountId: string) {
+  try {
+    const response = await fetch(`${GOOGLE_ADS}/customers/${accountId}/googleAds:searchStream`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "developer-token": env("GOOGLE_ADS_DEVELOPER_TOKEN"),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ query: "SELECT customer.descriptive_name FROM customer LIMIT 1" }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const body = await response.json().catch(() => null);
+    const batches = Array.isArray(body) ? body : [];
+    for (const batch of batches) {
+      if (!batch || typeof batch !== "object" || !("results" in batch) || !Array.isArray(batch.results)) continue;
+      const first = batch.results[0];
+      if (!first || typeof first !== "object" || !("customer" in first) || !first.customer || typeof first.customer !== "object") continue;
+      return label((first.customer as Record<string, unknown>).descriptiveName) ?? accountId;
+    }
+  } catch {
+    return accountId;
+  }
+  return accountId;
 }
 
 function sessionSecret() {

@@ -1,12 +1,13 @@
 export type StatsBoardPost = {
   id: string;
   title: string;
-  platform: "instagram" | "facebook" | "tiktok" | "youtube" | "other";
+  platform: "instagram" | "facebook" | "tiktok" | "youtube" | "snapchat" | "other";
   kind: string;
   campaign: string;
   agreementLabel: string;
   postedOn: string;
   views: number | null;
+  paidViews: number | null;
   likes: number | null;
   comments: number | null;
   shares: number | null;
@@ -36,7 +37,7 @@ export type SalePeriodRefs = {
 };
 
 export type BoardRange = "7" | "30" | "90" | "custom";
-export type BoardPlatform = "all" | "instagram" | "facebook" | "tiktok" | "youtube";
+export type BoardPlatform = "all" | "instagram" | "facebook" | "tiktok" | "youtube" | "snapchat";
 export type BoardPostFilter = "all" | "campaign" | "independent";
 
 const CUSTOM_LENGTHS = [7, 14, 21, 45, 60, 90];
@@ -197,6 +198,7 @@ export function boardPlatform(format: string | null, postUrl: string | null): St
   if (format === "instagram_post" || format === "instagram_reel" || format === "instagram_story") return "instagram";
   if (format === "facebook_post" || format === "facebook_reel" || format === "facebook_video" || format === "facebook_story") return "facebook";
   if (format === "youtube_short" || format === "youtube_video" || format === "youtube_post") return "youtube";
+  if (format === "snapchat_spotlight" || format === "snapchat_story") return "snapchat";
   const host = (() => {
     try {
       return new URL(postUrl ?? "").hostname.toLowerCase().replace(/^www\./, "");
@@ -208,6 +210,7 @@ export function boardPlatform(format: string | null, postUrl: string | null): St
   if (host.endsWith("instagram.com")) return "instagram";
   if (host.endsWith("facebook.com") || host === "fb.com" || host === "fb.watch") return "facebook";
   if (host.endsWith("youtube.com") || host === "youtu.be") return "youtube";
+  if (host.endsWith("snapchat.com")) return "snapchat";
   return "other";
 }
 

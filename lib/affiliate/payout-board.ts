@@ -3,7 +3,7 @@ import { deliverablePhase, type DeliverableLineStatus } from "./deliverable-flow
 import { formatCents } from "./format";
 import { resolvedTrackingDays, socialPayCents } from "./manual-checkpoint";
 
-export type PayoutBoardKind = "base" | "campaign" | "social" | "web";
+export type PayoutBoardKind = "base" | "campaign" | "social" | "rights" | "web";
 
 export type PayoutBoardCampaign = {
   name: string;
@@ -86,6 +86,7 @@ export const PAYOUT_KINDS: Record<PayoutBoardKind, { label: string; color: strin
   base: { label: "Agreement", color: "#33130F", detail: "Monthly posting rate" },
   campaign: { label: "Campaign", color: "#6B4F4A", detail: "Paid once every required post is verified" },
   social: { label: "Social performance", color: "#A8706A", detail: "Views and engagement" },
+  rights: { label: "Advertising rights", color: "#2F6B4F", detail: "Fee for using the post in ads" },
   web: { label: "Website performance", color: "#E33D4D", detail: "Clicks and page views" },
 };
 
@@ -96,7 +97,7 @@ export const PAYOUT_STATUSES: Record<PayoutBoardStatus, { label: string; backgro
   hold: { label: "On hold", background: "#FBE3DF", color: "#9B2C1F" },
 };
 
-const KIND_ORDER: PayoutBoardKind[] = ["base", "campaign", "social", "web"];
+const KIND_ORDER: PayoutBoardKind[] = ["base", "campaign", "social", "rights", "web"];
 
 export function payoutDay(value: string | null | undefined) {
   if (!value) return "";
@@ -340,6 +341,45 @@ export function labPayoutRows(rows: PayoutLabInput[], today: string) {
   return { items: [] as PayoutBoardItem[], periods: [] as PayoutLabPeriod[] };
 }
 
+export type PayoutBoardRights = {
+  id: string;
+  caption: string;
+  amountCents: number;
+  days: number;
+  note: string;
+  requestStatus: "requested" | "accepted" | "declined" | "withdrawn";
+  payoutStatus: "review" | "approved" | "paid" | null;
+  acceptedAt: string | null;
+  approvedAt: string | null;
+  paidAt: string | null;
+  paidCents: number | null;
+  reference: string;
+};
+
+function rightsItem(row: PayoutBoardRights): PayoutBoardItem | null {
+  if (row.requestStatus !== "accepted" || !row.payoutStatus) return null;
+  const earnedOn = payoutDay(row.acceptedAt);
+  if (!earnedOn) return null;
+  const paidOn = payoutDay(row.paidAt);
+  const approvedOn = payoutDay(row.approvedAt) || paidOn;
+  const amountCents = row.payoutStatus === "paid" ? (row.paidCents ?? row.amountCents) : row.amountCents;
+  const line = row.caption.split("\n").map((part) => part.trim()).find(Boolean) ?? "";
+  return {
+    id: row.id,
+    title: line.slice(0, 80) || "Advertising rights",
+    kind: "rights",
+    amountCents: Math.max(0, amountCents),
+    earnedOn,
+    status: row.payoutStatus,
+    terms: row.days === 1 ? "1 day" : `${row.days} days`,
+    work: [row.days === 1 ? "1 day" : `${row.days} days`, row.note || "Advertising rights for this post."].join(". "),
+    approved: approvedOn ? payoutDateLabel(approvedOn) : "Not yet",
+    paymentNote: paymentNote(row.payoutStatus, paidOn),
+    paidOn: paidOn || null,
+    reference: row.reference,
+  };
+}
+
 function campaignItem(row: PayoutBoardCampaign): PayoutBoardItem | null {
   if (row.earnedCents <= 0) return null;
   return {
@@ -364,6 +404,7 @@ export function buildPayoutItems(input: {
   websites: PayoutBoardWebsite[];
   monthlies?: PayoutBoardMonthly[];
   campaigns?: PayoutBoardCampaign[];
+  rights?: PayoutBoardRights[];
   today: string;
 }) {
   const payments = new Map(input.payments.map((payment) => [payment.postId, payment]));
@@ -413,6 +454,10 @@ export function buildPayoutItems(input: {
     const item = campaignItem(campaign);
     if (item) items.push(item);
   }
+  for (const rights of input.rights ?? []) {
+    const item = rightsItem(rights);
+    if (item) items.push(item);
+  }
   return items.sort((left, right) => right.earnedOn.localeCompare(left.earnedOn) || left.title.localeCompare(right.title));
 }
 
@@ -450,6 +495,7 @@ export type PayoutPeriodTotal = {
   base: number;
   campaign: number;
   social: number;
+  rights: number;
   web: number;
   status: PayoutBoardStatus | "mixed";
   items: PayoutBoardItem[];
@@ -474,6 +520,7 @@ export function payoutPeriodTotals(items: PayoutBoardItem[]): PayoutPeriodTotal[
         base: payoutCents(rows.filter((row) => row.kind === "base")),
         campaign: payoutCents(rows.filter((row) => row.kind === "campaign")),
         social: payoutCents(rows.filter((row) => row.kind === "social")),
+        rights: payoutCents(rows.filter((row) => row.kind === "rights")),
         web: payoutCents(rows.filter((row) => row.kind === "web")),
         total: payoutCents(rows),
         status,
@@ -505,9 +552,10 @@ export function payoutMonths(items: PayoutBoardItem[], today: string, range: Pay
       base: payoutCents(rows.filter((item) => item.kind === "base")),
       campaign: payoutCents(rows.filter((item) => item.kind === "campaign")),
       social: payoutCents(rows.filter((item) => item.kind === "social")),
+      rights: payoutCents(rows.filter((item) => item.kind === "rights")),
       web: payoutCents(rows.filter((item) => item.kind === "web")),
     };
-    return { period, label: payoutMonthShort(period), ...amounts, total: amounts.base + amounts.campaign + amounts.social + amounts.web };
+    return { period, label: payoutMonthShort(period), ...amounts, total: amounts.base + amounts.campaign + amounts.social + amounts.rights + amounts.web };
   });
 }
 

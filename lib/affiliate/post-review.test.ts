@@ -26,6 +26,7 @@ import {
   storedMediaMatchesLink,
   manualReportDue,
   metricLinesForFormat,
+  snapchatPaidMetricLine,
   networkConnectedForPost,
   applyLiveMetricTick,
   connectionMissedCheck,
@@ -260,6 +261,12 @@ test("a recent check is still due for a refresh", () => {
   ], 8);
   assert.equal(due[0]?.metricsCheckedAt, recent);
   assert.equal(due.some((post) => post.format === "instagram_story"), false);
+  const spotlight = { ...live, format: "snapchat_spotlight" as const, instagramMediaId: null, postUrl: "https://www.snapchat.com/spotlight/W7_EDlXWTBiXAEEniNoMPwAAY" };
+  const snapStory = { ...live, format: "snapchat_story" as const, instagramMediaId: null, postUrl: "https://www.snapchat.com/@leader/85812fe9-ab0b-41a0-9744-21cb9253b459" };
+  const snapDue = postsDueForMetricRefresh([spotlight, snapStory, { ...live, format: "instagram_story" as const, instagramMediaId: null }], 8);
+  assert.equal(snapDue.some((post) => post.format === "snapchat_spotlight"), true);
+  assert.equal(snapDue.some((post) => post.format === "snapchat_story"), true);
+  assert.equal(snapDue.some((post) => post.format === "instagram_story"), false);
   assert.equal(due.some((post) => post.publicationStatus !== "tracking_active"), false);
   assert.equal(due.length, 8);
 });
@@ -370,8 +377,42 @@ test("a field a network never stores says it is not collected", () => {
   assert.equal(zero.find((line) => line.label === "Views")?.value, "0");
   const tiktok = metricLinesForFormat(empty, "tiktok");
   assert.equal(tiktok.find((line) => line.label === "Saves")?.value, "Not collected");
+  const snapchat = metricLinesForFormat(empty, "snapchat_spotlight");
+  assert.equal(snapchat.find((line) => line.label === "Saves")?.value, "Not collected");
+  assert.equal(snapchat.find((line) => line.label === "Views")?.value, "—");
+  const counted = metricLinesForFormat({ ...empty, views: 12, likes: 2, comments: 1, shares: 3 }, "snapchat_story");
+  assert.equal(counted.find((line) => line.label === "Views")?.value, "12");
+  assert.equal(counted.find((line) => line.label === "Likes")?.value, "2");
+  assert.equal(counted.find((line) => line.label === "Comments")?.value, "1");
+  assert.equal(counted.find((line) => line.label === "Shares")?.value, "3");
+  assert.equal(counted.find((line) => line.label === "Saves")?.value, "Not collected");
   assert.equal(tiktok.find((line) => line.label === "Likes")?.value, "—");
   assert.equal(instagramCheckCopy("tracking_active", "").detail, "Views, likes, comments, and the shares or saves that network stores show in Stats and are used for social pay.");
+  const spotlightCopy = instagramCheckCopy("tracking_active", "", "Snapchat", "snapchat_spotlight");
+  const storyCopy = instagramCheckCopy("tracking_active", "", "Snapchat", "snapchat_story");
+  assert.match(spotlightCopy.detail, /These are Snapchat metrics/);
+  assert.match(spotlightCopy.detail, /Likes are Spotlight favorites/);
+  assert.match(spotlightCopy.detail, /Spotlight paid views/);
+  assert.match(storyCopy.detail, /story favorites/);
+  assert.match(storyCopy.detail, /paid story views/);
+  assert.equal(spotlightCopy.detail.includes("saves are part of social pay"), false);
+  assert.equal(storyCopy.detail.includes("saves are part of social pay"), false);
+  assert.equal(snapchat.find((line) => line.label === "Views")?.hint, "Called Spotlight views on Snapchat");
+  assert.equal(snapchat.find((line) => line.label === "Likes")?.hint, "Called Spotlight favorites on Snapchat");
+  assert.equal(snapchat.find((line) => line.label === "Comments")?.hint, "Called replies on Snapchat");
+  assert.equal(snapchat.find((line) => line.label === "Shares")?.hint, "Called Spotlight shares on Snapchat");
+  assert.equal(snapchat.find((line) => line.label === "Saves")?.hint, "Not collected on Snapchat");
+  assert.equal(counted.find((line) => line.label === "Views")?.hint, "Called story views on Snapchat");
+  assert.equal(counted.find((line) => line.label === "Likes")?.hint, "Called story favorites on Snapchat");
+  assert.equal(counted.find((line) => line.label === "Shares")?.hint, "Called shares on Snapchat");
+  assert.equal(instagram.find((line) => line.label === "Views")?.hint, undefined);
+  const missingPaid = snapchatPaidMetricLine("snapchat_spotlight", null);
+  const zeroPaid = snapchatPaidMetricLine("snapchat_story", 0);
+  assert.equal(missingPaid?.hint, "Called Spotlight paid views on Snapchat");
+  assert.equal(missingPaid?.value, "Not collected");
+  assert.equal(zeroPaid?.hint, "Called paid story views on Snapchat");
+  assert.equal(zeroPaid?.value, "0");
+  assert.equal(snapchatPaidMetricLine("instagram_reel", 4), null);
   assert.equal(instagramCheckCopy("verification_failed", verificationFailureNote("not_connected"), "YouTube").detail, "Connect it in Settings, then check again. Or ask an admin to check the link.");
 });
 

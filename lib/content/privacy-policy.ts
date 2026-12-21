@@ -1207,7 +1207,7 @@ export const privacyPolicy: LegalPage = {
         },
         {
           "kind": "p",
-          "text": "An affiliate can connect a TikTok account from Connected accounts. Connecting is optional. When an affiliate connects TikTok, Leader Health receives the TikTok display name and that account’s video list. The video list includes each video’s caption, link, and public counts for views, likes, comments, and shares. Leader Health uses this information to show that affiliate which of their videos include their Leader Health tracking link or match a post URL they submitted. Leader Health does not post, edit, or delete TikTok videos."
+          "text": "An affiliate can connect a TikTok account from Connected accounts. Connecting is optional. When an affiliate connects TikTok, Leader Health receives the TikTok display name and that account’s video list. The video list includes each video’s caption, link, and public counts for views, likes, comments, and shares. Leader Health uses this information to show that affiliate which of their videos include their Leader Health tracking link or match a post URL they submitted. An affiliate can also connect the TikTok ads account they use to boost videos. That connection is separate. Leader Health reads Spark Ads that point at a saved video and the impressions on those ads, and shows them as paid views. Leader Health does not post, edit, or delete TikTok videos, and does not create or turn on ads."
         },
         {
           "kind": "p",
@@ -1219,7 +1219,7 @@ export const privacyPolicy: LegalPage = {
         },
         {
           "kind": "p",
-          "text": "An affiliate can connect a YouTube channel from Connected accounts. Connecting is optional. When an affiliate connects YouTube, Leader Health receives the channel name and that channel’s recent video list. The video list includes each video’s title, description, link, and public counts for views, likes, and comments. Leader Health uses this information to show that affiliate which of their videos include their Leader Health tracking link or match a post URL they submitted. Leader Health does not post, edit, or delete YouTube videos."
+          "text": "An affiliate can connect a YouTube channel from Connected accounts. Connecting is optional. When an affiliate connects YouTube, Leader Health receives the channel name and that channel’s recent video list. The video list includes each video’s title, description, link, and public counts for views, likes, and comments. Leader Health uses this information to show that affiliate which of their videos include their Leader Health tracking link or match a post URL they submitted. An affiliate can also connect a Google Ads account. That connection is separate from the channel. Leader Health reads video ads that point at a saved video and the impressions on those ads, and shows them as paid views. Leader Health does not post, edit, or delete YouTube videos, and does not create or turn on ads."
         },
         {
           "kind": "p",
@@ -1231,7 +1231,7 @@ export const privacyPolicy: LegalPage = {
         },
         {
           "kind": "p",
-          "text": "An affiliate can connect a Snapchat Public Profile from Connected accounts. Connecting is optional. When an affiliate connects Snapchat, Leader Health receives the Public Profile name and profile id. Leader Health uses this information to recognize the profile the affiliate posts from. Leader Health does not post, edit, or delete Snapchat content."
+          "text": "An affiliate can connect a Snapchat Public Profile from Connected accounts. Connecting is optional. When an affiliate connects Snapchat, Leader Health receives the Public Profile name and profile id, and the organic and paid view counts Snapchat reports for that profile’s Spotlights and stories. Leader Health uses this information to recognize the profile the affiliate posts from and to show paid views beside views. There is no separate Snapchat ads login. Leader Health does not post, edit, or delete Snapchat content."
         },
         {
           "kind": "p",
@@ -1243,7 +1243,7 @@ export const privacyPolicy: LegalPage = {
         },
         {
           "kind": "p",
-          "text": "An affiliate can connect Facebook and Instagram from Connected accounts. Connecting is optional. Facebook connects through Facebook Login. Leader Health receives the Facebook account name. Instagram connects through Instagram’s own login with a professional account. Leader Health receives the account name and that account’s media. Each media item includes its caption, link, and counts for likes, comments, shares, saves, reach, and views. Leader Health uses the Instagram information to show that affiliate which of their Instagram posts include their Leader Health tracking link or match a post URL they submitted. Leader Health does not post, edit, or delete Facebook or Instagram content."
+          "text": "An affiliate can connect Facebook and Instagram from Connected accounts. Connecting is optional. Facebook connects through Facebook Login. Leader Health receives the Facebook account name. Instagram connects through Instagram’s own login with a professional account. Leader Health receives the account name and that account’s media. Each media item includes its caption, link, and counts for likes, comments, shares, saves, reach, and views. Leader Health uses the Instagram information to show that affiliate which of their Instagram posts include their Leader Health tracking link or match a post URL they submitted. Facebook and Instagram share one Meta ads login. That connection is separate from the posting accounts. Leader Health reads ads that point at a saved Page post or Instagram media item and the impressions on those ads, and shows them as paid views. Leader Health does not post, edit, or delete Facebook or Instagram content, and does not create or turn on ads."
         },
         {
           "kind": "p",

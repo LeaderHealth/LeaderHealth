@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { PostReviewQueue, type ReviewCheck, type ReviewPost, type ReviewQueue, type ReviewSlide } from "@/components/affiliate/PostReviewQueue";
-import { formatPublishDate, formatWhen, publishDateValue } from "@/lib/affiliate/format";
+import { canRequestAdRights, currentAdRights, loadAdRights, rightsDuration, type AdRights } from "@/lib/affiliate/ad-rights";
+import { formatCents, formatPublishDate, formatWhen, publishDateValue } from "@/lib/affiliate/format";
 import { adminRequestLog, captionHasBrandTag, connectedLinkStaysWithAffiliate, DISCLOSURE_LINE, loadContentSubmissions, treatmentClaims, type ContentSubmission } from "@/lib/affiliate/post-review";
 import { reviewPlaceLabel } from "@/lib/affiliate/offer-post";
 import { postTypeLabel } from "@/lib/affiliate/post-agreement";
 import { awaitsManualLinkCheck, captionHasAd, captionHasFacebookChoice, facebookFormat } from "@/lib/affiliate/post-format";
 import { textHasTrackingCode } from "@/lib/affiliate/social-match";
 import { memo } from "@/lib/affiliate/memo";
-import { loadAffiliateOverview, type AffiliateSummary } from "@/lib/affiliate/store";
+import { loadAffiliateDirectory, type AffiliateSummary } from "@/lib/affiliate/store";
 import { ADMIN_ERRORS } from "../../messages";
 
 export const metadata: Metadata = {
@@ -23,6 +24,8 @@ const NOTICES: Record<string, string> = {
   "post-live-note": "Note sent. The post stays published. The affiliate will paste the updated link.",
   "post-declined": "Not approved. The affiliate will see your note.",
   "post-checked": "Link marked as checked.",
+  "rights-requested": "Request sent. Nothing is owed until the affiliate accepts.",
+  "rights-withdrawn": "Advertising rights request withdrawn.",
 };
 
 function queueOf(post: ContentSubmission): ReviewQueue | null {
@@ -149,7 +152,7 @@ function inView(queue: ReviewQueue, view: "all" | "pending" | "published") {
   return true;
 }
 
-function reviewGroup(group: ContentSubmission[], affiliate: AffiliateSummary | undefined): ReviewPost | null {
+function reviewGroup(group: ContentSubmission[], affiliate: AffiliateSummary | undefined, rights: AdRights[]): ReviewPost | null {
   const reviewable = group.filter((post) => queueOf(post));
   if (!reviewable.length) return null;
   const source = [...reviewable].sort((left, right) => right.files.length - left.files.length)[0];
@@ -210,6 +213,19 @@ function reviewGroup(group: ContentSubmission[], affiliate: AffiliateSummary | u
       by: entry.by,
     })),
     views: primary.views,
+    adRights: (() => {
+      const current = currentAdRights(rights, primary.id);
+      if (!current) return null;
+      return {
+        id: current.id,
+        amountLabel: formatCents(current.amountCents),
+        daysLabel: rightsDuration(current.days),
+        note: current.note,
+        requestStatus: current.requestStatus,
+        payoutStatus: current.payoutStatus,
+      };
+    })(),
+    canRequestRights: queue === "live" && canRequestAdRights(rights.filter((row) => row.postId === primary.id)),
     revisions: primary.revisions.map((revision) => ({
       version: revision.version,
       note: revision.reviewNote,
@@ -228,14 +244,17 @@ export async function AdminSubmissions({
   const query = await searchParams;
   let posts: ContentSubmission[] = [];
   let affiliates: AffiliateSummary[] = [];
+  let rights: AdRights[] = [];
   let unavailable = false;
   try {
-    const [loaded, overview] = await Promise.all([
+    const [loaded, overview, loadedRights] = await Promise.all([
       memo("submissions:all", () => loadContentSubmissions()),
-      memo("admin-overview", () => loadAffiliateOverview()),
+      memo("affiliates:directory", () => loadAffiliateDirectory()),
+      memo("ad-rights:all", () => loadAdRights()).catch(() => [] as AdRights[]),
     ]);
     posts = loaded;
-    affiliates = overview.affiliates;
+    affiliates = overview;
+    rights = loadedRights;
   } catch {
     unavailable = true;
   }
@@ -257,7 +276,7 @@ export async function AdminSubmissions({
     groups.push([post]);
   }
   const reviewPosts = groups.flatMap((group) => {
-    const item = reviewGroup(group, byCode.get(group[0].code));
+    const item = reviewGroup(group, byCode.get(group[0].code), rights);
     return item && inView(item.queue, view) ? [item] : [];
   });
   const notice = NOTICES[query.notice ?? ""] ?? ADMIN_ERRORS[query.error ?? ""] ?? "";

@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { refreshAccountSocialReports } from "@/app/admin/affiliates/report-actions";
 import { SegmentedControl } from "./SegmentedControl";
 import { currentReportMonth, networkLabel, type SocialNetwork } from "@/lib/affiliate/marketing";
 import type { WebsiteMonthReport } from "@/lib/affiliate/website-report";
@@ -9,6 +10,9 @@ type ReportSection = {
   network: SocialNetwork;
   accountId: string;
   accountName: string;
+  collected?: boolean;
+  reconnect?: boolean;
+  needsReconnect?: boolean;
   months: {
     month: string;
     impressions: number;
@@ -62,12 +66,43 @@ export function AccountReports({
   unavailable,
   months,
   sections,
+  code = "",
 }: {
   unavailable: boolean;
   months: WebsiteMonthReport[];
   sections: ReportSection[];
+  code?: string;
 }) {
   const ids = useId();
+  const [social, setSocial] = useState(sections);
+  const [source, setSource] = useState(sections);
+  if (source !== sections) {
+    setSource(sections);
+    setSocial(sections);
+  }
+  useEffect(() => {
+    if (!code || unavailable) return;
+    let stopped = false;
+    let running = false;
+    async function tick() {
+      if (stopped || running || document.hidden) return;
+      running = true;
+      try {
+        const next = await refreshAccountSocialReports(code);
+        if (!stopped && next) setSocial(next);
+      } catch {
+        // A failed refresh keeps the figures already on screen.
+      } finally {
+        running = false;
+      }
+    }
+    void tick();
+    const timer = window.setInterval(() => void tick(), 30_000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [code, unavailable]);
   const [view, setView] = useState<"visits" | "orders">("visits");
   const newest = currentReportMonth();
   const recent = [2, 1, 0].map((back) => {
@@ -161,8 +196,8 @@ export function AccountReports({
 
           <section aria-labelledby={`${ids}-social`} className="flex flex-col gap-3 border-t border-[#F0E8E6] pt-4">
             <SectionHeading id={`${ids}-social`} title="Social accounts" note="Impressions and engagement from connected accounts" />
-            {sections.length ? (
-              sections.map((section) => {
+            {social.length ? (
+              social.map((section) => {
                 const shown = section.months.filter((month) => recent.some((item) => item.month === month.month));
                 const sum = (key: SocialMetric) => shown.reduce((acc, month) => acc + month[key], 0);
                 return (
@@ -170,14 +205,20 @@ export function AccountReports({
                     <span className="text-[13px] font-semibold">
                       {networkLabel(section.network)} · {section.accountName}
                     </span>
-                    <dl className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                      {SOCIAL_METRICS.map(([key, label]) => (
-                        <div key={key} className="flex flex-col-reverse">
-                          <dt className="text-[11px] text-[#6B5A57]">{label}</dt>
-                          <dd className="text-[15px] font-semibold tabular-nums">{count(sum(key))}</dd>
-                        </div>
-                      ))}
-                    </dl>
+                    {section.reconnect || section.needsReconnect ? (
+                      <p className="text-[13px] text-[#6B5A57]">Reconnect required</p>
+                    ) : section.collected === false ? (
+                      <p className="text-[13px] text-[#6B5A57]">Not collected</p>
+                    ) : (
+                      <dl className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                        {SOCIAL_METRICS.map(([key, label]) => (
+                          <div key={key} className="flex flex-col-reverse">
+                            <dt className="text-[11px] text-[#6B5A57]">{label}</dt>
+                            <dd className="text-[15px] font-semibold tabular-nums">{count(sum(key))}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
                   </div>
                 );
               })

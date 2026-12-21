@@ -5,11 +5,13 @@ import { type SocialNetwork } from "./marketing";
 
 export class SocialError extends Error {
   code: "invalid" | "unavailable" | "unconnected" | "denied" | "page" | "channel" | "profile" | "setup" | "expired";
+  detail?: string;
 
-  constructor(code: SocialError["code"]) {
+  constructor(code: SocialError["code"], detail?: string) {
     super(code);
     this.name = "SocialError";
     this.code = code;
+    this.detail = detail;
   }
 }
 
@@ -210,7 +212,7 @@ function secretFrom(data: DocumentData | undefined): ConnectionSecret | null {
 }
 
 export function reportingAccounts(accounts: readonly SocialAccountView[]) {
-  return accounts.flatMap((account) => (account.network === "snapchat" ? [] : [{ ...account, network: account.network }]));
+  return accounts.map((account) => ({ ...account, network: account.network }));
 }
 
 export async function loadSocialAccounts(code?: string) {
@@ -389,6 +391,103 @@ export async function markSocialReconnect(code: string, network: StoredNetwork, 
   const normalized = normalizeAffiliateCode(code);
   if (!normalized) return;
   const ref = requireDb().collection("socialConnections").doc(documentId(normalized, network));
+  const snap = await ref.get();
+  if (!snap.exists) return;
+  await ref.update({ needsReconnect: needed, updatedAt: new Date() });
+}
+
+export type AdsNetwork = "meta" | "tiktok" | "google";
+
+export type AdsConnectionSecret = {
+  code: string;
+  network: AdsNetwork;
+  accountId: string;
+  accountName: string;
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: string | null;
+};
+
+export type AdsAccountView = {
+  network: AdsNetwork;
+  accountId: string;
+  accountName: string;
+  needsReconnect: boolean;
+};
+
+function adsDocumentId(code: string, network: AdsNetwork) {
+  return `${code}_ads_${network}`;
+}
+
+function adsNetworkOf(value: unknown): AdsNetwork | null {
+  return value === "meta" || value === "tiktok" || value === "google" ? value : null;
+}
+
+function adsSecretFrom(data: DocumentData | undefined): AdsConnectionSecret | null {
+  if (!data) return null;
+  const code = normalizeAffiliateCode(data.code);
+  const network = adsNetworkOf(data.network);
+  const accountId = accountIdOf(data.accountId);
+  const accessToken = tokenOf(data.accessToken);
+  if (!code || !network || !accountId || !accessToken) return null;
+  return {
+    code,
+    network,
+    accountId,
+    accountName: labelOf(data.accountName) ?? accountId,
+    accessToken,
+    refreshToken: tokenOf(data.refreshToken) ?? "",
+    expiresAt: typeof data.expiresAt === "string" ? data.expiresAt : null,
+  };
+}
+
+export async function loadAdsAccounts(code: string): Promise<AdsAccountView[]> {
+  const normalized = normalizeAffiliateCode(code);
+  if (!normalized || !affiliateFirebaseConfigured()) return [];
+  const snap = await affiliateFirestore().collection("adsConnections").where("code", "==", normalized).get();
+  return snap.docs.flatMap((doc) => {
+    const data = doc.data();
+    const secret = adsSecretFrom(data);
+    if (!secret) return [];
+    return [{ network: secret.network, accountId: secret.accountId, accountName: secret.accountName, needsReconnect: data.needsReconnect === true }];
+  });
+}
+
+export async function loadAdsConnection(code: string, network: AdsNetwork) {
+  const normalized = normalizeAffiliateCode(code);
+  if (!normalized || !affiliateFirebaseConfigured()) return null;
+  const snap = await affiliateFirestore().collection("adsConnections").doc(adsDocumentId(normalized, network)).get();
+  return adsSecretFrom(snap.data());
+}
+
+export async function saveAdsConnection(input: AdsConnectionSecret) {
+  const code = normalizeAffiliateCode(input.code);
+  const accountId = accountIdOf(input.accountId);
+  const accessToken = tokenOf(input.accessToken);
+  if (!code || !adsNetworkOf(input.network) || !accountId || !accessToken) throw new SocialError("invalid");
+  await requireDb().collection("adsConnections").doc(adsDocumentId(code, input.network)).set({
+    code,
+    network: input.network,
+    accountId,
+    accountName: labelOf(input.accountName) ?? accountId,
+    accessToken,
+    refreshToken: tokenOf(input.refreshToken) ?? "",
+    expiresAt: input.expiresAt,
+    needsReconnect: false,
+    updatedAt: new Date(),
+  });
+}
+
+export async function deleteAdsConnection(code: string, network: AdsNetwork) {
+  const normalized = normalizeAffiliateCode(code);
+  if (!normalized) throw new SocialError("invalid");
+  await requireDb().collection("adsConnections").doc(adsDocumentId(normalized, network)).delete();
+}
+
+export async function markAdsReconnect(code: string, network: AdsNetwork, needed: boolean) {
+  const normalized = normalizeAffiliateCode(code);
+  if (!normalized) return;
+  const ref = requireDb().collection("adsConnections").doc(adsDocumentId(normalized, network));
   const snap = await ref.get();
   if (!snap.exists) return;
   await ref.update({ needsReconnect: needed, updatedAt: new Date() });

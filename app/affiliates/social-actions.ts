@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { refreshSavedPage } from "@/lib/affiliate/refresh";
 import { currentAffiliate } from "@/app/affiliates/current";
 import { revokeMetaPermissions, revokeTikTokToken, revokeYouTubeToken } from "@/lib/affiliate/social-oauth";
-import { deleteSocialConnection, loadConnectionSecrets, type FacebookConnectionSecret, type InstagramConnectionSecret, type SnapchatConnectionSecret, type TikTokConnectionSecret, type YouTubeConnectionSecret } from "@/lib/affiliate/social-store";
+import { deleteAdsConnection, deleteSocialConnection, loadConnectionSecrets, type FacebookConnectionSecret, type InstagramConnectionSecret, type SnapchatConnectionSecret, type TikTokConnectionSecret, type YouTubeConnectionSecret } from "@/lib/affiliate/social-store";
 
 export async function disconnectSocialAction(formData: FormData) {
   const affiliate = await currentAffiliate();
@@ -50,6 +50,21 @@ export async function disconnectSocialAction(formData: FormData) {
   }
   refreshSavedPage("/affiliates/connect", [`accounts:${affiliate.code}`]);
   redirect(`/affiliates/connect?notice=${notice}`);
+}
+
+export async function disconnectAdsAction(formData: FormData) {
+  const affiliate = await currentAffiliate();
+  if (!affiliate) redirect("/affiliates");
+  const network = formData.get("network");
+  if (network !== "meta" && network !== "tiktok" && network !== "google") redirect("/affiliates/connect?error=ads");
+  try {
+    await deleteAdsConnection(affiliate.code, network);
+  } catch (error) {
+    console.error("[affiliate] ads disconnect failed", error instanceof Error ? error.name : "unknown");
+    redirect("/affiliates/connect?error=ads");
+  }
+  refreshSavedPage("/affiliates/connect", [`accounts:${affiliate.code}`]);
+  redirect("/affiliates/connect?notice=ads-disconnected");
 }
 
 async function revokeStoredYouTube(connection: YouTubeConnectionSecret) {

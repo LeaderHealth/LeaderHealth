@@ -1,4 +1,4 @@
-export const AGREEMENT_PLATFORMS = ["Instagram", "Facebook", "TikTok", "YouTube"] as const;
+export const AGREEMENT_PLATFORMS = ["Instagram", "Facebook", "TikTok", "YouTube", "Snapchat"] as const;
 export const AGREEMENT_COUNT_LIMIT = 99;
 
 export type AgreementPlatform = (typeof AGREEMENT_PLATFORMS)[number];
@@ -8,6 +8,7 @@ export const AGREEMENT_POST_TYPES: Record<AgreementPlatform, readonly string[]> 
   Facebook: ["Post", "Reel", "Story", "Video"],
   TikTok: ["Video"],
   YouTube: ["Short", "Video", "Community post"],
+  Snapchat: ["Spotlight", "Story"],
 };
 
 export type AgreementPostCount = {

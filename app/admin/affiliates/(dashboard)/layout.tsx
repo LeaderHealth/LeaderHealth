@@ -34,6 +34,12 @@ const pending = "/admin/affiliates/posts/pending";
 const published = "/admin/affiliates/posts/published";
 const campaigns = "/admin/affiliates/campaigns";
 const campaignNew = "/admin/affiliates/campaigns/new";
+const research = "/admin/affiliates/research";
+const researchScouting = "/admin/affiliates/research/scouting";
+const researchSamples = "/admin/affiliates/research/samples";
+const researchLibrary = "/admin/affiliates/research/library";
+const researchScoreboard = "/admin/affiliates/research/scoreboard";
+const researchPaths = [research, researchScouting, researchSamples, researchLibrary, researchScoreboard];
 const roi = "/admin/affiliates/roi";
 const social = "/admin/affiliates/social";
 const website = "/admin/affiliates/reporting";
@@ -73,6 +79,7 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
       active: [accounts, applications, pendingApplications, "/admin/affiliates/add", promoCodes, trackingLinks],
     },
     { href: pending, label: "Content", icon: "content", active: [submissions, pending, published, campaigns, campaignNew], badge: reviewBadge },
+    ...(fullAccess ? [{ href: research, label: "Research", icon: "research" as const, active: researchPaths }] : []),
     { href: social, label: "Stats", icon: "stats", active: [roi, social, website, orders] },
     { href: payouts, label: "Payouts", icon: "payouts", active: [payouts], tour: "payouts" },
     { href: support, label: "Support", icon: "support", active: [support], badge: waitingTickets > 0 ? waitingTickets : undefined, tour: "support" },
@@ -98,6 +105,18 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
         { href: published, label: "Published content", tour: "published" },
       ],
     },
+    ...(fullAccess
+      ? [{
+          paths: researchPaths,
+          items: [
+            { href: research, label: "Creative research" },
+            { href: researchScouting, label: "Creator scouting" },
+            { href: researchSamples, label: "Sample tracker" },
+            { href: researchLibrary, label: "Ad creative library" },
+            { href: researchScoreboard, label: "Ad scoreboard" },
+          ],
+        }]
+      : []),
     {
       paths: [roi, social, website, orders],
       items: [
@@ -138,7 +157,7 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
           </div>
         </div>
         <p className="mt-4 max-w-2xl text-taupe">
-          Manage affiliate accounts, content, stats, payouts, support, and settings.
+          Manage affiliate accounts, content, research, stats, payouts, support, and settings.
         </p>
         <PortalLegalLinks className="mt-3" />
         {affiliateFirebaseConfigured() ? (

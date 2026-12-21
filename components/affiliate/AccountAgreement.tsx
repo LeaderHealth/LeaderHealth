@@ -171,7 +171,9 @@ function breakdown(draft: Draft) {
         .filter((type) => (draft.counts[countKey(platform, type)] || 0) > 0)
         .map((type) => {
           const count = draft.counts[countKey(platform, type)] || 0;
-          return `${count} ${type.toLowerCase()}${count === 1 ? "" : "s"}`;
+          const name = type.toLowerCase();
+          const word = count === 1 ? name : name.endsWith("y") && !/[aeiou]y$/.test(name) ? `${name.slice(0, -1)}ies` : `${name}s`;
+          return `${count} ${word}`;
         });
       if (parts.length === 0) return "";
       return draft.platforms.length > 1 ? `${platform}: ${parts.join(", ")}` : parts.join(", ");
@@ -740,7 +742,7 @@ export function AccountAgreement({
                     <div className="flex flex-col gap-2.5">
                       <span className="text-base font-semibold">Which platforms will {first} post on?</span>
                       <span className="text-sm text-[#4A3A37]">Tap to turn each one on or off. {first} only posts on the ones turned on.</span>
-                      <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
+                      <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-5">
                         {AGREEMENT_PLATFORMS.map((platform) => {
                           const on = draft.platforms.includes(platform);
                           return (

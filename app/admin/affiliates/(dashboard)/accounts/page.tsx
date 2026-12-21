@@ -262,6 +262,7 @@ function postPlatform(post: ContentSubmission): AgreementPlatform | null {
   if (post.format === "tiktok") return "TikTok";
   if (post.format === "instagram_post" || post.format === "instagram_reel" || post.format === "instagram_story") return "Instagram";
   if (post.format === "facebook_story") return "Facebook";
+  if (post.format === "snapchat_spotlight" || post.format === "snapchat_story") return "Snapchat";
   let host = "";
   try {
     host = new URL(post.postUrl ?? "").hostname.toLowerCase().replace(/^(www|m)\./, "");
@@ -272,13 +273,15 @@ function postPlatform(post: ContentSubmission): AgreementPlatform | null {
   if (host.endsWith("tiktok.com")) return "TikTok";
   if (host === "facebook.com" || host === "fb.watch") return "Facebook";
   if (host === "youtube.com" || host === "youtu.be") return "YouTube";
+  if (host === "snapchat.com" || host.endsWith(".snapchat.com")) return "Snapchat";
   return null;
 }
 
 function postKind(post: ContentSubmission) {
   if (post.format === "tiktok") return "Video";
   if (post.format === "instagram_reel") return "Reel";
-  if (post.format === "instagram_story" || post.format === "facebook_story") return "Story";
+  if (post.format === "instagram_story" || post.format === "facebook_story" || post.format === "snapchat_story") return "Story";
+  if (post.format === "snapchat_spotlight") return "Spotlight";
   if (post.files.length > 1) return `Carousel · ${post.files.length}`;
   return post.files[0]?.contentType.startsWith("video/") ? "Video" : "Post";
 }
@@ -913,6 +916,7 @@ export default async function AffiliateAccountsPage({
           </div>
           <SlidingTabs
             variant="segment"
+            jump
             label="Affiliate"
             items={[
               { id: "overview", href: profileHref, label: "Overview", current: !agreementsTab && !postsTab && !trackingTab },
@@ -999,7 +1003,7 @@ export default async function AffiliateAccountsPage({
 
         <div className="flex flex-col gap-[18px] lg:flex-row lg:items-start">
           <div className="flex min-w-0 flex-1 flex-col gap-[18px]">
-            <AccountReports unavailable={reportsUnavailable} months={reportMonths} sections={reportSections.filter((section) => section.code === affiliate.code)} />
+            <AccountReports unavailable={reportsUnavailable} code={affiliate.code} months={reportMonths} sections={reportSections.filter((section) => section.code === affiliate.code)} />
 
             <section aria-labelledby="activity-title" className="flex flex-col rounded-[24px] bg-white px-6 py-[22px]">
               <h3 id="activity-title" className="mb-2 text-lg font-semibold">

@@ -12,6 +12,7 @@ export type PayoutTableRow = {
   agreementCents: number;
   campaignCents: number;
   socialCents: number;
+  rightsCents: number;
   websiteCents: number;
   totalCents: number;
   status: PayoutTableStatus;
@@ -22,11 +23,12 @@ export type PayoutTableRow = {
   record?: PaymentRecord;
 };
 
-const COLUMNS = "minmax(8rem,1.5fr) minmax(6.25rem,0.8fr) minmax(5.75rem,0.75fr) minmax(5.25rem,0.7fr) minmax(5.5rem,0.7fr) minmax(4.5rem,0.65fr) minmax(11rem,1.15fr)";
+const COLUMNS = "minmax(8rem,1.4fr) minmax(6rem,0.75fr) minmax(5.5rem,0.7fr) minmax(5rem,0.65fr) minmax(5.25rem,0.7fr) minmax(5.25rem,0.65fr) minmax(4.5rem,0.6fr) minmax(11rem,1.1fr)";
 const KINDS = [
   { key: "agreement", label: "Agreement", color: "#33130F" },
   { key: "campaign", label: "Campaign", color: "#6B4F4A" },
   { key: "social", label: "Social", color: "#A8706A" },
+  { key: "rights", label: "Rights", color: "#2F6B4F" },
   { key: "website", label: "Website", color: "#E33D4D" },
 ] as const;
 
@@ -102,7 +104,7 @@ function csvCell(value: string) {
 }
 
 function rowAmounts(row: PayoutTableRow) {
-  return [row.agreementCents, row.campaignCents, row.socialCents, row.websiteCents];
+  return [row.agreementCents, row.campaignCents, row.socialCents, row.rightsCents, row.websiteCents];
 }
 
 export function PayoutTable({ month, title, rows }: { month: string; title: string; rows: PayoutTableRow[] }) {
@@ -113,12 +115,13 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
       agreementCents: sum.agreementCents + row.agreementCents,
       campaignCents: sum.campaignCents + row.campaignCents,
       socialCents: sum.socialCents + row.socialCents,
+      rightsCents: sum.rightsCents + row.rightsCents,
       websiteCents: sum.websiteCents + row.websiteCents,
       totalCents: sum.totalCents + row.totalCents,
     }),
-    { agreementCents: 0, campaignCents: 0, socialCents: 0, websiteCents: 0, totalCents: 0 },
+    { agreementCents: 0, campaignCents: 0, socialCents: 0, rightsCents: 0, websiteCents: 0, totalCents: 0 },
   );
-  const totalAmounts = [totals.agreementCents, totals.campaignCents, totals.socialCents, totals.websiteCents];
+  const totalAmounts = [totals.agreementCents, totals.campaignCents, totals.socialCents, totals.rightsCents, totals.websiteCents];
 
   function exportCsv() {
     const header = ["Affiliate", ...KINDS.map((kind) => kind.label), "Total", "Status", "Payment record"];
@@ -226,7 +229,7 @@ export function PayoutTable({ month, title, rows }: { month: string; title: stri
           </section>
         </div>
         <div className="mt-4 hidden overflow-x-auto xl:block">
-          <div className="min-w-[64rem]">
+          <div className="min-w-[76rem]">
             <div className="grid items-center gap-3.5 border-b border-[#E8DEDC] px-2 pb-2.5 text-sm font-semibold whitespace-nowrap text-ink" style={{ gridTemplateColumns: COLUMNS }}>
               <span>Affiliate</span>
               {KINDS.map((kind) => (

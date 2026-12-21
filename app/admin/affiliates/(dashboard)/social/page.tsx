@@ -31,6 +31,7 @@ function boardPost(post: ContentSubmission): StatsBoardPost | null {
     agreementLabel: post.agreementLabel,
     postedOn: day,
     views: post.views,
+    paidViews: post.paidViews,
     likes: post.likes,
     comments: post.comments,
     shares: post.shares,

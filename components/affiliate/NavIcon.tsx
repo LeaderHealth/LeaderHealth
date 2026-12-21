@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type NavIconName = "overview" | "affiliates" | "marketing" | "content" | "stats" | "payouts" | "support" | "settings";
+export type NavIconName = "overview" | "affiliates" | "marketing" | "content" | "research" | "stats" | "payouts" | "support" | "settings";
 
 const paths: Record<NavIconName, ReactNode> = {
   overview: (
@@ -30,6 +30,12 @@ const paths: Record<NavIconName, ReactNode> = {
       <rect x="3" y="3" width="18" height="18" rx="2" />
       <circle cx="9" cy="9" r="2" />
       <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+    </>
+  ),
+  research: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
     </>
   ),
   stats: (

@@ -7,11 +7,13 @@ import { IMAGE_BYTES, VIDEO_BYTES, postUploadKind } from "./post-files";
 import { deliverableFeeCents } from "./deliverable-payments";
 import { formatForOfferKind, lockedPayTerms, offerSlideBounds, type LockedPayTerms } from "./offer-post";
 import { loadMarketingOffer } from "./marketing-offers";
+import { adsNetworkForFormat } from "./ads-match";
+import { refreshPaidViews } from "./ads-fetch";
 import { youtubeVideoId } from "./compliance-rules";
 import { canonicalPostUrl, samePublishedPost, selectFacebookCaption, selectFacebookUpdate, selectTikTokUpdate, tiktokVideoId } from "./social-match";
-import { facebookAccountIsProfile, fetchFacebookPosts, fetchFacebookProfilePosts, fetchFacebookVideos, fetchInstagramMedia, fetchTikTokPosts, queryTikTokVideos, readFacebookPost, readInstagramMedia, readYouTubeCommunityPost, readYouTubeVideo, resolveFacebookWatchUrl, resolveTikTokVideoUrl, trackedCounts, type InstagramMediaSnapshot, type TrackedCounts } from "./social-fetch";
-import { currentTikTokConnection, currentYouTubeConnection } from "./social-sync";
-import { SocialError, loadConnectionSecrets, loadSocialAccounts, markSocialReconnect, type TikTokConnectionSecret, type YouTubeConnectionSecret } from "./social-store";
+import { facebookAccountIsProfile, fetchFacebookPosts, fetchFacebookProfilePosts, fetchFacebookVideos, fetchInstagramMedia, fetchTikTokPosts, queryTikTokVideos, readFacebookPost, readInstagramMedia, readSnapchatPost, readYouTubeCommunityPost, readYouTubeVideo, resolveFacebookWatchUrl, resolveTikTokVideoUrl, trackedCounts, type InstagramMediaSnapshot, type TrackedCounts } from "./social-fetch";
+import { currentSnapchatConnection, currentTikTokConnection, currentYouTubeConnection } from "./social-sync";
+import { SocialError, loadConnectionSecrets, loadSocialAccounts, markSocialReconnect, type SnapchatConnectionSecret, type TikTokConnectionSecret, type YouTubeConnectionSecret } from "./social-store";
 import { formatWhen, publishDateValue } from "./format";
 import { forgetAffiliateMemo } from "./memo";
 import { applyLiveMetricTick, type LiveMetricView, type LivePostCounts } from "./live-metrics";
@@ -146,6 +148,7 @@ export type ContentSubmission = {
   deliverableRecheckedAt: string | null;
   deliverableForfeitedAt: string | null;
   deliverableForfeitNote: string;
+  paidViews: number | null;
 } & PostMetrics;
 
 export function contentStatusLabel(status: ContentStatus) {
@@ -206,11 +209,45 @@ export function instagramLinkChecks(status: PublicationStatus | null, verificati
   return [];
 }
 
-export function instagramCheckCopy(status: PublicationStatus | null, verificationNote: string, platform = "Instagram") {
+const SNAPCHAT_METRIC_NAMES = {
+  snapchat_spotlight: {
+    Views: "Spotlight views",
+    Likes: "Spotlight favorites",
+    Comments: "replies",
+    Shares: "Spotlight shares",
+    Saves: "Not collected on Snapchat",
+    "Paid views": "Spotlight paid views",
+  },
+  snapchat_story: {
+    Views: "story views",
+    Likes: "story favorites",
+    Comments: "replies",
+    Shares: "shares",
+    Saves: "Not collected on Snapchat",
+    "Paid views": "paid story views",
+  },
+} as const;
+
+export function snapchatMetricHint(format: PostFormat | null, label: string) {
+  if (format !== "snapchat_spotlight" && format !== "snapchat_story") return "";
+  const name = SNAPCHAT_METRIC_NAMES[format][label as keyof (typeof SNAPCHAT_METRIC_NAMES)["snapchat_spotlight"]];
+  if (!name) return "";
+  if (label === "Saves") return name;
+  return `Called ${name} on Snapchat`;
+}
+
+export function snapchatLiveDetail(format: PostFormat | null) {
+  const likes = format === "snapchat_spotlight" ? "Spotlight favorites" : format === "snapchat_story" ? "story favorites" : "";
+  if (!likes) return "";
+  const paid = format === "snapchat_spotlight" ? "Spotlight paid views" : "paid story views";
+  return `These are Snapchat metrics. Likes are ${likes}. Paid views are ${paid} and stay out of social pay.`;
+}
+
+export function instagramCheckCopy(status: PublicationStatus | null, verificationNote: string, platform = "Instagram", format: PostFormat | null = null) {
   if (status === "tracking_active") {
     return {
       headline: "Your post is live",
-      detail: "Views, likes, comments, and the shares or saves that network stores show in Stats and are used for social pay.",
+      detail: snapchatLiveDetail(format) || "Views, likes, comments, and the shares or saves that network stores show in Stats and are used for social pay.",
     };
   }
   if (verificationNote === verificationFailureNote("missing_tag") || verificationNote === verificationFailureNote("missing_tag", "facebook_post")) {
@@ -421,6 +458,7 @@ const NEVER_STORED: Record<string, readonly (typeof SHOWN_METRIC_KEYS)[number][]
   facebook: ["saves"],
   youtube: ["shares", "saves"],
   tiktok: ["saves"],
+  snapchat: ["saves"],
 };
 
 function metricNetwork(format: PostFormat | null) {
@@ -439,10 +477,21 @@ export function metricLinesForFormat(metrics: PostMetrics, format: PostFormat | 
   const network = metricNetwork(format);
   const unavailable = "—";
   const never = new Set(NEVER_STORED[network] ?? []);
-  return SHOWN_METRIC_KEYS.map((key) => ({
-    label: METRIC_LABELS[key],
-    value: metrics[key] == null ? (never.has(key) ? "Not collected" : unavailable) : metricText(metrics[key]),
-  }));
+  return SHOWN_METRIC_KEYS.map((key) => {
+    const label = METRIC_LABELS[key];
+    const hint = snapchatMetricHint(format, label);
+    return {
+      label,
+      value: metrics[key] == null ? (never.has(key) ? "Not collected" : unavailable) : metricText(metrics[key]),
+      ...(hint ? { hint } : {}),
+    };
+  });
+}
+
+export function snapchatPaidMetricLine(format: PostFormat | null, paidViews: number | null) {
+  const hint = snapchatMetricHint(format, "Paid views");
+  if (!hint) return null;
+  return { label: "Paid views", value: paidViews == null ? "Not collected" : metricText(paidViews), hint };
 }
 
 export function metricsOriginLabel(source: MetricsOrigin | null, recordedAt: string | null) {
@@ -464,8 +513,12 @@ export type MetricRefreshCandidate = {
 
 export function postsDueForMetricRefresh<T extends MetricRefreshCandidate>(posts: readonly T[], limit: number) {
   return posts
-    .filter((post) => post.publicationStatus === "tracking_active" && post.format !== "snapchat_spotlight" && !storyFormat(post.format) && (Boolean(post.instagramMediaId) || Boolean(post.tiktokVideoId) || Boolean(post.postUrl)))
+    .filter((post) => post.publicationStatus === "tracking_active" && !otherNetworkStory(post.format) && (Boolean(post.instagramMediaId) || Boolean(post.tiktokVideoId) || Boolean(post.postUrl)))
     .slice(0, Math.max(0, limit));
+}
+
+function otherNetworkStory(format: PostFormat | null) {
+  return storyFormat(format) && format !== "snapchat_story";
 }
 
 export function contentFilePath(path: string) {
@@ -640,6 +693,7 @@ function submissionFrom(id: string, data: DocumentData | undefined): ContentSubm
     saves: metricValue(data.saves),
     reach: metricValue(data.reach),
     views: metricValue(data.views),
+    paidViews: metricValue(data.paidViews),
     metricsCheckedAt: asDate(data.metricsCheckedAt)?.toISOString() ?? null,
     createdAt: asDate(data.createdAt)?.toISOString() ?? null,
     reviewedAt: asDate(data.reviewedAt)?.toISOString() ?? null,
@@ -1582,12 +1636,9 @@ async function tiktokDirectCounts(connection: TikTokConnectionSecret, videoId: s
 
 async function writeFreshMetrics(post: ContentSubmission) {
   try {
-    if (post.format === "tiktok") return await writeTikTokPostMetrics(post);
-    if (post.format === "facebook_post" || post.format === "facebook_reel" || post.format === "facebook_video") return await writeFacebookPostMetrics(post);
-    if (post.format === "youtube_short" || post.format === "youtube_video") return await writeYouTubePostMetrics(post);
-    if (post.format === "youtube_post") return await writeYouTubeCommunityMetrics(post);
-    if (awaitsManualLinkCheck(post.format)) return false;
-    return await writeInstagramPostMetrics(post);
+    const wrote = await writeNetworkMetrics(post);
+    if (post.format !== "snapchat_spotlight" && post.format !== "snapchat_story") await writePaidViews(post);
+    return wrote;
   } catch (error) {
     if (error instanceof SocialError && error.code === "expired") {
       const network = post.format === "tiktok" ? "tiktok" : post.format === "youtube_short" || post.format === "youtube_video" || post.format === "youtube_post" ? "youtube" : post.format === "snapchat_spotlight" || post.format === "snapchat_story" ? "snapchat" : "facebook";
@@ -1595,6 +1646,32 @@ async function writeFreshMetrics(post: ContentSubmission) {
       return false;
     }
     throw error;
+  }
+}
+
+async function writeNetworkMetrics(post: ContentSubmission) {
+  if (post.format === "tiktok") return await writeTikTokPostMetrics(post);
+  if (post.format === "facebook_post" || post.format === "facebook_reel" || post.format === "facebook_video") return await writeFacebookPostMetrics(post);
+  if (post.format === "youtube_short" || post.format === "youtube_video") return await writeYouTubePostMetrics(post);
+  if (post.format === "youtube_post") return await writeYouTubeCommunityMetrics(post);
+  if (post.format === "snapchat_spotlight" || post.format === "snapchat_story") return await writeSnapchatPostMetrics(post);
+  if (awaitsManualLinkCheck(post.format)) return false;
+  return await writeInstagramPostMetrics(post);
+}
+
+async function writePaidViews(post: ContentSubmission) {
+  const network = adsNetworkForFormat(post.format);
+  if (!network) return;
+  try {
+    const paidViews = await refreshPaidViews(post.code, network, {
+      format: post.format,
+      postUrl: post.postUrl,
+      instagramMediaId: post.instagramMediaId,
+      tiktokVideoId: post.tiktokVideoId,
+    });
+    await requireDb().collection("contentSubmissions").doc(post.id).update({ paidViews });
+  } catch (error) {
+    console.error("[affiliate] paid views refresh failed", error instanceof Error ? error.name : "unknown");
   }
 }
 
@@ -1931,6 +2008,27 @@ async function writeFacebookPostMetrics(post: ContentSubmission) {
   return true;
 }
 
+async function writeSnapchatPostMetrics(post: ContentSubmission) {
+  if (!post.postUrl) return false;
+  const kind = post.format === "snapchat_story" ? "story" : "spotlight";
+  const secrets = await loadConnectionSecrets(post.code);
+  const connection = secrets.find((item): item is SnapchatConnectionSecret => item.network === "snapchat");
+  if (!connection) {
+    await requireDb().collection("contentSubmissions").doc(post.id).update(connectionMissedCheck());
+    return false;
+  }
+  const current = await currentSnapchatConnection(connection);
+  const counts = await readSnapchatPost(current, post.postUrl, kind);
+  if (!counts) {
+    await requireDb().collection("contentSubmissions").doc(post.id).update({ metricsCheckedAt: new Date() });
+    await markSocialReconnect(post.code, "snapchat", false);
+    return false;
+  }
+  await requireDb().collection("contentSubmissions").doc(post.id).update({ ...importedMetrics(counts), paidViews: counts.paidViews });
+  await markSocialReconnect(post.code, "snapchat", false);
+  return true;
+}
+
 async function writeYouTubePostMetrics(post: ContentSubmission) {
   const videoId = post.postUrl ? youtubeVideoId(post.postUrl) : null;
   if (!videoId) return false;
@@ -2167,8 +2265,9 @@ export async function refreshPostMetricsNow(input: { id: string; code: string })
     if (!(await writeFreshMetrics(post))) return null;
     const fresh = await requireOwned(input.id, code);
     forgetAffiliateMemo([`submissions:${code}`, "submissions:all"]);
+    const paid = snapchatPaidMetricLine(fresh.format, fresh.paidViews);
     return {
-      metrics: metricLinesForFormat(fresh, fresh.format),
+      metrics: paid ? [...metricLinesForFormat(fresh, fresh.format), paid] : metricLinesForFormat(fresh, fresh.format),
       metricsNote: metricsOriginLabel(fresh.metricsSource, fresh.metricsRecordedAt),
     };
   } catch (error) {
@@ -2222,19 +2321,36 @@ export async function refreshDueMetrics(code?: string, limit = 8) {
   return updated;
 }
 
+const SIGN_MS = 60 * 60 * 1000;
+const SIGN_KEEP_MS = 45 * 60 * 1000;
+const signedReads = new Map<string, { at: number; url: string }>();
+const signing = new Map<string, Promise<string>>();
+
 export async function signedContentReadUrl(path: string, filename: string, download = false) {
   const bucketName = storageBucket();
   if (!bucketName || !contentFilePath(path)) throw new PostReviewError("missing");
-  affiliateFirestore();
-  const file = getStorage().bucket(bucketName).file(path);
-  const [exists] = await file.exists();
-  if (!exists) throw new PostReviewError("missing");
   const safeName = filename.replace(/[^\w.\-]+/g, "") || "post";
-  const [url] = await file.getSignedUrl({
-    version: "v4",
-    action: "read",
-    expires: Date.now() + 60 * 60 * 1000,
-    responseDisposition: `${download ? "attachment" : "inline"}; filename="${safeName}"`,
-  });
-  return url;
+  const key = `${path}\n${download ? "1" : "0"}\n${safeName}`;
+  const hit = signedReads.get(key);
+  if (hit && Date.now() - hit.at < SIGN_KEEP_MS) return hit.url;
+  const current = signing.get(key);
+  if (current) return current;
+  const next = (async () => {
+    affiliateFirestore();
+    const file = getStorage().bucket(bucketName).file(path);
+    const [url] = await file.getSignedUrl({
+      version: "v4",
+      action: "read",
+      expires: Date.now() + SIGN_MS,
+      responseDisposition: `${download ? "attachment" : "inline"}; filename="${safeName}"`,
+    });
+    signedReads.set(key, { at: Date.now(), url });
+    return url;
+  })();
+  signing.set(key, next);
+  try {
+    return await next;
+  } finally {
+    signing.delete(key);
+  }
 }

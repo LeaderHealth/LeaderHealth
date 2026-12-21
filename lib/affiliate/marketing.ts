@@ -1,6 +1,6 @@
 import { normalizeAffiliateCode } from "./code";
 
-export const SOCIAL_NETWORKS = ["facebook", "instagram", "tiktok", "youtube"] as const;
+export const SOCIAL_NETWORKS = ["facebook", "instagram", "tiktok", "youtube", "snapchat"] as const;
 export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number];
 
 export type MarketingReportFields = {
@@ -70,6 +70,7 @@ export function networkLabel(network: SocialNetwork) {
   if (network === "facebook") return "Facebook";
   if (network === "instagram") return "Instagram";
   if (network === "youtube") return "YouTube";
+  if (network === "snapchat") return "Snapchat";
   return "TikTok";
 }
 

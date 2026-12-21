@@ -30,6 +30,7 @@ import {
   sendSubAdminSignInEmail,
 } from "@/lib/affiliate/email";
 import { noteComplianceEvent } from "@/lib/affiliate/compliance-log";
+import { AdRightsError, approveAdRights, markAdRightsPaid } from "@/lib/affiliate/ad-rights";
 import { adjustDeliverablePayment, approveDeliverablePayment, canReleaseDeliverablePayment, DeliverablePaymentError, forfeitDeliverable, markDeliverablePaid, recheckDeliverable, reinstateDeliverable } from "@/lib/affiliate/deliverable-payments";
 import { notifyAffiliatePayout } from "@/lib/affiliate/payout-mail";
 import { campaignChangeDetail } from "@/lib/affiliate/campaign-edit";
@@ -423,8 +424,12 @@ export async function unassignPromoCodeAction(formData: FormData) {
 
 const PAYOUT_PATH = "/admin/affiliates/payouts";
 
-function refreshPayouts() {
-  refreshSavedPage(PAYOUT_PATH, ["payout-records:all", "payments:all", "agreement-payouts:all", "website-payouts:all"]);
+function refreshPayouts(code = "") {
+  const keys = ["payout-records:all", "payments:all", "agreement-payouts:all", "website-payouts:all", "ad-rights:all"];
+  if (code) keys.push(`ad-rights:${code}`);
+  refreshSavedPage(PAYOUT_PATH, keys);
+  refreshSavedPage("/affiliates/payouts", keys);
+  refreshSavedPage("/admin/affiliates/overview", keys);
 }
 
 function payoutDone(period: string, notice: string): never {
@@ -435,6 +440,10 @@ function payoutDone(period: string, notice: string): never {
 
 function deliverableFail(code: string): never {
   fail(`deliverable-${code}`, PAYOUT_PATH);
+}
+
+function rightsFail(code: string): never {
+  fail(`rights-${code}`, PAYOUT_PATH);
 }
 
 async function requirePaymentAdmin() {
@@ -582,6 +591,69 @@ export async function markDeliverablePaidAction(formData: FormData) {
   }
   refreshPayouts();
   payoutDone("", "deliverable-paid");
+}
+
+export async function approveAdRightsAction(formData: FormData) {
+  await requirePaymentAdmin();
+  const id = String(formData.get("rightsId") ?? "");
+  let approved: { code: string; amountCents: number } | null = null;
+  try {
+    approved = await approveAdRights(id);
+  } catch (error) {
+    if (error instanceof AdRightsError) rightsFail(error.code);
+    console.error("[affiliate] advertising rights approve failed", error instanceof Error ? error.message : "unknown");
+    rightsFail("unavailable");
+  }
+  await noteComplianceEvent({
+    actor: await complianceActor(),
+    action: "payout-approved",
+    code: approved?.code ?? formData.get("code"),
+    detail: "Approved advertising rights for a live post.",
+  });
+  if (approved) {
+    await notifyAffiliatePayout({
+      code: approved.code,
+      stage: "approved",
+      label: "Advertising rights",
+      amountCents: approved.amountCents,
+    });
+  }
+  refreshPayouts(approved?.code ?? "");
+  payoutDone("", "rights-approved");
+}
+
+export async function markAdRightsPaidAction(formData: FormData) {
+  await requirePaymentAdmin();
+  let paid: { code: string; paidCents: number; reference: string } | null = null;
+  try {
+    paid = await markAdRightsPaid({
+      id: String(formData.get("rightsId") ?? ""),
+      amount: formData.get("amount"),
+      paidOn: formData.get("paidOn"),
+      reference: formData.get("reference"),
+    });
+  } catch (error) {
+    if (error instanceof AdRightsError) rightsFail(error.code);
+    console.error("[affiliate] advertising rights payment failed", error instanceof Error ? error.message : "unknown");
+    rightsFail("unavailable");
+  }
+  await noteComplianceEvent({
+    actor: await complianceActor(),
+    action: "payout-paid",
+    code: paid?.code ?? formData.get("code"),
+    detail: "Marked advertising rights paid.",
+  });
+  if (paid) {
+    await notifyAffiliatePayout({
+      code: paid.code,
+      stage: "sent",
+      label: "Advertising rights",
+      amountCents: paid.paidCents,
+      reference: paid.reference,
+    });
+  }
+  refreshPayouts(paid?.code ?? "");
+  payoutDone("", "rights-paid");
 }
 
 export async function recheckDeliverableAction(formData: FormData) {

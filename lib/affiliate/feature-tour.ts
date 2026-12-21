@@ -38,7 +38,10 @@ const AFFILIATE_TOUR: TourStep[] = [
     title: "My posts",
     href: "/affiliates/posts",
     body: "Every post you have sent, and where it stands.",
-    points: ["Drafts, waiting on review, changes requested, approved, and live."],
+    points: [
+      "Drafts, waiting on review, changes requested, approved, and live.",
+      "An advertising rights request is on that post. Accept locks the fee and the days. Decline leaves the rest of the pay unchanged.",
+    ],
   },
   {
     key: "create-post",
@@ -66,7 +69,7 @@ const AFFILIATE_TOUR: TourStep[] = [
     title: "Social media",
     href: "/affiliates/stats",
     section: "social",
-    body: "Views and engagements on Instagram, Facebook, TikTok, and YouTube.",
+    body: "Views, paid views, and engagements on Instagram, Facebook, TikTok, YouTube, and Snapchat. Paid views are not part of social pay.",
     points: ["Switch this month, last month, or the last 90 days."],
   },
   {
@@ -98,8 +101,8 @@ const AFFILIATE_TOUR: TourStep[] = [
     title: "Earnings",
     href: "/affiliates/payouts",
     section: "earnings",
-    body: "Monthly amounts for agreement, campaign, social, and website pay.",
-    points: ["Agreement, campaign, social, and website amounts for the month."],
+    body: "Monthly amounts for agreement, campaign, social, website, and advertising rights.",
+    points: ["Agreement, campaign, social, website, and advertising rights amounts for the month."],
   },
   {
     key: "payouts-history",
@@ -126,8 +129,9 @@ const AFFILIATE_TOUR: TourStep[] = [
     href: "/affiliates/connect",
     body: "Connect the accounts you post from. Leader Health reads stats and does not post.",
     points: [
-      "TikTok, Instagram, Facebook, and YouTube, each on its own card.",
+      "TikTok, Instagram, Facebook, YouTube, and Snapchat, each on its own card.",
       "A connected account fills in the views and engagements that network provides.",
+      "An ads account on the same card fills in Paid views. It does not change the posting connection or social pay.",
       "You can change or disconnect an account. Connecting is encouraged and is not required.",
     ],
   },
@@ -191,15 +195,22 @@ function adminTour(fullAccess: boolean): TourStep[] {
       key: "submissions",
       title: "All submissions",
       href: "/admin/affiliates/posts",
-      body: "Every post and where it stands.",
-      points: [],
+      body: "Every post, in the same review screen.",
+      points: [
+        "The list is on the left. Search, filter, and sort oldest or newest.",
+        "Select a post. The slides, checks, and decision sit on the right.",
+      ],
     },
     {
       key: "pending-posts",
       title: "Pending approvals",
       href: "/admin/affiliates/posts/pending",
-      body: "Approve a post or send it back with a note.",
-      points: [],
+      body: "Posts waiting for your review.",
+      points: [
+        "Leave the note empty and the button says Approve.",
+        "Write a note and that button becomes Request changes. Decline needs a note too.",
+        "Saved replies fill the note.",
+      ],
     },
     {
       key: "campaigns",
@@ -212,8 +223,12 @@ function adminTour(fullAccess: boolean): TourStep[] {
       key: "published",
       title: "Published content",
       href: "/admin/affiliates/posts/published",
-      body: "Posts that are live, including a link that still needs a check.",
-      points: [],
+      body: "Live posts, including a link that still needs a check.",
+      points: [
+        "The live link, views, and advertising rights sit beside the slides.",
+        "Send a note and the post stays published while the affiliate updates it. Take down needs a note.",
+        "Request advertising rights once the post is verified. The fee is owed when the affiliate accepts.",
+      ],
     },
     {
       key: "roi",
@@ -252,7 +267,7 @@ function adminTour(fullAccess: boolean): TourStep[] {
         : "You can see payouts. Approving and recording a payment stays with an Admin.",
       points: [
         "Each month splits into needs approval, approved, on hold, and paid.",
-        "The pay types are agreement, campaign, social, and website.",
+        "The pay types are agreement, campaign, social, website, and advertising rights.",
       ],
     },
     {

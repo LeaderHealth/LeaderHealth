@@ -3,7 +3,7 @@ import { formatCents } from "./format";
 import { sumStored } from "./stats-board";
 
 export type LiveMetricView = {
-  metrics: { label: string; value: string }[];
+  metrics: { label: string; value: string; hint?: string }[];
   metricsNote: string;
 };
 

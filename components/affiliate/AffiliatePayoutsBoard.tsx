@@ -22,8 +22,8 @@ import {
   type PayoutReceipt,
 } from "@/lib/affiliate/payout-board";
 
-const KIND_SHORT = { base: "Agreement", campaign: "Campaign", social: "Social", web: "Website" } as const;
-const COLUMNS = "minmax(0,1.5fr) repeat(4,minmax(0,0.8fr)) minmax(0,1fr) minmax(0,1.1fr) 40px";
+const KIND_SHORT = { base: "Agreement", campaign: "Campaign", social: "Social", rights: "Rights", web: "Website" } as const;
+const COLUMNS = "minmax(0,1.5fr) repeat(5,minmax(0,0.8fr)) minmax(0,1fr) minmax(0,1.1fr) 40px";
 const FILTER_EMPTY: Record<PayoutBoardStatus, string> = {
   review: "No months waiting for review.",
   approved: "Nothing approved and waiting to be sent.",
@@ -48,7 +48,7 @@ function monthsInRange(start: string, end: string) {
 }
 
 function blankMonth(period: string): PayoutPeriodTotal {
-  return { period, label: payoutMonthLabel(period), total: 0, base: 0, campaign: 0, social: 0, web: 0, status: "review", items: [] };
+  return { period, label: payoutMonthLabel(period), total: 0, base: 0, campaign: 0, social: 0, rights: 0, web: 0, status: "review", items: [] };
 }
 
 function monthWhen(month: PayoutPeriodTotal, today: string) {
@@ -157,6 +157,7 @@ export function AffiliatePayoutsBoard({ today, items }: { today: string; items: 
     base: periods.reduce((sum, month) => sum + month.base, 0),
     campaign: periods.reduce((sum, month) => sum + month.campaign, 0),
     social: periods.reduce((sum, month) => sum + month.social, 0),
+    rights: periods.reduce((sum, month) => sum + month.rights, 0),
     web: periods.reduce((sum, month) => sum + month.web, 0),
     total: periods.reduce((sum, month) => sum + month.total, 0),
   };
@@ -197,7 +198,7 @@ export function AffiliatePayoutsBoard({ today, items }: { today: string; items: 
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <h2 id="portal-payouts-title" className="text-[32px] font-medium leading-none">Payouts</h2>
-          <p className="text-[15px] text-[#4A3A37]">What you’ve earned from agreement, campaign, social, and website pay, and when it’s paid.</p>
+          <p className="text-[15px] text-[#4A3A37]">What you’ve earned from agreement, campaign, social, website, and advertising rights, and when it’s paid.</p>
         </div>
         <DateRangeBar
           range={range}
@@ -259,7 +260,7 @@ export function AffiliatePayoutsBoard({ today, items }: { today: string; items: 
           </div>
         </div>
         <div className="overflow-x-auto">
-          <div className="min-w-[1080px]">
+          <div className="min-w-[1240px]">
             <div className="grid items-center gap-3.5 border-b border-[#E8DEDC] px-3 pb-2.5 text-sm font-semibold text-[#4A3A37]" style={{ gridTemplateColumns: COLUMNS }}>
               <span>Month</span>
               {payoutKindOrder().map((kind) => (
@@ -303,7 +304,7 @@ export function AffiliatePayoutsBoard({ today, items }: { today: string; items: 
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B5A57" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`justify-self-end transition-transform duration-200 ${open ? "rotate-90" : ""}`}><path d="M9 6l6 6-6 6" /></svg>
                   </button>
                   {open ? (
-                    <div className="mx-3 mb-4 grid grid-cols-2 gap-3.5 rounded-2xl bg-[#F7F3F2] px-4 py-3.5 lg:grid-cols-4">
+                    <div className="mx-3 mb-4 grid grid-cols-2 gap-3.5 rounded-2xl bg-[#F7F3F2] px-4 py-3.5 lg:grid-cols-5">
                       {payoutKindOrder().map((kind) => (
                         <div key={kind} className="flex flex-col gap-[3px]">
                           <span className="text-[13px] text-[#6B5A57]">{KIND_SHORT[kind]}</span>
@@ -378,7 +379,7 @@ export function AffiliatePayoutsBoard({ today, items }: { today: string; items: 
       </section>
       ) : null}
       </TabPanel>
-      <p className="text-[13px] text-[#6B5A57]">Each month’s total adds agreement, campaign, social, and website pay. No patient, order, or treatment details are shown.</p>
+      <p className="text-[13px] text-[#6B5A57]">Each month’s total adds agreement, campaign, social, website, and advertising rights. No patient, order, or treatment details are shown.</p>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import { useDashboardSplashReady } from "./WelcomeArrival";
 import type { TourStep } from "@/lib/affiliate/feature-tour";
-import { TOUR_RESTART_EVENT, TOUR_SECTION_EVENT, TOUR_SECTION_STORAGE, type TourSectionDetail } from "@/lib/affiliate/tour-signal";
+import { TOUR_OPEN_EVENT, TOUR_RESTART_EVENT, TOUR_SECTION_EVENT, TOUR_SECTION_STORAGE, type TourSectionDetail } from "@/lib/affiliate/tour-signal";
 
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
@@ -42,6 +42,17 @@ function forgetSection() {
   } catch {
     /* storage can be blocked */
   }
+}
+
+export function useTourMediaPaused() {
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    const sync = () => setPaused(document.documentElement.dataset.tourOpen === "1");
+    sync();
+    window.addEventListener(TOUR_OPEN_EVENT, sync);
+    return () => window.removeEventListener(TOUR_OPEN_EVENT, sync);
+  }, []);
+  return paused;
 }
 
 export function FeatureTour({
@@ -114,13 +125,21 @@ export function FeatureTour({
   }, [mounted, ready, open, step, pathname, router, saving]);
 
   useEffect(() => {
+    if (open) document.documentElement.dataset.tourOpen = "1";
+    else delete document.documentElement.dataset.tourOpen;
+    window.dispatchEvent(new Event(TOUR_OPEN_EVENT));
+    return () => {
+      delete document.documentElement.dataset.tourOpen;
+      window.dispatchEvent(new Event(TOUR_OPEN_EVENT));
+    };
+  }, [open]);
+
+  useEffect(() => {
     if (!mounted || !ready || !open || !step) return;
     const dialog = dialogRef.current;
-    dialog?.querySelector<HTMLElement>("[data-tour-next]")?.focus();
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
-        event.stopPropagation();
         closeRef.current();
         return;
       }

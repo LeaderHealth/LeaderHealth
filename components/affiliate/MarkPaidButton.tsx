@@ -18,6 +18,7 @@ export function MarkPaidButton({
   paidOn,
   monthLabel,
   postId,
+  rightsId,
   action,
   label = "Mark paid",
   triggerClass,
@@ -29,6 +30,7 @@ export function MarkPaidButton({
   paidOn: string;
   monthLabel: string;
   postId?: string;
+  rightsId?: string;
   action: (formData: FormData) => void | Promise<void>;
   label?: string;
   triggerClass?: string;
@@ -101,6 +103,7 @@ export function MarkPaidButton({
                   <input type="hidden" name="code" value={code} />
                   <input type="hidden" name="period" value={period} />
                   {postId ? <input type="hidden" name="postId" value={postId} /> : null}
+                  {rightsId ? <input type="hidden" name="rightsId" value={rightsId} /> : null}
                   <label className="block text-sm font-medium text-ink" htmlFor={`payout-amount-${code}-${period}`}>
                     Amount
                     <input

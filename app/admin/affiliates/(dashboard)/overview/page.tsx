@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AdminOverviewBoard, type OverviewActivity, type OverviewAffiliate, type OverviewAgreement, type OverviewCompareRow, type OverviewKpi, type OverviewPay, type OverviewStat, type OverviewRangeId, type OverviewTodo, type OverviewView } from "@/components/affiliate/AdminOverviewBoard";
+import { adRightsAmount, loadAdRights, type AdRights } from "@/lib/affiliate/ad-rights";
 import { agreementForMonth, agreementMonthEarning, agreementOverviewPill } from "@/lib/affiliate/agreement-earnings";
 import { loadAgreementPayouts, type AgreementPayoutRow } from "@/lib/affiliate/agreement-payouts";
 import { loadAffiliateAgreements, openAgreementQuestion, type AffiliateAgreement } from "@/lib/affiliate/agreements";
@@ -33,6 +34,7 @@ const PAY_COLORS = [
   ["Agreements (fixed monthly)", "#33130F"],
   ["Campaign", "#6B4F4A"],
   ["Social performance", "#A8706A"],
+  ["Advertising rights", "#2F6B4F"],
   ["Website performance", "#E33D4D"],
 ] as const;
 
@@ -162,7 +164,7 @@ export default async function AffiliateOverviewPage() {
   const currentEnd = monthEnd(currentPeriod);
   const eventMonths = [...new Set([currentPeriod, priorPeriod, beforePrior])];
 
-  const [core, postsBundle, applications, websiteBundle, agreementBundle, unpaidResult, keepsResult, campaignBundle] = await Promise.all([
+  const [core, postsBundle, applications, websiteBundle, agreementBundle, unpaidResult, keepsResult, campaignBundle, rightsBundle] = await Promise.all([
     memo("admin-overview", () => loadAffiliateOverview()).then(
       (value) => ({ ok: true as const, value }),
       (caught: unknown) => ({ ok: false as const, caught }),
@@ -203,6 +205,10 @@ export default async function AffiliateOverviewPage() {
     memo("campaign-records", () => loadMarketingCampaignRecords()).then(
       (value) => ({ ok: true as const, value }),
       () => ({ ok: false as const }),
+    ),
+    memo("ad-rights:all", () => loadAdRights()).then(
+      (value) => value,
+      () => [] as AdRights[],
     ),
   ]);
 
@@ -373,7 +379,10 @@ export default async function AffiliateOverviewPage() {
       { agreement: 0, social: 0, website: 0 },
     );
     const campaignEarned = affiliates.reduce((sum, affiliate) => sum + campaignIn(affiliate.code, selected.start, selected.end), 0);
-    const payAmounts = [programParts.agreement, campaignEarned, programParts.social, programParts.website];
+    const rightsEarned = rightsBundle
+      .filter((row) => row.requestStatus === "accepted" && row.payoutStatus && selected.periods.includes(eventPeriod(row.acceptedAt ?? "")))
+      .reduce((sum, row) => sum + adRightsAmount(row), 0);
+    const payAmounts = [programParts.agreement, campaignEarned, programParts.social, rightsEarned, programParts.website];
     const payTotal = payAmounts.reduce((sum, value) => sum + value, 0);
     const paySegments: OverviewPay[] = PAY_COLORS.map(([label, color], index) => ({
       label,
@@ -461,7 +470,7 @@ export default async function AffiliateOverviewPage() {
     const chartPosts = contentPosts.flatMap((post) => {
       const day = dayOf(post.publishedAt);
       if (!day || day < selected.start || day > selected.end) return [];
-      return [{ day, platform: boardPlatform(post.format, post.postUrl), views: storedMetric(post.views) ?? 0, engagements: engagementOf(post) }];
+      return [{ day, platform: boardPlatform(post.format, post.postUrl), views: storedMetric(post.views) ?? 0, paidViews: storedMetric(post.paidViews), engagements: engagementOf(post) }];
     });
 
     const boardPosts: AgreementBoardPost[] = contentPosts.map((post) => ({
@@ -656,16 +665,16 @@ export default async function AffiliateOverviewPage() {
     const activity: OverviewActivity[] = [
       ...contentPosts.flatMap((post) => {
         const name = names.get(post.code) ?? post.code;
-        const items: { at: string; text: string; color: string }[] = [];
-        if (post.contentStatus === "submitted" && post.submittedAt) items.push({ at: post.submittedAt, text: `Post sent for review · ${name}`, color: "#33130F" });
-        if (post.publicationStatus === "tracking_active" && post.publishedAt) items.push({ at: post.publishedAt, text: `Post verified · ${name}`, color: "#1D6340" });
+        const items: { id: string; at: string; text: string; color: string }[] = [];
+        if (post.contentStatus === "submitted" && post.submittedAt) items.push({ id: `${post.id}:review`, at: post.submittedAt, text: `Post sent for review · ${name}`, color: "#33130F" });
+        if (post.publicationStatus === "tracking_active" && post.publishedAt) items.push({ id: `${post.id}:verified`, at: post.publishedAt, text: `Post verified · ${name}`, color: "#1D6340" });
         return items;
       }),
     ]
       .filter((item) => inSpan(item.at, selected.start, selected.end))
       .sort((left, right) => right.at.localeCompare(left.at))
       .slice(0, 5)
-      .map((item) => ({ text: item.text, when: shortWhen(item.at), color: item.color }));
+      .map((item) => ({ id: item.id, text: item.text, when: shortWhen(item.at), color: item.color }));
 
     const compareNow = range === "this" ? "This month" : "Last month";
     const compareLast = range === "this" ? "Last month" : "Month before";

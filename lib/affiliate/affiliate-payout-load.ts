@@ -1,3 +1,4 @@
+import { loadAdRights } from "./ad-rights";
 import { loadAffiliateAgreements } from "./agreements";
 import { agreementMonthEarning } from "./agreement-earnings";
 import { loadAgreementPayoutsForCode } from "./agreement-payouts";
@@ -17,7 +18,7 @@ import { type AffiliateSummary } from "./store";
 export async function loadAffiliatePayoutBoard(affiliate: AffiliateSummary) {
   const today = utcDay();
   const code = affiliate.code;
-  const [posts, payments, events, websitePayouts, rates, agreements, agreementPayouts, records] = await Promise.all([
+  const [posts, payments, events, websitePayouts, rates, agreements, agreementPayouts, records, rights] = await Promise.all([
     memo(`submissions:${code}`, () => loadContentSubmissions(code)),
     memo(`payments:${code}`, () => loadDeliverablePayments(code)),
     memo(`marketing-events:${code}`, () => loadMarketingEvents({ code })),
@@ -26,6 +27,7 @@ export async function loadAffiliatePayoutBoard(affiliate: AffiliateSummary) {
     memo(`agreements:${code}`, () => loadAffiliateAgreements(code)),
     memo(`agreement-payouts:${code}`, () => loadAgreementPayoutsForCode(code)),
     memo("campaign-records", () => loadMarketingCampaignRecords()),
+    memo(`ad-rights:${code}`, () => loadAdRights(code)),
   ]);
   const monthlyPeriods = new Set<string>([currentPayoutPeriod(), ...agreementPayouts.map((row) => row.period)]);
   for (const post of posts) {
@@ -111,6 +113,20 @@ export async function loadAffiliatePayoutBoard(affiliate: AffiliateSummary) {
     websites,
     monthlies,
     campaigns: campaignPayouts({ records, code: affiliate.code, posts }),
+    rights: rights.map((row) => ({
+      id: row.id,
+      caption: posts.find((post) => post.id === row.postId)?.caption ?? "",
+      amountCents: row.amountCents,
+      days: row.days,
+      note: row.note,
+      requestStatus: row.requestStatus,
+      payoutStatus: row.payoutStatus,
+      acceptedAt: row.acceptedAt,
+      approvedAt: row.approvedAt,
+      paidAt: row.paidAt,
+      paidCents: row.paidCents,
+      reference: row.reference,
+    })),
   });
   return { today, items, labs: [] };
 }

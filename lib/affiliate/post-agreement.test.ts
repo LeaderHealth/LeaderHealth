@@ -153,6 +153,11 @@ test("a sent post counts toward the agreement type it matches", () => {
   assert.equal(agreementKindFormat("YouTube", "Video"), "youtube_video");
   assert.equal(agreementKindFormat("YouTube", "Community post"), "youtube_post");
   assert.equal(agreementKindFormat("YouTube", "Post"), null);
+  assert.equal(agreementKindFormat("Snapchat", "Spotlight"), "snapchat_spotlight");
+  assert.equal(agreementKindFormat("Snapchat", "Story"), "snapchat_story");
+  assert.equal(kindUsedCount([sent({ id: "spot", format: "snapchat_spotlight" })], "agree1", "2026-11", "Snapchat", "Spotlight"), 1);
+  assert.equal(kindUsedCount([sent({ id: "snap-story", format: "snapchat_story" })], "agree1", "2026-11", "Snapchat", "Story"), 1);
+  assert.equal(postTypeLabel({ agreementPlatform: "Snapchat", agreementPostType: "Spotlight", format: "snapchat_spotlight", fileCount: 1 }), "Snapchat Spotlight");
   assert.equal(agreementKindFormat("Facebook", "Post"), "facebook_post");
   const community = sent({ id: "community", format: "youtube_post" });
   assert.equal(kindUsedCount([community], "agree1", "2026-11", "YouTube", "Community post"), 1);

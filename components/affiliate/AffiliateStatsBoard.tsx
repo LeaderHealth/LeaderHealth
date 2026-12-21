@@ -99,6 +99,8 @@ export function AffiliateStatsBoard({ today, posts: initialPosts, traffic, saleD
   const previousPosts = postsIn(posts, previousDays);
   const views = sumStored(currentPosts.map((post) => post.views));
   const previousViews = sumStored(previousPosts.map((post) => post.views));
+  const paidViews = sumStored(currentPosts.map((post) => post.paidViews));
+  const previousPaidViews = sumStored(previousPosts.map((post) => post.paidViews));
   const engagements = sum(currentPosts, postEngagement);
   const previousEngagements = sum(previousPosts, postEngagement);
   const viewCount = views ?? 0;
@@ -109,10 +111,13 @@ export function AffiliateStatsBoard({ today, posts: initialPosts, traffic, saleD
   const previousSite = trafficIn(traffic, previousDays);
   const socialPosts = postsIn(posts, currentDays, platform);
   const viewSeries = currentDays.map((day) => sumStored(socialPosts.filter((post) => post.postedOn === day).map((post) => post.views)) ?? 0);
+  const paidSeries = currentDays.map((day) => sumStored(socialPosts.filter((post) => post.postedOn === day).map((post) => post.paidViews)) ?? 0);
   const engagementSeries = currentDays.map((day) => sum(socialPosts.filter((post) => post.postedOn === day), postEngagement));
-  const viewMax = chartMax(viewSeries);
+  const viewMax = chartMax([...viewSeries, ...paidSeries]);
   const engagementMax = chartMax(engagementSeries);
   const viewLine = linePath(viewSeries, viewMax, 10, 250);
+  const paidLine = linePath(paidSeries, viewMax, 10, 250);
+  const paidOnChart = sumStored(socialPosts.map((post) => post.paidViews));
   const shownEngagements = sum(socialPosts, postEngagement);
   const breakdown = [
     ["Likes", sumStored(socialPosts.map((post) => post.likes)), true],
@@ -174,8 +179,9 @@ export function AffiliateStatsBoard({ today, posts: initialPosts, traffic, saleD
         />
       </div>
 
-      <section aria-label="Performance overview" className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-5">
+      <section aria-label="Performance overview" className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
         <Card label="Views" value={metricFigure(views) || "0"} detail={versus} current={viewCount} previous={previousViewCount} />
+        <Card label="Paid views" value={paidViews == null ? "Not collected" : metricFigure(paidViews) || "0"} detail="From the ads account. Not used for social pay." current={paidViews ?? 0} previous={previousPaidViews ?? 0} compare={paidViews != null} />
         <Card label="Engagements" value={compactCount(engagements)} detail="Likes, comments, shares, saves" current={engagements} previous={previousEngagements} />
         <Card label="Engagement rate" value={`${rate.toFixed(1)}%`} detail="Engagements ÷ views" current={rate} previous={previousRate} points />
         <Card label="Verified link clicks" value={compactCount(site.clicks)} detail="Your tracking link" current={site.clicks} previous={previousSite.clicks} />
@@ -200,17 +206,18 @@ export function AffiliateStatsBoard({ today, posts: initialPosts, traffic, saleD
           <div className="flex flex-wrap items-center gap-3">
             <h3 id="social-stats-title" className="flex-1 text-xl font-semibold">Social media</h3>
             <div role="group" aria-label="Platform" className="flex flex-wrap gap-2">
-              {([["all", "All"], ["instagram", "Instagram"], ["facebook", "Facebook"], ["tiktok", "TikTok"], ["youtube", "YouTube"]] as const).map(([id, label]) => (
+              {([["all", "All"], ["instagram", "Instagram"], ["facebook", "Facebook"], ["tiktok", "TikTok"], ["youtube", "YouTube"], ["snapchat", "Snapchat"]] as const).map(([id, label]) => (
                 <Chip key={id} pressed={platform === id} onClick={() => setPlatform(id)}>{label}</Chip>
               ))}
             </div>
           </div>
           <div className="flex flex-wrap gap-5 text-sm text-[#4A3A37]">
             <Legend mark="line" color="#33130F" label="Views" value={metricFigure(sumStored(socialPosts.map((post) => post.views))) || "0"} />
+            <Legend mark="dotted" color="#1D6340" label="Paid views" value={paidOnChart == null ? "Not collected" : metricFigure(paidOnChart) || "0"} />
             <Legend mark="dashed" color="#D9534A" label="Engagements" value={compactCount(shownEngagements)} />
           </div>
           <Chart
-            label={`Daily views and engagements, ${platform === "all" ? "Instagram, Facebook, TikTok, and YouTube" : platformLabel(platform)}`}
+            label={`Daily views, paid views, and engagements, ${platform === "all" ? "Instagram, Facebook, TikTok, YouTube, and Snapchat" : platformLabel(platform)}`}
             left={[axisCount(viewMax), axisCount(viewMax / 2), "0"]}
             leftClass="text-ink"
             right={[axisCount(engagementMax), axisCount(engagementMax / 2), "0"]}
@@ -225,6 +232,7 @@ export function AffiliateStatsBoard({ today, posts: initialPosts, traffic, saleD
             <line x1="0" y1="250" x2="1000" y2="250" stroke="#DCCFCC" strokeWidth="1" vectorEffect="non-scaling-stroke" />
             {viewLine ? <path d={`${viewLine} L1000 250 L0 250 Z`} fill="#33130F" fillOpacity="0.06" /> : null}
             {viewLine ? <path d={viewLine} fill="none" stroke="#33130F" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" /> : null}
+            <path d={paidLine} fill="none" stroke="#1D6340" strokeWidth="2.5" strokeLinejoin="round" strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
             <path d={linePath(engagementSeries, engagementMax, 10, 250)} fill="none" stroke="#D9534A" strokeWidth="2.5" strokeLinejoin="round" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
           </Chart>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -418,6 +426,7 @@ function platformLabel(platform: StatsBoardPost["platform"] | BoardPlatform) {
   if (platform === "facebook") return "Facebook";
   if (platform === "tiktok") return "TikTok";
   if (platform === "youtube") return "YouTube";
+  if (platform === "snapchat") return "Snapchat";
   if (platform === "all") return "All";
   return "Other";
 }
@@ -426,12 +435,12 @@ function sum<T>(items: T[], value: (item: T) => number) {
   return items.reduce((total, item) => total + value(item), 0);
 }
 
-function Card({ label, value, detail, current, previous, points = false }: { label: string; value: string; detail: string; current: number; previous: number; points?: boolean }) {
+function Card({ label, value, detail, current, previous, points = false, compare = true }: { label: string; value: string; detail: string; current: number; previous: number; points?: boolean; compare?: boolean }) {
   return (
     <div className="flex flex-col gap-1.5 rounded-[20px] bg-white p-[18px]">
       <span className="text-sm text-[#4A3A37]">{label}</span>
       <span className="text-[30px] font-medium tracking-tight">{value}</span>
-      <Delta current={current} previous={previous} points={points} />
+      {compare ? <Delta current={current} previous={previous} points={points} /> : null}
       <span className="text-[13px] text-[#6B5A57]">{detail}</span>
     </div>
   );
@@ -461,10 +470,10 @@ function LabStat({ label, value, detail, current, previous }: { label: string; v
   );
 }
 
-function Legend({ mark, color, label, value }: { mark: "line" | "dashed" | "square"; color: string; label: string; value: string }) {
+function Legend({ mark, color, label, value }: { mark: "line" | "dashed" | "dotted" | "square"; color: string; label: string; value: string }) {
   return (
     <span className="inline-flex items-center gap-2">
-      {mark === "square" ? <span className="h-3 w-3 rounded-[3px]" style={{ background: color }} /> : <span className={`h-[3px] w-[18px] rounded-sm ${mark === "dashed" ? "border-t-2 border-dashed" : ""}`} style={mark === "dashed" ? { borderColor: color } : { background: color }} />}
+      {mark === "square" ? <span className="h-3 w-3 rounded-[3px]" style={{ background: color }} /> : <span className={`h-[3px] w-[18px] rounded-sm ${mark === "dashed" ? "border-t-2 border-dashed" : mark === "dotted" ? "border-t-2 border-dotted" : ""}`} style={mark === "line" ? { background: color } : { borderColor: color }} />}
       {label} <b className="text-ink">{value}</b>
     </span>
   );

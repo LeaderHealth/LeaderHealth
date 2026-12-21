@@ -64,6 +64,8 @@ export function agreementKindFormat(platform: string, type: string): PostFormat 
   if (platform === "YouTube" && type === "Short") return "youtube_short";
   if (platform === "YouTube" && type === "Video") return "youtube_video";
   if (platform === "YouTube" && type === "Community post") return "youtube_post";
+  if (platform === "Snapchat" && type === "Spotlight") return "snapchat_spotlight";
+  if (platform === "Snapchat" && type === "Story") return "snapchat_story";
   return null;
 }
 
@@ -81,6 +83,8 @@ export function postMatchesKind(post: Pick<AgreementKindUse, "format" | "fileCou
   if (platform === "YouTube" && type === "Short") return post.format === "youtube_short";
   if (platform === "YouTube" && type === "Video") return post.format === "youtube_video";
   if (platform === "YouTube" && type === "Community post") return post.format === "youtube_post";
+  if (platform === "Snapchat" && type === "Spotlight") return post.format === "snapchat_spotlight";
+  if (platform === "Snapchat" && type === "Story") return post.format === "snapchat_story";
   return false;
 }
 
@@ -93,6 +97,8 @@ export function postKindTitle(platform: string, type: string) {
   if (platform === "Instagram" && type === "Reel") return "Instagram reel";
   if (platform === "Instagram" && type === "Carousel") return "Instagram carousel";
   if (platform === "Instagram" && type === "Image post") return "Instagram image";
+  if (platform === "Snapchat" && type === "Spotlight") return "Snapchat Spotlight";
+  if (platform === "Snapchat" && type === "Story") return "Snapchat story";
   return `${platform} ${type.toLowerCase()}`;
 }
 

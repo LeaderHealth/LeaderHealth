@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { refreshSavedPage } from "@/lib/affiliate/refresh";
 import { currentAffiliate } from "@/app/affiliates/current";
 import { noteComplianceEvent } from "@/lib/affiliate/compliance-log";
+import { AdRightsError, acceptAdRights, declineAdRights } from "@/lib/affiliate/ad-rights";
 import { POST_BATCH_LIMIT, PostReviewError, assignPostCampaign, cancelMetricChange, confirmManualMetrics, refreshOwnedLiveMetrics, refreshPostMetricsNow, requestMetricChange, saveContentDrafts, saveManualMetrics, submitContentBatch, submitLiveInstagramUrl, withdrawContentPost, type BatchPostInput, type PostFileSlot } from "@/lib/affiliate/post-review";
 import { postFormat } from "@/lib/affiliate/post-format";
 
@@ -21,7 +22,7 @@ function donePath(formData: FormData, query: string) {
 
 function refresh(code: string, formData?: FormData) {
   const campaigns = formData != null && String(formData.get("returnTo") ?? "") === "campaigns";
-  refreshSavedPage(campaigns ? "/affiliates/campaigns" : LINK, [`submissions:${code}`, "submissions:all"]);
+  refreshSavedPage(campaigns ? "/affiliates/campaigns" : LINK, [`submissions:${code}`, "submissions:all"], ["submission:"]);
 }
 
 function slotsFrom(formData: FormData, index: number): PostFileSlot[] | null {
@@ -275,4 +276,36 @@ export async function withdrawPostAction(formData: FormData) {
   });
   refresh(affiliate.code, formData);
   redirect(`${LINK}?notice=withdrawn`);
+}
+
+async function answerAdRights(formData: FormData, decision: "accept" | "decline") {
+  const affiliate = await currentAffiliate();
+  if (!affiliate) redirect("/affiliates");
+  const id = String(formData.get("rightsId") ?? "");
+  const postId = String(formData.get("postId") ?? "");
+  try {
+    if (decision === "accept") await acceptAdRights(id, affiliate.code);
+    else await declineAdRights(id, affiliate.code);
+  } catch (error) {
+    if (error instanceof AdRightsError) linkFail(`rights-${error.code}`, formData);
+    console.error("[affiliate] advertising rights answer failed", error instanceof Error ? error.message : "unknown");
+    linkFail("unavailable", formData);
+  }
+  const keys = [`submissions:${affiliate.code}`, "submissions:all", `ad-rights:${affiliate.code}`, "ad-rights:all"];
+  refreshSavedPage("/affiliates/posts", keys);
+  refreshSavedPage("/affiliates/payouts", keys);
+  refreshSavedPage("/admin/affiliates/payouts", keys);
+  refreshSavedPage("/admin/affiliates/posts", keys);
+  refreshSavedPage("/admin/affiliates/overview", keys);
+  const params = new URLSearchParams({ notice: decision === "accept" ? "rights-accepted" : "rights-declined" });
+  if (/^[A-Za-z0-9]{8,40}$/.test(postId)) params.set("post", postId);
+  redirect(donePath(formData, params.toString()));
+}
+
+export async function acceptAdRightsAction(formData: FormData) {
+  await answerAdRights(formData, "accept");
+}
+
+export async function declineAdRightsAction(formData: FormData) {
+  await answerAdRights(formData, "decline");
 }

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { usePopupEnter } from "./usePopupMotion";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { cancelMetricChangeAction, confirmManualMetricsAction, refreshLivePostMetrics, requestMetricChangeAction, saveManualMetricsAction, submitLiveLinkAction, submitPostsAction, withdrawPostAction } from "@/app/affiliates/post-actions";
+import { acceptAdRightsAction, cancelMetricChangeAction, confirmManualMetricsAction, declineAdRightsAction, refreshLivePostMetrics, requestMetricChangeAction, saveManualMetricsAction, submitLiveLinkAction, submitPostsAction, withdrawPostAction } from "@/app/affiliates/post-actions";
 import { MediaExpand, MediaPreview } from "@/components/affiliate/MediaExpand";
 import { SocialConnectLink } from "@/components/affiliate/SocialConnectPrompt";
 import { SlidingTabs } from "@/components/affiliate/SlidingTabs";
@@ -34,12 +34,23 @@ const quietButtonClass =
 const fieldClass =
   "w-full rounded-xl border border-[#DCCFCC] bg-white px-3.5 py-3 text-sm leading-relaxed text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
-function CountField({ name, label, value, onChange }: { name: string; label: string; value: string; onChange: (value: string) => void }) {
+function CountField({ name, label, hint, value, onChange }: { name: string; label: string; hint?: string; value: string; onChange: (value: string) => void }) {
   return (
     <label className="block text-sm font-medium text-ink">
       {label}
+      {hint ? <span className="mt-0.5 block text-[13px] font-normal leading-snug text-[#7A5C58]">{hint}</span> : null}
       <input name={name} inputMode="numeric" autoComplete="off" value={value} onChange={(event) => onChange(event.target.value)} className={`${fieldClass} mt-1`} />
     </label>
+  );
+}
+
+function CountReadout({ label, hint, value }: { label: string; hint?: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-[#7A5C58]">{label}</dt>
+      {hint ? <p className="text-[13px] leading-snug text-[#7A5C58]">{hint}</p> : null}
+      <dd className="mt-1">{countText(value)}</dd>
+    </div>
   );
 }
 
@@ -71,11 +82,11 @@ function MetricChangeForm({ post }: { post: HubPost }) {
         <h4 id="confirm-change-title" className="text-base font-semibold">Are you sure?</h4>
         <p className="text-sm leading-relaxed text-[#4A3A37]">This sends a change request. The numbers stay as entered until a sub-admin or admin updates them.</p>
         <dl className="grid grid-cols-2 gap-3 text-sm">
-          <div><dt className="text-[#7A5C58]">Views</dt><dd className="mt-1">{countText(draft.views)}</dd></div>
-          <div><dt className="text-[#7A5C58]">Likes</dt><dd className="mt-1">{countText(draft.likes)}</dd></div>
-          <div><dt className="text-[#7A5C58]">Comments</dt><dd className="mt-1">{countText(draft.comments)}</dd></div>
-          <div><dt className="text-[#7A5C58]">Shares</dt><dd className="mt-1">{countText(draft.shares)}</dd></div>
-          <div><dt className="text-[#7A5C58]">Saves</dt><dd className="mt-1">{countText(draft.saves)}</dd></div>
+          <CountReadout label="Views" hint={post.countHints.Views} value={draft.views} />
+          <CountReadout label="Likes" hint={post.countHints.Likes} value={draft.likes} />
+          <CountReadout label="Comments" hint={post.countHints.Comments} value={draft.comments} />
+          <CountReadout label="Shares" hint={post.countHints.Shares} value={draft.shares} />
+          <CountReadout label="Saves" hint={post.countHints.Saves} value={draft.saves} />
         </dl>
         {draft.note.trim() ? <p className="text-sm text-[#4A3A37]">{draft.note.trim()}</p> : null}
         <form action={requestMetricChangeAction} className="flex flex-col gap-2.5 sm:flex-row">
@@ -103,11 +114,11 @@ function MetricChangeForm({ post }: { post: HubPost }) {
         }}
       >
         <div className="grid grid-cols-2 gap-3">
-          <CountField name="views" label="Views" value={values.views} onChange={(value) => setValues((current) => ({ ...current, views: value }))} />
-          <CountField name="likes" label="Likes" value={values.likes} onChange={(value) => setValues((current) => ({ ...current, likes: value }))} />
-          <CountField name="comments" label="Comments" value={values.comments} onChange={(value) => setValues((current) => ({ ...current, comments: value }))} />
-          <CountField name="shares" label="Shares" value={values.shares} onChange={(value) => setValues((current) => ({ ...current, shares: value }))} />
-          <CountField name="saves" label="Saves" value={values.saves} onChange={(value) => setValues((current) => ({ ...current, saves: value }))} />
+          <CountField name="views" label="Views" hint={post.countHints.Views} value={values.views} onChange={(value) => setValues((current) => ({ ...current, views: value }))} />
+          <CountField name="likes" label="Likes" hint={post.countHints.Likes} value={values.likes} onChange={(value) => setValues((current) => ({ ...current, likes: value }))} />
+          <CountField name="comments" label="Comments" hint={post.countHints.Comments} value={values.comments} onChange={(value) => setValues((current) => ({ ...current, comments: value }))} />
+          <CountField name="shares" label="Shares" hint={post.countHints.Shares} value={values.shares} onChange={(value) => setValues((current) => ({ ...current, shares: value }))} />
+          <CountField name="saves" label="Saves" hint={post.countHints.Saves} value={values.saves} onChange={(value) => setValues((current) => ({ ...current, saves: value }))} />
         </div>
         <label className="block text-sm font-medium text-ink">
           Note
@@ -149,7 +160,8 @@ export type HubPost = {
   checks: LinkCheck[];
   headline: string;
   detail: string;
-  metrics: { label: string; value: string }[];
+  metrics: { label: string; value: string; hint?: string }[];
+  countHints: { Views: string; Likes: string; Comments: string; Shares: string; Saves: string };
   metricsNote: string;
   automaticMetrics: boolean;
   counts: { views: number | null; likes: number | null; comments: number | null; shares: number | null; saves: number | null };
@@ -166,6 +178,14 @@ export type HubPost = {
   payLabel: string;
   payDetail: string;
   payAmount: string;
+  adRights: {
+    id: string;
+    amountLabel: string;
+    daysLabel: string;
+    note: string;
+    requestStatus: "requested" | "accepted" | "declined" | "withdrawn";
+    payoutLabel: string;
+  } | null;
   trackingDays: number;
   source: string;
   agreement: string;
@@ -1212,6 +1232,7 @@ export function PostsHub({
                               <span className="block truncate text-base font-semibold underline-offset-2 group-hover:underline">{post.title}</span>
                               <span className="mt-0.5 block text-sm text-[#4A3A37]">{meta}</span>
                               {post.payLabel ? <span className="mt-0.5 block text-sm text-[#4A3A37]">{post.payLabel}{post.payAmount ? ` · ${post.payAmount}` : ""}</span> : null}
+                              {post.adRights?.requestStatus === "requested" ? <span className="mt-0.5 block text-sm text-[#7A4E00]">Advertising rights to review</span> : null}
                             </span>
                             <span className="shrink-0 rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap" style={{ background: mark.bg, color: mark.fg }}>{mark.label}</span>
                             <span className="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none">
@@ -2504,6 +2525,30 @@ function PostDetail({
             <p className="mt-1 text-sm text-brown">{post.payDetail}</p>
           </section>
         ) : null}
+        {post.adRights ? (
+          <section className="rounded-[18px] bg-background p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-brown">Advertising rights</p>
+            <p className="mt-1 text-sm font-medium">{post.adRights.amountLabel} for {post.adRights.daysLabel}</p>
+            {post.adRights.note ? <p className="mt-1 text-sm text-[#4A3A37]">{post.adRights.note}</p> : null}
+            <p className="mt-1 text-sm text-brown">{post.adRights.payoutLabel}</p>
+            {post.adRights.requestStatus === "requested" ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <form action={acceptAdRightsAction}>
+                  <input type="hidden" name="rightsId" value={post.adRights.id} />
+                  <input type="hidden" name="postId" value={post.id} />
+                  <input type="hidden" name="returnTo" value={returnTo} />
+                  <button type="submit" className="inline-flex h-10 items-center rounded-full bg-ink px-4 text-sm font-medium text-white">Accept</button>
+                </form>
+                <form action={declineAdRightsAction}>
+                  <input type="hidden" name="rightsId" value={post.adRights.id} />
+                  <input type="hidden" name="postId" value={post.id} />
+                  <input type="hidden" name="returnTo" value={returnTo} />
+                  <button type="submit" className="inline-flex h-10 items-center rounded-full border border-[#CDBDBA] bg-white px-4 text-sm font-medium text-ink">Decline</button>
+                </form>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
         {post.offerId ? (
           <>
             <p className="text-sm text-brown">{[post.campaign, post.publishBy ? `Publish by ${post.publishBy}` : ""].filter(Boolean).join(" · ") || "Marketing offer"}</p>
@@ -2745,14 +2790,18 @@ function PostDetail({
           {post.postUrl ? <a href={externalHref(post.postUrl)} className="text-sm underline underline-offset-4">{post.postUrl}</a> : null}
           <p className="text-sm text-[#4A3A37]">{post.detail}</p>
           {shownMetrics.length > 0 && !post.askManual ? (
+            <>
+            {post.format === "snapchat_spotlight" || post.format === "snapchat_story" ? <p className="text-sm font-medium text-ink">Snapchat metrics</p> : null}
             <dl className="grid grid-cols-2 gap-3 text-sm">
               {shownMetrics.map((metric) => (
                 <div key={metric.label}>
                   <dt className="text-[#7A5C58]">{metric.label}</dt>
+                  {metric.hint && metric.hint !== metric.value ? <p className="text-[13px] leading-snug text-[#7A5C58]">{metric.hint}</p> : null}
                   <dd className="mt-1 text-ink">{metric.value}</dd>
                 </div>
               ))}
             </dl>
+            </>
           ) : null}
           {post.askManual ? (
             post.hasManual ? (
@@ -2760,14 +2809,18 @@ function PostDetail({
                 {post.metricsNote ? <p className="text-sm text-[#4A3A37]">{post.metricsNote}</p> : null}
                 <p className="text-sm leading-relaxed text-[#4A3A37]">An update is due. These numbers are the marketing performance record for this post because the account is not connected. Updates run weekly until {post.trackingDays} days after the link was saved. These numbers stay as entered. Request a change if they need to be updated. A sub-admin or admin makes that change.</p>
                 {post.metrics.length > 0 ? (
+                  <>
+                  {post.format === "snapchat_spotlight" || post.format === "snapchat_story" ? <p className="text-sm font-medium text-ink">Snapchat metrics</p> : null}
                   <dl className="grid grid-cols-2 gap-3 text-sm">
                     {post.metrics.map((metric) => (
                       <div key={metric.label}>
                         <dt className="text-[#7A5C58]">{metric.label}</dt>
+                        {metric.hint && metric.hint !== metric.value ? <p className="text-[13px] leading-snug text-[#7A5C58]">{metric.hint}</p> : null}
                         <dd className="mt-1 text-ink">{metric.value}</dd>
                       </div>
                     ))}
                   </dl>
+                  </>
                 ) : null}
                 {post.changeRequest ? null : (
                   <form action={confirmManualMetricsAction}>
@@ -2789,11 +2842,11 @@ function PostDetail({
                   <h4 id="confirm-counts-title" className="text-base font-semibold">Are you sure?</h4>
                   <p className="text-sm leading-relaxed text-[#4A3A37]">These counts will be saved on this post. A later change has to be requested.</p>
                   <dl className="grid grid-cols-2 gap-3 text-sm">
-                    <div><dt className="text-[#7A5C58]">Views</dt><dd className="mt-1">{countText(countDraft.views)}</dd></div>
-                    <div><dt className="text-[#7A5C58]">Likes</dt><dd className="mt-1">{countText(countDraft.likes)}</dd></div>
-                    <div><dt className="text-[#7A5C58]">Comments</dt><dd className="mt-1">{countText(countDraft.comments)}</dd></div>
-                    <div><dt className="text-[#7A5C58]">Shares</dt><dd className="mt-1">{countText(countDraft.shares)}</dd></div>
-                    <div><dt className="text-[#7A5C58]">Saves</dt><dd className="mt-1">{countText(countDraft.saves)}</dd></div>
+                    <CountReadout label="Views" hint={post.countHints.Views} value={countDraft.views} />
+                    <CountReadout label="Likes" hint={post.countHints.Likes} value={countDraft.likes} />
+                    <CountReadout label="Comments" hint={post.countHints.Comments} value={countDraft.comments} />
+                    <CountReadout label="Shares" hint={post.countHints.Shares} value={countDraft.shares} />
+                    <CountReadout label="Saves" hint={post.countHints.Saves} value={countDraft.saves} />
                   </dl>
                   <form action={saveManualMetricsAction} className="flex flex-col gap-2.5 sm:flex-row">
                     <input type="hidden" name="id" value={post.id} />
@@ -2817,11 +2870,11 @@ function PostDetail({
                   }}
                 >
                   <div className="grid grid-cols-2 gap-3">
-                    <CountField name="views" label="Views" value={counts.views} onChange={(value) => setCounts((current) => ({ ...current, views: value }))} />
-                    <CountField name="likes" label="Likes" value={counts.likes} onChange={(value) => setCounts((current) => ({ ...current, likes: value }))} />
-                    <CountField name="comments" label="Comments" value={counts.comments} onChange={(value) => setCounts((current) => ({ ...current, comments: value }))} />
-                    <CountField name="shares" label="Shares" value={counts.shares} onChange={(value) => setCounts((current) => ({ ...current, shares: value }))} />
-                    <CountField name="saves" label="Saves" value={counts.saves} onChange={(value) => setCounts((current) => ({ ...current, saves: value }))} />
+                    <CountField name="views" label="Views" hint={post.countHints.Views} value={counts.views} onChange={(value) => setCounts((current) => ({ ...current, views: value }))} />
+                    <CountField name="likes" label="Likes" hint={post.countHints.Likes} value={counts.likes} onChange={(value) => setCounts((current) => ({ ...current, likes: value }))} />
+                    <CountField name="comments" label="Comments" hint={post.countHints.Comments} value={counts.comments} onChange={(value) => setCounts((current) => ({ ...current, comments: value }))} />
+                    <CountField name="shares" label="Shares" hint={post.countHints.Shares} value={counts.shares} onChange={(value) => setCounts((current) => ({ ...current, shares: value }))} />
+                    <CountField name="saves" label="Saves" hint={post.countHints.Saves} value={counts.saves} onChange={(value) => setCounts((current) => ({ ...current, saves: value }))} />
                   </div>
                   <button type="submit" className="inline-flex h-11 w-full items-center justify-center rounded-full bg-ink px-[22px] text-sm font-medium text-white sm:w-auto sm:self-start">Save numbers</button>
                 </form>

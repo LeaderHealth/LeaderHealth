@@ -32,6 +32,33 @@ const steps = {
       "Leader Health reads views, likes, comments, and shares and does not post for you.",
     ],
   },
+  "meta-ads": {
+    title: "Connect Meta ads",
+    lines: [
+      "A Facebook window opens for the ads account you use to boost posts.",
+      "Sign in with that ads account. This does not replace the Facebook or Instagram account you post from.",
+      "Allow Leader Health to read ads. Leader Health uses that read to count paid views on a post you already saved.",
+      "Leader Health does not create, edit, or turn on ads.",
+    ],
+  },
+  "tiktok-ads": {
+    title: "Connect TikTok ads",
+    lines: [
+      "A TikTok ads window opens.",
+      "Sign in with the ads account you use to boost videos. This is separate from the TikTok account you post from.",
+      "Leader Health reads Spark Ads that point at a video you already saved, and counts those impressions as paid views.",
+      "Leader Health does not create or turn on ads.",
+    ],
+  },
+  "google-ads": {
+    title: "Connect Google ads",
+    lines: [
+      "A Google window opens for Google Ads.",
+      "Sign in with the ads account you use to promote YouTube videos. This is separate from the YouTube channel connection.",
+      "Leader Health reads video ads that point at a video you already saved, and counts those impressions as paid views.",
+      "Leader Health does not create or turn on ads.",
+    ],
+  },
   youtube: {
     title: "Connect YouTube",
     lines: [
