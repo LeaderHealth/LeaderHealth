@@ -4,6 +4,7 @@ import { campaignForCheckout } from "@/lib/affiliate/checkoutCampaign";
 import { affiliateCodeFromCookies } from "@/lib/affiliate/store";
 import { CheckoutCartSync } from "@/components/cart/CheckoutCartSync";
 import { EmbeddedCheckout } from "@/components/cart/EmbeddedCheckout";
+import { rewriteCheckoutProductIds } from "@/lib/cart/labRewrite";
 import { embeddedCheckoutSrc } from "@/lib/cart/storefrontCheckout";
 
 export const metadata: Metadata = { title: "Checkout" };
@@ -27,12 +28,18 @@ export default async function CheckoutPage({ searchParams }: Props) {
   const ref =
     resolveAffiliateAttribution(firstParam(query.ref), firstParam(query.utm_source), await affiliateCodeFromCookies())
       .code ?? undefined;
-  const src = embeddedCheckoutSrc(query.product, ref, await campaignForCheckout(ref, queryCampaign));
-  const frameKey = (Array.isArray(query.product) ? query.product : query.product ? [query.product] : []).join("|");
+  const rewritten = rewriteCheckoutProductIds(query.product);
+  const src = embeddedCheckoutSrc(rewritten.ids, ref, await campaignForCheckout(ref, queryCampaign));
+  const frameKey = rewritten.ids.join("|");
 
   return (
     <section className="lh-checkout-page">
       <h1 className="sr-only">Checkout</h1>
+      {rewritten.notes.length ? (
+        <p className="mx-auto max-w-3xl px-6 pt-6 text-sm text-[#331110]" role="status">
+          {rewritten.notes.join(" ")}
+        </p>
+      ) : null}
       <CheckoutCartSync />
       <EmbeddedCheckout src={src} frameKey={frameKey} />
     </section>

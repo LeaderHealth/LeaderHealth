@@ -69,8 +69,8 @@ const menCards: TabletCard[] = [
     title: "Diagnostic Labs",
     image: art.labs,
     links: [
-      { href: "/labs/labs-complete-panel", label: "Complete Panel • 64 biomarkers" },
-      { href: "/labs/labs-advance-panel", label: "Advanced Panel • 100 biomarkers" },
+      { href: "/labs/labs-complete-panel", label: "Complete Panel" },
+      { href: "/labs/labs-advance-panel", label: "Advanced Panel" },
     ],
   },
   {
@@ -119,8 +119,8 @@ const womenCards: TabletCard[] = [
     title: "Diagnostic Labs",
     image: art.labs,
     links: [
-      { href: "/labs/labs-complete-panel", label: "Complete Panel • 64 biomarkers" },
-      { href: "/labs/labs-advance-panel", label: "Advanced Panel • 100 biomarkers" },
+      { href: "/labs/labs-complete-panel", label: "Complete Panel" },
+      { href: "/labs/labs-advance-panel", label: "Advanced Panel" },
     ],
   },
   {

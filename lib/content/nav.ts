@@ -161,8 +161,8 @@ export const menMegaCategories: MegaCategory[] = [
     kind: "drill",
     card: labCard("labs-complete-panel"),
     items: [
-      { label: "Complete Panel · 64 biomarkers", href: "/labs/labs-complete-panel", card: labCard("labs-complete-panel") },
-      { label: "Advanced Panel · 100 biomarkers", href: "/labs/labs-advance-panel", card: labCard("labs-advance-panel") },
+      { label: "Complete Panel", href: "/labs/labs-complete-panel", card: labCard("labs-complete-panel") },
+      { label: "Advanced Panel", href: "/labs/labs-advance-panel", card: labCard("labs-advance-panel") },
     ],
   },
 ];
@@ -201,8 +201,8 @@ export const womenMegaCategories: MegaCategory[] = [
     kind: "drill",
     card: labCard("labs-complete-panel"),
     items: [
-      { label: "Complete Panel · 64 biomarkers", href: "/labs/labs-complete-panel", card: labCard("labs-complete-panel") },
-      { label: "Advanced Panel · 100 biomarkers", href: "/labs/labs-advance-panel", card: labCard("labs-advance-panel") },
+      { label: "Complete Panel", href: "/labs/labs-complete-panel", card: labCard("labs-complete-panel") },
+      { label: "Advanced Panel", href: "/labs/labs-advance-panel", card: labCard("labs-advance-panel") },
     ],
   },
 ];

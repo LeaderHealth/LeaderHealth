@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import { labs } from "@/lib/content/products";
 import { cartItemFromLab } from "@/lib/cart/items";
 import { useCart } from "@/components/cart/CartProvider";
+import { useLabSex } from "@/components/LabSex";
 
 const serif = {
   fontFamily: "var(--font-instrument-serif), Georgia, serif",
@@ -35,6 +35,7 @@ function ArrowIcon() {
 
 function GenderButton({ slug, gender, children }: { slug: string; gender: "Men" | "Women"; children: string }) {
   const { addItem } = useCart();
+  const labSex = useLabSex();
 
   return (
     <button
@@ -42,6 +43,7 @@ function GenderButton({ slug, gender, children }: { slug: string; gender: "Men" 
       onClick={() => {
         const lab = labs.find((item) => item.slug === slug);
         if (!lab) return;
+        labSex?.setSex(gender);
         addItem(cartItemFromLab(lab, gender));
       }}
       className="group relative inline-flex h-10 w-full min-w-0 flex-1 items-center justify-center overflow-hidden rounded-full bg-[#DF4452] font-sans text-[13px] font-medium tracking-[0.04em] text-[#F7F3F5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#32120E]"
@@ -65,35 +67,15 @@ function GenderButton({ slug, gender, children }: { slug: string; gender: "Men" 
   );
 }
 
-function PhonePreview({ src, alt }: { src: string; alt: string }) {
-  return (
-    <Image
-      src={src}
-      alt={alt}
-      width={457}
-      height={931}
-      priority
-      className="h-auto w-[220px] shrink-0 drop-shadow-[0_24px_50px_rgba(80,40,36,0.18)] min-[810px]:w-[200px] lg:h-[610px] lg:w-auto"
-    />
-  );
-}
-
 export function CompleteLabHero({
   slug,
   price,
   name = "Complete Panel",
-  biomarkers = "64 biomarkers",
-  phoneSrc = "/images/complete-lab-phone.png",
-  phoneAlt = "Phone showing the Complete Panel annual baseline, with 64 core biomarkers and a View Results button",
-  description = "Energy, mood, and sex drive all rely on hormonal balance. This lab panel analyzes 64 key biomarkers, providing a streamlined assessment of your hormone health.",
+  description = "Energy, mood, and sex drive all rely on hormonal balance. This one-time Quest panel gives a streamlined assessment of your hormone health.",
 }: {
   slug: string;
-  image: string;
   price: string;
   name?: string;
-  biomarkers?: string;
-  phoneSrc?: string;
-  phoneAlt?: string;
   description?: string;
 }) {
   return (
@@ -105,8 +87,6 @@ export function CompleteLabHero({
       }}
     >
       <div className="mx-auto flex w-full max-w-[1100px] flex-col items-center gap-8 min-[810px]:flex-row min-[810px]:items-center min-[810px]:justify-center min-[810px]:gap-8 lg:gap-16">
-        <PhonePreview src={phoneSrc} alt={phoneAlt} />
-
         <article className="w-full max-w-[500px] rounded-[24px] bg-[#FFFCFA] px-5 py-6 shadow-[0_16px_40px_rgba(50,17,16,0.08)] min-[810px]:w-[430px] min-[810px]:max-w-none min-[810px]:px-6 min-[810px]:py-7 min-[1200px]:w-[500px] min-[1200px]:px-8 min-[1200px]:py-8">
           <p className="font-sans text-[12px] font-medium uppercase leading-none tracking-[0.14em] text-[#c45c66]">
             Diagnostic labs
@@ -123,23 +103,13 @@ export function CompleteLabHero({
           </p>
 
           <div className="mt-5 border-t border-[#eadfd8] pt-5">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="min-w-0">
-                <p className="font-serif text-[28px] leading-none text-[#2c1410] min-[1200px]:text-[32px]" style={serif}>
-                  {price}
-                </p>
-                <p className="mt-2 font-sans text-[12px] leading-none text-[#6d5a56] min-[1200px]:text-[13px]">
-                  HSA / FSA eligible
-                </p>
-              </div>
-              <div className="min-w-0 border-l border-[#eadfd8] pl-4 min-[810px]:pl-5">
-                <p className="font-serif text-[22px] leading-none text-[#c23b48] min-[1200px]:text-[26px]" style={serif}>
-                  {biomarkers}
-                </p>
-                <p className="mt-2 font-sans text-[12px] leading-none text-[#6d5a56] min-[1200px]:text-[13px]">
-                  Biomarkers analyzed
-                </p>
-              </div>
+            <div>
+              <p className="font-serif text-[28px] leading-none text-[#2c1410] min-[1200px]:text-[32px]" style={serif}>
+                {price}
+              </p>
+              <p className="mt-2 font-sans text-[12px] leading-none text-[#6d5a56] min-[1200px]:text-[13px]">
+                HSA / FSA eligible
+              </p>
             </div>
           </div>
 

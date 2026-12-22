@@ -210,7 +210,7 @@ export const products: Product[] = [
     safety:
       "Testosterone is a Schedule III controlled substance. Treatment requires evaluation by a licensed healthcare provider and appropriate clinical monitoring. Testosterone therapy carries risks and is not appropriate for everyone. Review the Important Safety Information before proceeding.",
     description:
-      "Feeling the effects of low testosterone? This injectable option is for men whose symptoms and lab results point to therapy. You start with a 64-marker panel and a clearance visit, then your clinician personalizes your dose and monitoring.",
+      "Feeling the effects of low testosterone? This injectable option is for men whose symptoms and lab results point to therapy. You start with a lab panel and a clearance visit, then your clinician personalizes your dose and monitoring.",
     benefits: [
       { title: "May help libido", body: "Testosterone may help libido. Results vary." },
       { title: "Labs follow your dose", body: "Follow-up labs help your clinician review your levels over time." },
@@ -266,7 +266,7 @@ export const products: Product[] = [
     tagline: "Perimenopause and menopause care with more than one delivery option.",
     highlight: "Starting at just $69/Month.",
     description:
-      "Women's Hormone Therapy is a clinician-led program for perimenopause and menopause symptoms. After a 64-marker lab panel and clearance visit, your provider may recommend estradiol, progesterone, testosterone, or other options. Treatment is personalized based on your symptoms, age, health history, and individual risk factors. Ongoing monitoring ensures safe and effective care.",
+      "Women's Hormone Therapy is a clinician-led program for perimenopause and menopause symptoms. After a lab panel and clearance visit, your provider may recommend estradiol, progesterone, testosterone, or other options. Treatment is personalized based on your symptoms, age, health history, and individual risk factors. Ongoing monitoring ensures safe and effective care.",
     benefits: [
       { title: "Lab-guided HRT", body: "Your provider uses labs, history, and symptoms to choose the safest appropriate hormone plan." },
       { title: "May support comfort", body: "A monitored regimen may support temperature comfort, sleep, mood, libido, or vaginal comfort depending on the prescription." },
@@ -655,12 +655,43 @@ export function canonicalLabProductId(id: string) {
   return labProductAliases[trimmed] || trimmed;
 }
 
+/**
+ * Lab ids this site sold before the Quest v2 panels. Saved carts and old
+ * checkout links still carry them. They stay classified as labs, and a cart
+ * or checkout link is rewritten to the matching v2 id before payment.
+ */
+export const supersededLabProductIds: Record<string, string> = {
+  "lab-quest-a530dda9-complete-lab-panel-men": "lab-quest-a530dda9-complete-lab-panel-men-v2",
+  "lab-junction-a530dda9-complete-panel-mktg-women": "lab-quest-a530dda9-complete-lab-panel-women-v2",
+  "lab-junction-a530dda9-advanced-panel-mktg-men": "lab-quest-a530dda9-advanced-lab-panel-men-v2",
+  "lab-junction-a530dda9-advanced-panel-mktg-women": "lab-quest-a530dda9-advanced-lab-panel-women-v2",
+};
+
+export const historicalLabProductIds = [
+  ...Object.keys(supersededLabProductIds),
+  ...Object.keys(labProductAliases),
+];
+
+export function currentLabProductId(id: string) {
+  const canonical = canonicalLabProductId(id);
+  return supersededLabProductIds[canonical] || canonical;
+}
+
+export function labPanelChangeNote(id: string) {
+  const previous = canonicalLabProductId(id);
+  if (!supersededLabProductIds[previous]) return null;
+  if (previous.includes("complete")) {
+    return "This Complete panel changed. IGF-1 and Free T3 are no longer included.";
+  }
+  return "This Advanced panel changed. MMA, amylase, and lipase are no longer included. AMH is no longer included for women.";
+}
+
 export function idsForLab(lab: Lab) {
   const current = [lab.clientProductId, lab.clientProductIds?.Men, lab.clientProductIds?.Women].filter(
     (id): id is string => Boolean(id),
   );
   const aliases = Object.entries(labProductAliases)
-    .filter(([, labId]) => current.includes(labId))
+    .filter(([, labId]) => current.includes(labId) || current.includes(supersededLabProductIds[labId] ?? ""))
     .map(([alias]) => alias);
   return [...current, ...aliases];
 }
@@ -669,31 +700,29 @@ export const labs: Lab[] = [
   {
     slug: "labs-complete-panel",
     name: "Complete Lab",
-    biomarkers: "64 biomarkers",
+    biomarkers: "Quest panel",
     clientProductIds: {
-      Men: "lab-quest-a530dda9-complete-lab-panel-men",
-      Women: "lab-junction-a530dda9-complete-panel-mktg-women",
+      Men: "lab-quest-a530dda9-complete-lab-panel-men-v2",
+      Women: "lab-quest-a530dda9-complete-lab-panel-women-v2",
     },
     price: "$179",
-    image:
-      "https://framerusercontent.com/images/F7x0JTDFEFbHV8R25qS1PWofP6g.png?width=1620&height=2880",
+    image: "/images/labs-step-results.png",
     description:
       "A baseline panel so your clinician can see the metrics that actually change a treatment plan — hormones, metabolic markers, and safety labs.",
   },
   {
     slug: "labs-advance-panel",
     name: "Advanced Lab",
-    biomarkers: "100 biomarkers",
+    biomarkers: "Quest panel",
     clientProductIds: {
-      Men: "lab-junction-a530dda9-advanced-panel-mktg-men",
-      Women: "lab-junction-a530dda9-advanced-panel-mktg-women",
+      Men: "lab-quest-a530dda9-advanced-lab-panel-men-v2",
+      Women: "lab-quest-a530dda9-advanced-lab-panel-women-v2",
     },
     price: "$399",
     recommended: true,
-    image:
-      "https://framerusercontent.com/images/X7bsiY1oJsGU4I96M8TqKDKmvY.png?width=1620&height=2880",
+    image: "/images/labs-step-results.png",
     description:
-      "A deeper performance and longevity panel, including additional biomarkers and a clinical review of the results.",
+      "A deeper performance and longevity panel, including additional biomarkers. Results are posted in the portal.",
   },
 ];
 

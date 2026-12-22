@@ -9,6 +9,7 @@ import { CompleteLabFaq, labFaqs } from "@/components/CompleteLabFaq";
 import { JsonLd } from "@/components/JsonLd";
 import { ArticleLibrary } from "@/components/ArticleLibrary";
 import { CompleteLabHero } from "@/components/CompleteLabHero";
+import { LabSexProvider } from "@/components/LabSex";
 import { HsaFsaBadge } from "@/components/HsaFsaBadge";
 import { LabAddToCart } from "@/components/LabAddToCart";
 import { labs } from "@/lib/content/products";
@@ -53,16 +54,13 @@ export default async function LabPage({ params }: Props) {
       lab.slug === "labs-advance-panel"
         ? {
             name: "Advanced Panel",
-            biomarkers: lab.biomarkers,
-            phoneSrc: "/images/also-like-advanced.png",
-            phoneAlt: "Phone showing the Advanced Panel results",
             description:
-              "Energy, mood, and sex drive all rely on hormonal balance. This lab panel analyzes 100 key biomarkers, providing a streamlined assessment of your hormone health.",
+              "Energy, mood, and sex drive all rely on hormonal balance. This one-time Quest panel gives a streamlined assessment of your hormone health.",
           }
         : {
             name: "Complete Panel",
             description:
-              "Energy, mood, and sex drive all rely on hormonal balance. This lab panel analyzes 64 key biomarkers, providing a streamlined assessment of your hormone health.",
+              "Energy, mood, and sex drive all rely on hormonal balance. This one-time Quest panel gives a streamlined assessment of your hormone health.",
           };
 
     return (
@@ -79,9 +77,9 @@ export default async function LabPage({ params }: Props) {
             labFaqs,
           )}
         />
+        <LabSexProvider>
         <CompleteLabHero
           slug={lab.slug}
-          image={lab.image}
           price={lab.price}
           {...visible}
         />
@@ -98,6 +96,7 @@ export default async function LabPage({ params }: Props) {
           </div>
         </section>
         <CompleteLabBiomarkers panel={lab.slug === "labs-advance-panel" ? "advance" : "complete"} />
+        </LabSexProvider>
         <CompleteLabSteps />
         {isSectionVisible("whats-included") ? <CompleteLabIncluded /> : null}
         <SiteTestimonials />

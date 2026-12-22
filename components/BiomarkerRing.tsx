@@ -128,7 +128,7 @@ function CategoryButton({
 }
 
 export function BiomarkerRing({
-  eyebrow = "8 health categories · 64 biomarkers",
+  eyebrow = "8 health categories",
   heading1 = "Health signals that",
   heading2 = "tell your unique story",
   footerText = "One blood draw, results in 2–5 days",

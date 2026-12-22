@@ -3,7 +3,8 @@ import { listCatalog } from "./catalog";
 import { matchCatalogItem } from "./match";
 import type { CatalogItem } from "./types";
 import { genHealthRequest } from "./client";
-import { listedClientProductIds } from "@/lib/content/products";
+import { currentLabProductId, idsForLab, labs, listedClientProductIds } from "@/lib/content/products";
+import { labRegionBlocked, labRegionMessage } from "./labRegions";
 import { ALLOW_LIVE_GENHEALTH_ORDERS } from "./flags";
 import { US_STATES } from "./usStates";
 
@@ -101,6 +102,7 @@ export function parseCheckoutInput(body: unknown): { ok: true; value: CheckoutIn
   };
 
   if (!value.clientProductId) return { ok: false, error: "Choose a treatment." };
+  value.clientProductId = currentLabProductId(value.clientProductId);
   if (!listedClientProductIds().has(value.clientProductId)) {
     return { ok: false, error: "This treatment isn't available." };
   }
@@ -109,6 +111,8 @@ export function parseCheckoutInput(body: unknown): { ok: true; value: CheckoutIn
   if (value.phone.replace(/\D/g, "").length < 10) return { ok: false, error: "Enter a valid phone number." };
   if (!adultDob(value.dateOfBirth)) return { ok: false, error: "You must be 18 or older." };
   if (!value.street1 || !value.city || !value.zip) return { ok: false, error: "Enter a complete shipping address." };
+  const labOrder = labs.some((lab) => idsForLab(lab).includes(value.clientProductId));
+  if (labOrder && labRegionBlocked(value.state)) return { ok: false, error: labRegionMessage(value.state) };
   if (!US_STATES.some((item) => item.code === value.state)) return { ok: false, error: "Choose a valid U.S. state." };
 
   return { ok: true, value };
@@ -226,6 +230,9 @@ export async function placeCheckoutOrder(input: CheckoutInput, affiliateCode?: s
     });
   if (!item) {
     throw Object.assign(new Error("This treatment is no longer available."), { status: 404 });
+  }
+  if (item.kind === "lab" && labRegionBlocked(input.state)) {
+    throw Object.assign(new Error(labRegionMessage(input.state)), { status: 400 });
   }
   if (item.excludedStates.includes(input.state)) {
     throw Object.assign(new Error(`This treatment is not available in ${input.state}.`), { status: 400 });

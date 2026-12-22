@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { motion } from "framer-motion";
+import { useLabSex } from "@/components/LabSex";
 
 const rowSpring = { duration: 0.6, ease: [0.22, 1, 0.36, 1] as const };
 
@@ -46,14 +47,13 @@ const leftColumn: Group[] = [
       "LH",
       "FSH",
       "Prolactin",
-      "IGF-1",
       "Progesterone",
     ],
   },
   {
     title: "Thyroid",
     icon: <BiomarkerIcon src="/images/biomarkers/thyroid.png" />,
-    markers: ["TSH", "Free T4", "Free T3"],
+    markers: ["TSH", "Free T4"],
   },
 ];
 
@@ -137,7 +137,7 @@ const advanceLeft: Group[] = [
   {
     title: "Metabolic & Blood Sugar",
     icon: <BiomarkerIcon src="/images/biomarkers/advance-metabolic.png" />,
-    markers: ["Fasting Glucose", "HbA1c", "Fasting Insulin", "Amylase", "Lipase", "Uric Acid", "Apolipoprotein B (ApoB)"],
+    markers: ["Fasting Glucose", "HbA1c", "Fasting Insulin", "Uric Acid", "Apolipoprotein B (ApoB)"],
   },
   {
     title: "Inflammation",
@@ -247,7 +247,6 @@ const advanceRight: Group[] = [
       "MCHC",
       "Zinc",
       "Vitamin B12",
-      "Methylmalonic Acid (MMA)",
     ],
   },
   {
@@ -345,6 +344,29 @@ function BiomarkerRow({
   );
 }
 
+function markersForSex(markers: string[], sex: "Men" | "Women" | null) {
+  return markers.flatMap((marker) => {
+    if (marker === "Progesterone") {
+      if (sex === "Men") return [];
+      return [sex === "Women" ? "Progesterone" : "Progesterone (Women)"];
+    }
+    if (marker === "AMH") {
+      if (sex === "Women") return [];
+      return [sex === "Men" ? "AMH" : "AMH (Men)"];
+    }
+    return [marker];
+  });
+}
+
+function groupsForSex(items: Group[], sex: "Men" | "Women" | null) {
+  return items.flatMap((item) => {
+    if (item.title.startsWith("Prostate") && sex === "Women") return [];
+    const markers = markersForSex(item.markers, sex);
+    if (!markers.length) return [];
+    return [{ ...item, markers }];
+  });
+}
+
 function BiomarkerColumn({ items, cardClassName }: { items: Group[]; cardClassName?: string }) {
   const [open, setOpen] = useState<boolean[]>(() => items.map(() => false));
 
@@ -375,6 +397,11 @@ function useClientLayoutReady() {
 
 export function CompleteLabBiomarkers({ panel = "complete" }: { panel?: "complete" | "advance" }) {
   const layoutReady = useClientLayoutReady();
+  const sex = useLabSex()?.sex ?? null;
+  const advanceLeftGroups = groupsForSex(advanceLeft, sex);
+  const advanceRightGroups = groupsForSex(advanceRight, sex);
+  const completeLeft = groupsForSex(leftColumn, sex);
+  const completeRight = groupsForSex(rightColumn, sex);
 
   if (panel === "advance") {
     return (
@@ -387,16 +414,16 @@ export function CompleteLabBiomarkers({ panel = "complete" }: { panel?: "complet
       >
         <h2 className="max-w-[860px] text-center font-sans text-[26px] font-medium leading-[1.2] tracking-normal text-white min-[810px]:text-[36px] min-[1200px]:text-[40px]">
           Advance lab panel offers a streamlined
-          <br className="hidden min-[810px]:block" /> analysis of{" "}
-          <span className="font-serif-italic font-normal text-[#321110]">100 key biomarkers</span>
+          <br className="hidden min-[810px]:block" />{" "}
+          <span className="font-serif-italic font-normal text-[#321110]">biomarker analysis</span>
         </h2>
         <motion.div
           layout={layoutReady}
           transition={layoutSpring}
           className="flex w-full max-w-[360px] flex-col items-start justify-center gap-2.5 overflow-hidden min-[810px]:w-[694px] min-[810px]:max-w-[694px] min-[1200px]:w-auto min-[1200px]:max-w-none min-[1200px]:flex-row min-[1200px]:justify-center min-[1200px]:gap-[21px]"
         >
-          <BiomarkerColumn items={advanceLeft} cardClassName="p-6" />
-          <BiomarkerColumn items={advanceRight} cardClassName="p-6" />
+          <BiomarkerColumn key={`advance-left-${sex ?? "all"}`} items={advanceLeftGroups} cardClassName="p-6" />
+          <BiomarkerColumn key={`advance-right-${sex ?? "all"}`} items={advanceRightGroups} cardClassName="p-6" />
         </motion.div>
       </section>
     );
@@ -406,12 +433,12 @@ export function CompleteLabBiomarkers({ panel = "complete" }: { panel?: "complet
     <section className="bg-[#32120E] px-4 py-16 min-[810px]:px-8 min-[810px]:py-20 min-[1200px]:px-6">
       <h2 className="mx-auto max-w-[860px] text-center font-sans text-[26px] font-medium leading-[1.2] tracking-normal text-white min-[810px]:text-[36px] min-[1200px]:text-[40px]">
         Complete lab panel offers a streamlined
-        <br className="hidden min-[810px]:block" /> analysis of{" "}
-        <span className="font-serif-italic font-normal text-[#AE221E]">64 key biomarkers</span>
+        <br className="hidden min-[810px]:block" />{" "}
+        <span className="font-serif-italic font-normal text-[#AE221E]">biomarker analysis</span>
       </h2>
       <div className="mx-auto mt-10 flex w-full flex-col gap-2.5 min-[810px]:mt-12 min-[1200px]:max-w-[1133px] min-[1200px]:flex-row min-[1200px]:items-start min-[1200px]:justify-center min-[1200px]:gap-[21px]">
-        <BiomarkerColumn items={leftColumn} />
-        <BiomarkerColumn items={rightColumn} />
+        <BiomarkerColumn key={`complete-left-${sex ?? "all"}`} items={completeLeft} />
+        <BiomarkerColumn key={`complete-right-${sex ?? "all"}`} items={completeRight} />
       </div>
     </section>
   );

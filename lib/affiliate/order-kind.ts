@@ -1,6 +1,6 @@
-import { canonicalLabProductId, idsForLab, labs } from "@/lib/content/products";
+import { canonicalLabProductId, historicalLabProductIds, idsForLab, labs } from "@/lib/content/products";
 
-const labProductIds = new Set(labs.flatMap((lab) => idsForLab(lab)));
+const labProductIds = new Set([...labs.flatMap((lab) => idsForLab(lab)), ...historicalLabProductIds]);
 
 export type OrderKind = "lab" | "treatment";
 

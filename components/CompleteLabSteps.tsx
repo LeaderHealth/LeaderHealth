@@ -18,9 +18,9 @@ const steps = [
   },
   {
     label: "02",
-    title: "Choose a Partner Draw Site",
+    title: "Visit a Quest location",
     src: "/images/labs-step-site.png",
-    alt: "Phone showing a map for choosing a partner draw site",
+    alt: "Phone showing a map for choosing a Quest draw site",
     width: 536,
     height: 684,
   },

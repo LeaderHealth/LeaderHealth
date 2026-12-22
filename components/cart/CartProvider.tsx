@@ -14,6 +14,7 @@ type CartContextValue = {
   subtotal: number;
   ready: boolean;
   expired: boolean;
+  panelNotice: string | null;
   isOpen: boolean;
   rejection: string | null;
   openCart: () => void;
@@ -27,7 +28,7 @@ type CartContextValue = {
 const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const { items, ready, expired } = useSyncExternalStore(subscribe, getCartSnapshot, getServerSnapshot);
+  const { items, ready, expired, panelNotice } = useSyncExternalStore(subscribe, getCartSnapshot, getServerSnapshot);
   const [isOpen, setIsOpen] = useState(false);
   const [rejection, setRejection] = useState<string | null>(null);
 
@@ -95,6 +96,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       subtotal: cartSubtotal(items),
       ready,
       expired,
+      panelNotice: expired ? null : panelNotice,
       isOpen,
       rejection: expired ? null : rejection,
       openCart: () => setIsOpen(true),
@@ -104,7 +106,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setQuantity,
       clear,
     }),
-    [items, ready, expired, isOpen, rejection, addItem, removeItem, setQuantity, clear],
+    [items, ready, expired, panelNotice, isOpen, rejection, addItem, removeItem, setQuantity, clear],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

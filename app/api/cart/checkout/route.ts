@@ -4,6 +4,7 @@ import { affiliateCodeFromCookies } from "@/lib/affiliate/store";
 import { listCheckoutProducts } from "@/lib/genhealth/catalog";
 import { genHealthConfigured } from "@/lib/genhealth/client";
 import { isSellableLine, UNAVAILABLE_TREATMENT } from "@/lib/cart/items";
+import { rewriteLabCart } from "@/lib/cart/labRewrite";
 import { cartRuleIssue } from "@/lib/cart/rules";
 import {
   resolveCartHandoff,
@@ -56,8 +57,26 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Invalid cart." }, { status: 400 });
   }
 
-  const lines = parseLines(body);
-  if (!lines) return NextResponse.json({ ok: false, error: "Invalid cart." }, { status: 400 });
+  const parsed = parseLines(body);
+  if (!parsed) return NextResponse.json({ ok: false, error: "Invalid cart." }, { status: 400 });
+  const rewritten = rewriteLabCart(
+    parsed.map((line) => ({
+      id: line.slug,
+      slug: line.slug,
+      name: line.name,
+      variant: line.variant,
+      href: "",
+      image: "",
+      priceLabel: "",
+      amount: 0,
+      quantity: line.quantity,
+      clientProductId: line.clientProductId,
+    })),
+  );
+  const lines = parsed.map((line, index) => ({
+    ...line,
+    clientProductId: rewritten.items[index]?.clientProductId ?? line.clientProductId,
+  }));
   if (lines.some((line) => !isSellableLine(line))) {
     return NextResponse.json({ ok: false, error: UNAVAILABLE_TREATMENT }, { status: 422 });
   }
@@ -79,7 +98,11 @@ export async function POST(request: Request) {
     if (!result.ok) return NextResponse.json(result, { status: 422 });
     const ref = await affiliateCodeFromCookies();
     const campaign = await campaignForCheckout(ref);
-    return NextResponse.json({ ok: true, url: storefrontCheckoutUrl(result.ids, ref ?? undefined, campaign) });
+    return NextResponse.json({
+      ok: true,
+      url: storefrontCheckoutUrl(result.ids, ref ?? undefined, campaign),
+      panelChanges: rewritten.notes,
+    });
   } catch {
     return NextResponse.json(
       { ok: false, item: first, error: `Couldn't match ${first} to a checkout product.` },

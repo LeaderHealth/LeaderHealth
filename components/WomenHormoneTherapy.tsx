@@ -308,7 +308,7 @@ export function WomenHormoneTherapy() {
                   Women&apos;s Hormone Therapy
                 </h1>
                 <p className="mt-4 text-[15px] leading-relaxed text-white/95">
-                  Women&apos;s Hormone Therapy is a clinician-led program for perimenopause and menopause symptoms. After a 64-marker lab panel and clearance visit, your provider may recommend estradiol, progesterone, testosterone, or other options. Treatment is personalized based on your symptoms, age, health history, and individual risk factors. Ongoing monitoring ensures safe and effective care.
+                  Women&apos;s Hormone Therapy is a clinician-led program for perimenopause and menopause symptoms. After a lab panel and clearance visit, your provider may recommend estradiol, progesterone, testosterone, or other options. Treatment is personalized based on your symptoms, age, health history, and individual risk factors. Ongoing monitoring ensures safe and effective care.
                 </p>
                 <p className="mt-4 text-[16px] font-semibold">Starting at just $69/Month.</p>
                 <p className="mt-3 text-[14px] leading-relaxed text-white/90">

@@ -12,12 +12,16 @@ import { formatPrice } from "@/lib/genhealth/types";
 export function SideCart() {
   const router = useRouter();
   const pathname = usePathname();
-  const { items, isOpen, closeCart, removeItem, setQuantity, subtotal, count, rejection } = useCart();
+  const { items, isOpen, closeCart, removeItem, setQuantity, subtotal, count, rejection, panelNotice } = useCart();
+  const [panelSeen, setPanelSeen] = useState(false);
   const onCheckout = pathname.startsWith("/checkout");
   const itemsKey = items.map((item) => `${item.id}:${item.quantity}`).join("|");
   const [notice, setNotice] = useState<{ text: string; itemsKey: string } | null>(null);
   const visibleNotice = notice?.itemsKey === itemsKey ? notice.text : null;
   const ruleNotice = rejection || cartRuleIssue(items);
+  const cartNotices = [ruleNotice, visibleNotice, panelNotice].filter(
+    (text, index, all): text is string => Boolean(text) && all.indexOf(text) === index,
+  );
   const [pending, setPending] = useState(false);
 
   function go(href: string) {
@@ -39,6 +43,11 @@ export function SideCart() {
       setNotice({ text: issue, itemsKey });
       return;
     }
+    if (panelNotice && !panelSeen) {
+      setPanelSeen(true);
+      setNotice({ text: panelNotice, itemsKey });
+      return;
+    }
     setPending(true);
     setNotice(null);
     try {
@@ -55,7 +64,18 @@ export function SideCart() {
           })),
         }),
       });
-      const data = (await response.json()) as { ok?: boolean; url?: string; error?: string; item?: string };
+      const data = (await response.json()) as {
+        ok?: boolean;
+        url?: string;
+        error?: string;
+        item?: string;
+        panelChanges?: string[];
+      };
+      if (data.ok && Array.isArray(data.panelChanges) && data.panelChanges.length && !panelSeen) {
+        setPanelSeen(true);
+        setNotice({ text: data.panelChanges.join(" "), itemsKey });
+        return;
+      }
       if (!data.ok || typeof data.url !== "string") {
         setNotice({
           text: data.error || `Couldn't match ${data.item || "an item"} to a checkout product.`,
@@ -185,8 +205,14 @@ export function SideCart() {
                 <p className="text-sm text-taupe">Subtotal</p>
                 <p className="text-2xl">{formatPrice(subtotal)}</p>
               </div>
-              {ruleNotice || visibleNotice ? (
-                <p className="mt-3 text-sm text-accent">{ruleNotice || visibleNotice}</p>
+              {cartNotices.length ? (
+                <div className="mt-3 space-y-2">
+                  {cartNotices.map((text) => (
+                    <p key={text} className="text-sm text-accent" role={text === panelNotice ? "status" : undefined}>
+                      {text}
+                    </p>
+                  ))}
+                </div>
               ) : null}
               <button
                 type="button"

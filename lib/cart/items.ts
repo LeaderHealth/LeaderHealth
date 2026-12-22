@@ -1,4 +1,4 @@
-import { idsForLab, labs, listedClientProductIds, listedVariants, presentListedProduct, products, type Lab, type Product } from "@/lib/content/products";
+import { currentLabProductId, idsForLab, labs, listedClientProductIds, listedVariants, presentListedProduct, products, type Lab, type Product } from "@/lib/content/products";
 import { cartLineId, parsePriceAmount, type CartItem } from "./types";
 
 export const UNAVAILABLE_TREATMENT = "This treatment isn't available.";
@@ -27,7 +27,7 @@ export function isSellableLine(line: { slug: string; variant?: string; clientPro
   const lab = labs.find((item) => item.slug === line.slug);
   if (lab) {
     if (!line.clientProductId) return true;
-    return idsForLab(lab).includes(line.clientProductId);
+    return idsForLab(lab).includes(currentLabProductId(line.clientProductId));
   }
   const product = products.find((item) => item.slug === line.slug);
   if (!product || product.listed === false) return false;

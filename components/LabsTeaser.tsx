@@ -60,7 +60,7 @@ function LabCard({ lab, reduce, fade = true }: { lab: Lab; reduce: boolean | nul
             {lab.name}
           </h3>
           <p className="mt-1 font-sans text-[18px] font-medium leading-[21.6px] tracking-normal text-[#e43c4e]">
-            ({lab.biomarkers}) / {lab.price}
+            {lab.price}
           </p>
         </div>
       </Link>

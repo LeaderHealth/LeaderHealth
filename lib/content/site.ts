@@ -69,10 +69,8 @@ export const assets = {
     "https://framerusercontent.com/images/PS4PKDWojZUohQPzaBkf9lNbaiE.png?width=2496&height=1664",
   check: "https://framerusercontent.com/images/Zz5GFutU23kAn0d5PdrUADwJpYY.png?width=60&height=60",
   stars: "https://framerusercontent.com/images/S0Np3lr6bYbdZZk8QAgf3GXn2U.png?width=48&height=48",
-  completeLab:
-    "https://framerusercontent.com/images/F7x0JTDFEFbHV8R25qS1PWofP6g.png?width=1620&height=2880",
-  advancedLab:
-    "https://framerusercontent.com/images/X7bsiY1oJsGU4I96M8TqKDKmvY.png?width=1620&height=2880",
+  completeLab: "/images/labs-step-results.png",
+  advancedLab: "/images/labs-step-results.png",
   shopHero:
     "https://framerusercontent.com/images/cCfn27Xv7UDHhfu2ClpobxLqv0.png?width=2496&height=1664",
   contactHero: "/images/contact-hero.jpg",

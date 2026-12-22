@@ -388,12 +388,12 @@ const faqCategorySource: FaqCategory[] = [
       {
         id: "labs-process",
         q: "How does the labs-first process work?",
-        a: "You complete intake, obtain the ordered panel, and a clinician reviews the results with your history. Medication is prescribed only if it is appropriate. Follow-up labs can be used later to adjust a dose and watch safety markers.",
+        a: "You complete intake and a one-time Quest collection. Results are posted in the portal. A routine consultation is not included. Medication is prescribed only if it is appropriate. Follow-up labs can be used later to adjust a dose and watch safety markers.",
       },
       {
         id: "which-panels",
         q: "Which panels can I order?",
-        a: "The Complete panel covers 64 biomarkers and is $179. The Advanced panel covers 100 biomarkers, is $399, and includes a clinical review of the results. Results are typically ready 2–5 business days after the draw.",
+        a: "The Complete panel is $179. The Advanced panel is $399. Each is a one-time Quest collection, and results are posted in the portal. A routine consultation is not included. Results are typically ready 2–5 business days after the draw.",
       },
       {
         id: "existing-labs",
@@ -633,7 +633,7 @@ export const productFaqsBySlug: Record<string, FaqItem[]> = {
   "men-trt-testosterone-cypionate": [
     {
       "q": "Am I a candidate, and who should not start?",
-      "a": "Candidacy is decided by a licensed provider after symptoms, history, and a 64-marker panel with safety labs. Testosterone is generally not appropriate with elevated hematocrit, a prostate nodule or PSA above guideline thresholds without urology review, untreated severe sleep apnea, uncontrolled heart failure, a heart attack or stroke within 6 months, thrombophilia, or near-term plans to conceive."
+      "a": "Candidacy is decided by a licensed provider after symptoms, history, and a lab panel with safety labs. Testosterone is generally not appropriate with elevated hematocrit, a prostate nodule or PSA above guideline thresholds without urology review, untreated severe sleep apnea, uncontrolled heart failure, a heart attack or stroke within 6 months, thrombophilia, or near-term plans to conceive."
     },
     {
       "q": "How does the labs-first process work?",
@@ -857,7 +857,7 @@ export const productFaqsBySlug: Record<string, FaqItem[]> = {
     },
     {
       q: "Who is NAD+ not a fit for?",
-      a: "Pregnancy, active cancer, and certain medical conditions may be reasons to wait or avoid use. A 64-marker panel and clearance visit are required before prescribing.",
+      a: "Pregnancy, active cancer, and certain medical conditions may be reasons to wait or avoid use. A lab panel and clearance visit are required before prescribing.",
     },
     {
       q: "What side effects should I know about?",
@@ -1001,7 +1001,7 @@ export const productFaqsBySlug: Record<string, FaqItem[]> = {
     },
     {
       "q": "Who is PT-141 a fit for?",
-      "a": "It may be considered for eligible adults whose primary concern is reduced sexual desire and who do not have uncontrolled blood pressure or certain cardiovascular risks. A 64-marker panel and clearance visit are required first."
+      "a": "It may be considered for eligible adults whose primary concern is reduced sexual desire and who do not have uncontrolled blood pressure or certain cardiovascular risks. A lab panel and clearance visit are required first."
     },
     {
       "q": "Is the nasal spray FDA-approved?",

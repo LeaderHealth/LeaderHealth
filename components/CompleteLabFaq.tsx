@@ -3,11 +3,11 @@ import { FaqDropdownItems } from "@/components/PeptidesFaq";
 export const labFaqs = [
   {
     q: "What's included in my lab panels?",
-    a: "Your Annual Lab Panel covers 100 biomarkers; your 6-Month Recheck Panel covers 44 markers chosen to track the systems most likely to change between annual draws. Your clinician may order additional, targeted labs when a specific therapy requires closer monitoring.",
+    a: "Complete and Advanced are one-time Quest panels. Each order is a single collection, not an annual panel or a 6-month recheck. A routine consultation is not included. Your clinician may order additional labs when a specific therapy needs closer monitoring.",
   },
   {
     q: "Where do I get my blood drawn?",
-    a: "At a partner-laboratory location near you, coordinated through our platform. It's typically a 15-minute in-person appointment; we send the order ahead so you can simply check in.",
+    a: "At a Quest Diagnostics location near you. We send the order ahead so you can check in for the draw. It is typically a short in-person appointment.",
   },
   {
     q: "Do I need to fast before my labs?",
@@ -15,7 +15,7 @@ export const labFaqs = [
   },
   {
     q: "How are my results reviewed?",
-    a: "A clinician reviews your results, flags anything outside expected ranges, and discusses them with you. Anything clinically urgent triggers prompt outreach from our team rather than waiting for your next scheduled check-in.",
+    a: "Your results are posted in the Leader Health portal. A routine consultation is not included. Anything clinically urgent triggers prompt outreach from our team.",
   },
   {
     q: "Can I use labs I already have from another clinic or my doctor?",
