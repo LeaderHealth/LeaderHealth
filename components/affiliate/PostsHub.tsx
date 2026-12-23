@@ -449,6 +449,10 @@ function actionCopy(post: HubPost) {
   return { hint: "Ready to publish · publish it, then add the link", cta: publishGuide(post.format).cta, color: "#4A3A37" };
 }
 
+function isRedirect(error: unknown) {
+  return typeof error === "object" && error !== null && "digest" in error && String((error as { digest?: unknown }).digest).startsWith("NEXT_REDIRECT");
+}
+
 function stepIndex(post: HubPost) {
   const stage = stageOf(post);
   if (stage === "live") return 3;
@@ -1382,6 +1386,7 @@ function Composer({
   connectedNetworks: readonly string[];
   onBack: () => void;
 }) {
+  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [postingMonth, setPostingMonth] = useState(() => {
     const months = posting?.months ?? [];
@@ -1605,7 +1610,9 @@ function Composer({
     setPending(true);
     try {
       await submitPostsAction(data);
-    } finally {
+      router.refresh();
+    } catch (error) {
+      if (isRedirect(error)) throw error;
       setPending(false);
     }
   }
@@ -2356,6 +2363,7 @@ function PostDetail({
   const [editCaption, setEditCaption] = useState(post.caption);
   const [editFile, setEditFile] = useState<File | null>(null);
   const [editSlides, setEditSlides] = useState<EditSlide[]>(() => editSlidesFrom(post));
+  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [linkError, setLinkError] = useState("");
   const [counts, setCounts] = useState(() => ({
@@ -2483,7 +2491,9 @@ function PostDetail({
     setPending(true);
     try {
       await submitPostsAction(data);
-    } finally {
+      router.refresh();
+    } catch (error) {
+      if (isRedirect(error)) throw error;
       setPending(false);
     }
   }

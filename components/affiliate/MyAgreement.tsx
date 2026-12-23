@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { acceptAffiliateAgreementAction, askAgreementQuestionAction, declineAffiliateAgreementAction } from "@/app/affiliates/agreement-actions";
 import { SPONSORSHIP_DISCLOSURE_TERMS } from "@/lib/affiliate/agreement-disclosure";
 import type { AgreementBoardSlot } from "@/lib/affiliate/post-agreement";
@@ -77,6 +78,7 @@ function Review({
   declining: boolean;
   setDeclining: (value: boolean) => void;
 }) {
+  const router = useRouter();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [signed, setSigned] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -96,6 +98,7 @@ function Review({
     data.set("signature", new File([blob], "signature.png", { type: "image/png" }));
     try {
       await acceptAffiliateAgreementAction(data);
+      router.refresh();
     } catch (error) {
       if (isRedirect(error)) throw error;
       setSaving(false);

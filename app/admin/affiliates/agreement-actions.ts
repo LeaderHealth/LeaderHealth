@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { refreshSavedPage } from "@/lib/affiliate/refresh";
+import { refreshAgreementPages } from "@/lib/affiliate/refresh";
 import {
   acceptAgreement,
   AgreementError,
@@ -91,7 +91,7 @@ function fail(code: string, error: unknown, step = ""): never {
 }
 
 function done(code: string, notice: string, step = ""): never {
-  refreshSavedPage(ACCOUNTS, [`agreements:${code}`, "agreements:all"]);
+  refreshAgreementPages(code);
   redirect(agreementsPage(code, "notice", notice, step));
 }
 
