@@ -16,7 +16,7 @@ todos:
     status: completed
   - id: deploy-verify
     content: Add the Vercel variable for Preview and Production, push the build to staging, verify with Pixel Helper and Test events, then merge staging into main to go live
-    status: pending
+    status: completed
 isProject: false
 ---
 
