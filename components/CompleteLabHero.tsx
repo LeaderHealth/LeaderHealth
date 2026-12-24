@@ -12,13 +12,6 @@ const serif = {
   letterSpacing: 0,
 };
 
-function labsCta(title: string) {
-  const name = title.trim().toLowerCase();
-  if (name === "complete panel") return "Get your complete labs started";
-  if (name === "advanced panel") return "Get your advanced labs started";
-  return "Get your labs started";
-}
-
 function ArrowIcon() {
   return (
     <svg viewBox="0 0 24 24" className="ml-1.5 h-3.5 w-3.5" fill="none" aria-hidden>
@@ -46,7 +39,7 @@ function GenderButton({ slug, gender, children }: { slug: string; gender: "Men" 
         labSex?.setSex(gender);
         addItem(cartItemFromLab(lab, gender));
       }}
-      className="group relative inline-flex h-10 w-full min-w-0 flex-1 items-center justify-center overflow-hidden rounded-full bg-[#DF4452] font-sans text-[13px] font-medium tracking-[0.04em] text-[#F7F3F5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#32120E]"
+      className="group relative inline-flex h-11 w-full min-w-0 flex-1 items-center justify-center overflow-hidden rounded-full bg-[#DF4452] font-sans text-[14px] font-semibold tracking-[-0.01em] text-[#F7F3F5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#32120E]"
     >
       <span
         aria-hidden
@@ -80,7 +73,7 @@ export function CompleteLabHero({
 }) {
   return (
     <section
-      className="flex items-center justify-center px-4 py-16 min-[810px]:px-8 min-[810px]:py-20 lg:px-10 lg:py-24"
+      className="flex items-center justify-center px-4 py-12 min-[810px]:px-8 min-[810px]:py-16 lg:px-10 lg:py-20"
       style={{
         background:
           "linear-gradient(307deg, rgb(243, 218, 218) 0%, rgb(238, 208, 210) 16%, rgb(222, 211, 189) 100%)",
@@ -113,16 +106,18 @@ export function CompleteLabHero({
             </div>
           </div>
 
-          <p className="mt-6 font-sans text-[15px] font-semibold leading-snug text-[#2c1410] min-[1200px]:text-[16px]">
-            {labsCta(name)}
-          </p>
-          <div className="mt-3 flex flex-col gap-2.5 min-[380px]:flex-row">
-            <GenderButton slug={slug} gender="Men">FOR MEN</GenderButton>
-            <GenderButton slug={slug} gender="Women">FOR WOMEN</GenderButton>
+          <div className="mt-6 rounded-[18px] bg-[#F6F1EE] px-4 py-4">
+            <p className="font-sans text-[14px] font-semibold leading-snug text-[#2c1410]">
+              Sex assigned at birth
+            </p>
+            <p className="mt-1 font-sans text-[13px] leading-[1.45] text-[#6d5a56]">
+              This matches the biomarkers and reference ranges for this panel.
+            </p>
+            <div className="mt-3.5 grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
+              <GenderButton slug={slug} gender="Men">For men</GenderButton>
+              <GenderButton slug={slug} gender="Women">For women</GenderButton>
+            </div>
           </div>
-          <p className="mx-auto mt-3 max-w-[22rem] text-center font-sans text-[12px] leading-[1.4] text-[#6d5a56]">
-            Select the sex assigned at birth so we match the right biomarkers and reference ranges.
-          </p>
         </article>
       </div>
     </section>
