@@ -101,6 +101,12 @@ export async function saveAffiliateApplication(input: { name: unknown; email: un
       affiliateCode: null,
     });
   });
+  try {
+    const { markResearchCreatorsApplied } = await import("./research-store");
+    await markResearchCreatorsApplied(email);
+  } catch (error) {
+    console.error("[affiliate] research application match failed", error instanceof Error ? error.message : "unknown");
+  }
 }
 
 export async function listOpenApplications() {

@@ -614,7 +614,7 @@ export default async function AffiliatePayoutsPage({
         <div className="min-w-[16rem] flex-1">
           <h2 className="text-[30px] font-medium">Payouts</h2>
           <p className="mt-1.5 max-w-xl text-[15px] text-[#4a3a37]">
-            {canPay ? "Totals include agreement, campaign, social, website, and advertising rights. Campaign fees wait in Needs approval. Approve, send the money, then record it here." : "Approving and recording a payment is limited to main admins and admins."}
+            {canPay ? "Totals include agreement, campaign, social, website, and advertising rights. Campaign fees wait in Needs approval. Trybe spend, purchases, return, Trybe earnings, and Trybe video fees stay off this page. Approve, send the money, then record it here." : "Approving and recording a payment is limited to main admins and admins."}
           </p>
         </div>
         <PayoutMonthPicker

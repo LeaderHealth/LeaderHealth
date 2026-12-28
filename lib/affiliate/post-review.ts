@@ -7,8 +7,6 @@ import { IMAGE_BYTES, VIDEO_BYTES, postUploadKind } from "./post-files";
 import { deliverableFeeCents } from "./deliverable-payments";
 import { formatForOfferKind, lockedPayTerms, offerSlideBounds, type LockedPayTerms } from "./offer-post";
 import { loadMarketingOffer } from "./marketing-offers";
-import { adsNetworkForFormat } from "./ads-match";
-import { refreshPaidViews } from "./ads-fetch";
 import { youtubeVideoId } from "./compliance-rules";
 import { canonicalPostUrl, samePublishedPost, selectFacebookCaption, selectFacebookUpdate, selectTikTokUpdate, tiktokVideoId } from "./social-match";
 import { facebookAccountIsProfile, fetchFacebookPosts, fetchFacebookProfilePosts, fetchFacebookVideos, fetchInstagramMedia, fetchTikTokPosts, queryTikTokVideos, readFacebookPost, readInstagramMedia, readSnapchatPost, readYouTubeCommunityPost, readYouTubeVideo, resolveFacebookWatchUrl, resolveTikTokVideoUrl, trackedCounts, type InstagramMediaSnapshot, type TrackedCounts } from "./social-fetch";
@@ -1636,9 +1634,7 @@ async function tiktokDirectCounts(connection: TikTokConnectionSecret, videoId: s
 
 async function writeFreshMetrics(post: ContentSubmission) {
   try {
-    const wrote = await writeNetworkMetrics(post);
-    if (post.format !== "snapchat_spotlight" && post.format !== "snapchat_story") await writePaidViews(post);
-    return wrote;
+    return await writeNetworkMetrics(post);
   } catch (error) {
     if (error instanceof SocialError && error.code === "expired") {
       const network = post.format === "tiktok" ? "tiktok" : post.format === "youtube_short" || post.format === "youtube_video" || post.format === "youtube_post" ? "youtube" : post.format === "snapchat_spotlight" || post.format === "snapchat_story" ? "snapchat" : "facebook";
@@ -1657,22 +1653,6 @@ async function writeNetworkMetrics(post: ContentSubmission) {
   if (post.format === "snapchat_spotlight" || post.format === "snapchat_story") return await writeSnapchatPostMetrics(post);
   if (awaitsManualLinkCheck(post.format)) return false;
   return await writeInstagramPostMetrics(post);
-}
-
-async function writePaidViews(post: ContentSubmission) {
-  const network = adsNetworkForFormat(post.format);
-  if (!network) return;
-  try {
-    const paidViews = await refreshPaidViews(post.code, network, {
-      format: post.format,
-      postUrl: post.postUrl,
-      instagramMediaId: post.instagramMediaId,
-      tiktokVideoId: post.tiktokVideoId,
-    });
-    await requireDb().collection("contentSubmissions").doc(post.id).update({ paidViews });
-  } catch (error) {
-    console.error("[affiliate] paid views refresh failed", error instanceof Error ? error.name : "unknown");
-  }
 }
 
 function importedMetrics(metrics: PostMetrics) {

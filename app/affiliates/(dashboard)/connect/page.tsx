@@ -5,7 +5,7 @@ import { disconnectAdsAction, disconnectSocialAction } from "@/app/affiliates/so
 import { currentAffiliate } from "@/app/affiliates/current";
 import { SocialConnectLink } from "@/components/affiliate/SocialConnectPrompt";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
-import { googleAdsConfigured, instagramConfigured, metaAdsConfigured, metaConfigured, snapchatConfigured, tiktokAdsConfigured, tiktokConfigured, youtubeConfigured } from "@/lib/affiliate/social-oauth";
+import { instagramConfigured, metaConfigured, snapchatConfigured, tiktokConfigured, youtubeConfigured } from "@/lib/affiliate/social-oauth";
 import { readSocialOnboarding } from "@/lib/affiliate/social-onboarding";
 import { loadAdsAccounts, loadSocialAccounts, type AdsAccountView, type SocialAccountView } from "@/lib/affiliate/social-store";
 
@@ -28,15 +28,12 @@ const disconnectNotice: Record<string, string> = {
   "disconnected-tiktok": "Leader Health is disconnected. You can also remove Leader Health in TikTok under Settings, Security, Manage app permissions.",
   "disconnected-youtube": "Leader Health is disconnected. You can also remove Leader Health in your Google Account under Security, Third-party apps and services.",
   "disconnected-snapchat": "Leader Health is disconnected. You can also remove Leader Health at accounts.snapchat.com under Manage apps.",
-  "ads-connected": "Ads account connected. Paid views fill in on the next stats refresh. The posting account is unchanged.",
   "ads-disconnected": "Ads account disconnected. The posting account is still connected.",
 };
 
 const adsError: Record<string, string> = {
   social: "That account could not be disconnected.",
-  ads: "That ads account could not be connected.",
-  "ads-denied": "The ads account was not connected.",
-  "ads-setup": "Ads reporting is not set up yet.",
+  ads: "That ads account could not be disconnected.",
 };
 
 export default async function ConnectAccountsPage({ searchParams }: { searchParams: Promise<{ notice?: string; error?: string }> }) {
@@ -63,14 +60,7 @@ export default async function ConnectAccountsPage({ searchParams }: { searchPara
       unavailable: tiktokConfigured() ? "" : "TikTok reporting is not set up.",
       changeLabel: "Change TikTok account",
       privacyHref: "/affiliates/privacy#tiktok-accounts",
-      ads: {
-        network: "tiktok" as const,
-        href: tiktokAdsConfigured() ? "/api/affiliate/social/tiktok-ads/start" : null,
-        unavailable: "TikTok ads reporting is not set up.",
-        account: tiktokAds,
-        connectLabel: "Connect TikTok ads account",
-        changeLabel: "Change TikTok ads account",
-      },
+      ads: tiktokAds ? { network: "tiktok" as const, account: tiktokAds } : null,
     },
     {
       name: "Instagram",
@@ -81,14 +71,7 @@ export default async function ConnectAccountsPage({ searchParams }: { searchPara
       unavailable: instagramConfigured() ? "" : "Instagram reporting is not set up.",
       changeLabel: "Change Instagram account",
       privacyHref: "/affiliates/privacy#facebook-instagram-accounts",
-      ads: {
-        network: "meta" as const,
-        href: metaAdsConfigured() ? "/api/affiliate/social/meta-ads/start" : null,
-        unavailable: "Meta ads reporting is not set up.",
-        account: metaAds,
-        connectLabel: "Connect Meta ads account",
-        changeLabel: "Change Meta ads account",
-      },
+      ads: metaAds ? { network: "meta" as const, account: metaAds } : null,
     },
     {
       name: "Facebook",
@@ -99,14 +82,7 @@ export default async function ConnectAccountsPage({ searchParams }: { searchPara
       unavailable: metaConfigured() ? "" : "Facebook reporting is not set up.",
       changeLabel: "Change Facebook account",
       privacyHref: "/affiliates/privacy#facebook-instagram-accounts",
-      ads: {
-        network: "meta" as const,
-        href: metaAdsConfigured() ? "/api/affiliate/social/meta-ads/start" : null,
-        unavailable: "Meta ads reporting is not set up.",
-        account: metaAds,
-        connectLabel: "Connect Meta ads account",
-        changeLabel: "Change Meta ads account",
-      },
+      ads: metaAds ? { network: "meta" as const, account: metaAds } : null,
     },
     {
       name: "YouTube",
@@ -117,24 +93,18 @@ export default async function ConnectAccountsPage({ searchParams }: { searchPara
       unavailable: "YouTube reporting is not set up.",
       changeLabel: "Change YouTube channel",
       privacyHref: "/affiliates/privacy#youtube-accounts",
-      ads: {
-        network: "google" as const,
-        href: googleAdsConfigured() ? "/api/affiliate/social/google-ads/start" : null,
-        unavailable: "Google ads reporting is not set up.",
-        account: googleAds,
-        connectLabel: "Connect Google ads account",
-        changeLabel: "Change Google ads account",
-      },
+      ads: googleAds ? { network: "google" as const, account: googleAds } : null,
     },
     {
       name: "Snapchat",
       network: "snapchat" as const,
       accounts: snapchat,
-      detail: "Connect the Snapchat Public Profile you post from. Leader Health reads Spotlight and story views, and paid views when Snapchat reports them. There is no separate ads login. Leader Health does not post for you.",
+      detail: "Connect the Snapchat Public Profile you post from. Leader Health reads Spotlight and story views, and paid views when Snapchat reports them. Paid views stay Snapchat reporting and stay out of social pay. There is no separate ads login. Leader Health does not post for you.",
       href: snapchatConfigured() ? "/api/affiliate/social/snapchat/start" : null,
       unavailable: "Snapchat reporting is not set up.",
       changeLabel: "Change Snapchat profile",
       privacyHref: "/affiliates/privacy#snapchat-accounts",
+      ads: null,
     },
   ];
 
@@ -191,32 +161,17 @@ export default async function ConnectAccountsPage({ searchParams }: { searchPara
                     </button>
                   </form>
                 ) : null}
-                {"ads" in row && row.ads ? (
+                {row.ads ? (
                   <div className="mt-4 border-t border-ink/10 pt-4">
                     <p className="text-sm leading-relaxed text-brown">
-                      {row.ads.account
-                        ? `Ads account: ${row.ads.account.accountName}. Paid views come from this account and are not part of social pay.`
-                        : "Connect the ads account you use to boost posts. Paid views stay not collected until it is connected. This does not change the posting account."}
+                      Ads account: {row.ads.account.accountName}. This stored connection is not used for social pay.
                     </p>
-                    <div className="mt-3">
-                      {row.ads.href ? (
-                        <SocialConnectLink href={row.ads.href} className={row.ads.account ? laterClass : connectClass}>
-                          {row.ads.account ? row.ads.changeLabel : row.ads.connectLabel}
-                        </SocialConnectLink>
-                      ) : (
-                        <button type="button" disabled className={`${connectClass} cursor-not-allowed opacity-70`}>
-                          {row.ads.unavailable}
-                        </button>
-                      )}
-                      {row.ads.account ? (
-                        <form action={disconnectAdsAction} className="mt-3">
-                          <input type="hidden" name="network" value={row.ads.network} />
-                          <button type="submit" className={laterClass}>
-                            Disconnect ads account
-                          </button>
-                        </form>
-                      ) : null}
-                    </div>
+                    <form action={disconnectAdsAction} className="mt-3">
+                      <input type="hidden" name="network" value={row.ads.network} />
+                      <button type="submit" className={laterClass}>
+                        Disconnect ads account
+                      </button>
+                    </form>
                   </div>
                 ) : null}
               </div>

@@ -1090,6 +1090,12 @@ export async function approveAffiliateApplicationAction(formData: FormData) {
   } catch (error) {
     console.error("[affiliate] application finish failed", error instanceof Error ? error.message : "unknown");
   }
+  try {
+    const { markResearchCreatorsOnboarded } = await import("@/lib/affiliate/research-store");
+    await markResearchCreatorsOnboarded(claimed.email, code);
+  } catch (error) {
+    console.error("[affiliate] research onboard match failed", error instanceof Error ? error.message : "unknown");
+  }
   await noteComplianceEvent({
     actor: await complianceActor(),
     action: "application-approved",

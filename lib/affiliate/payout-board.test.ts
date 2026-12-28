@@ -256,3 +256,55 @@ test("advertising rights add to the month without changing social pay or the cam
   assert.equal(buildPayoutItems({ today, posts: [], payments: [], websites: [], rights: [rights({ requestStatus: "requested", payoutStatus: null, acceptedAt: null })] }).length, 0);
   assert.equal(buildPayoutItems({ today, posts: [], payments: [], websites: [], rights: [rights({ requestStatus: "declined", payoutStatus: null })] }).length, 0);
 });
+
+test("stored paid views and Trybe figures cannot change payout amounts", () => {
+  const organic = buildPayoutItems({
+    today,
+    posts: [post({ views: 1000, likes: 4, comments: 0, shares: 0, saves: 0 })],
+    payments: [],
+    websites: [],
+  });
+  const storedPaidViews = 9000;
+  const trybe = { impressions: 8000, spendCents: 250000, purchases: 12, gmvCents: 90000, roas: 3.2, earningsCents: 45000 };
+  const withPaid = buildPayoutItems({
+    today,
+    posts: [post({ views: 1000, likes: 4, comments: 0, shares: 0, saves: 0 })],
+    payments: [],
+    campaigns: [{ name: "Holiday check", requiredPosts: 1, verifiedPosts: 1, rateCents: 200, earnedCents: 200, earnedOn: "2026-11-10", performance: true }],
+    rights: [rights()],
+    monthlies: [{ period: "2026-11", rateCents: 30000, requiredPosts: 1, verifiedPosts: 1, earnedCents: 30000, status: "earned", approvedAt: null, paidAt: null, reference: "" }],
+    websites: [{
+      period: "2026-11",
+      clicks: 10,
+      pageViews: 2000,
+      amountCents: 500,
+      status: "pending",
+      clickRateCents: 10,
+      pageViewRateCents: 200,
+      paidAt: null,
+      approvedAt: null,
+      reference: "",
+    }],
+  });
+  const social = organic.find((item) => item.kind === "social");
+  assert.equal(social?.amountCents, 220);
+  assert.equal("paidViews" in post(), false);
+  assert.notEqual(social?.amountCents, storedPaidViews);
+  assert.equal(withPaid.find((item) => item.kind === "social")?.amountCents, 220);
+  assert.equal(withPaid.find((item) => item.kind === "campaign")?.amountCents, 200);
+  assert.equal(withPaid.find((item) => item.kind === "rights")?.amountCents, 15000);
+  assert.equal(withPaid.find((item) => item.kind === "base")?.amountCents, 30000);
+  assert.equal(withPaid.find((item) => item.kind === "web")?.amountCents, 500);
+  assert.equal(Object.values(trybe).includes(withPaid.find((item) => item.kind === "social")?.amountCents ?? 0), false);
+  const snapchatOrganic = 40;
+  const snapchatPaid = 9;
+  const snapchat = buildPayoutItems({
+    today,
+    posts: [post({ format: "snapchat_spotlight", views: snapchatOrganic, likes: 2, comments: 1, shares: 3, saves: 0, viewRateCents: 200, engagementRateCents: 5 })],
+    payments: [],
+    websites: [],
+  });
+  assert.equal(snapchat.find((item) => item.kind === "social")?.amountCents, 38);
+  assert.notEqual(snapchat.find((item) => item.kind === "social")?.amountCents, snapchatPaid);
+});
+

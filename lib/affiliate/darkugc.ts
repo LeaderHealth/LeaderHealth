@@ -1,28 +1,34 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { absoluteUrl } from "@/lib/seo/schema";
 import { affiliateFirestore } from "./firebase";
-import { creatorProfileLink, darkugcLink, researchBrands, researchFace, researchNoteTextAllowed, researchPersonName, researchQueryAllowed } from "./research-record";
+import { creatorProfileLink, researchBrands, researchPersonName, researchQueryAllowed } from "./research-record";
 
 const MCP = "https://darkugc.com/mcp";
 export const DARKUGC_PKCE_COOKIE = "lh_darkugc_pkce";
 const STATE_MS = 10 * 60 * 1000;
+const MCP_TIMEOUT_MS = 45_000;
+const SEARCH_BUDGET_MS = 55_000;
 
-export type DarkUgcVideo = {
-  title: string;
-  url: string;
-  length: string;
-  face: "" | "face" | "faceless";
-  shape: string;
+export type DarkUgcVideoStat = { url: string; thumbUrl: string; views: string; posted: string; format: string; openingLine: string; engagement: string };
+export type DarkUgcCreator = {
+  name: string;
+  profileUrl: string;
+  brands: string[];
   platform: string;
-  brand: string;
-  creator: string;
-  views: string;
-  likes: string;
-  engagement: string;
-  posted: string;
+  country: string;
+  followers: string;
+  darkugcUrl: string;
+  libraryVideos: string;
+  libraryViews: string;
+  typicalViews: string;
+  videosOver100k: string;
+  lastPost: string;
+  matchingVideos: string;
+  matchingViews: string;
+  avatarUrl: string;
+  topVideos: DarkUgcVideoStat[];
 };
-export type DarkUgcCreator = { name: string; profileUrl: string; brands: string[] };
-export type DarkUgcSearch<T> = { ok: true; rows: T[] } | { ok: false; reason: "signed-out" | "blocked" | "unavailable" };
+export type DarkUgcSearch<T> = { ok: true; rows: T[] } | { ok: false; reason: "signed-out" | "blocked" | "unavailable" | "timeout" };
 
 type Connection = {
   clientId: string;
@@ -238,12 +244,27 @@ function rpcPayload(text: string) {
   }
 }
 
-async function toolCall(token: string, name: "search_videos" | "find_creators" | "get_creator", args: Record<string, unknown>) {
-  const headers = {
+function mcpHeaders(token: string, session = "") {
+  const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
     Accept: "application/json, text/event-stream",
   };
+  if (session) headers["Mcp-Session-Id"] = session;
+  return headers;
+}
+
+function searchTimedOut(error: unknown) {
+  if (!(error instanceof Error)) return false;
+  return error.name === "TimeoutError" || error.name === "AbortError" || /timeout/i.test(error.message);
+}
+
+function remainingTimeout(started: number) {
+  return Math.max(1_000, Math.min(MCP_TIMEOUT_MS, SEARCH_BUDGET_MS - (Date.now() - started)));
+}
+
+async function openMcpSession(token: string, started: number) {
+  const headers = mcpHeaders(token);
   const opened = await fetch(MCP, {
     method: "POST",
     headers,
@@ -253,21 +274,26 @@ async function toolCall(token: string, name: "search_videos" | "find_creators" |
       method: "initialize",
       params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "leader-health", version: "1" } },
     }),
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(remainingTimeout(started)),
   });
-  const session = opened.headers.get("mcp-session-id") ?? "";
-  const callHeaders = session ? { ...headers, "Mcp-Session-Id": session } : headers;
+  await opened.text().catch(() => "");
+  if (!opened.ok) return null;
+  const callHeaders = mcpHeaders(token, opened.headers.get("mcp-session-id") ?? "");
   await fetch(MCP, {
     method: "POST",
     headers: callHeaders,
     body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
     signal: AbortSignal.timeout(8000),
   }).catch(() => undefined);
+  return callHeaders;
+}
+
+async function toolCall(headers: Record<string, string>, name: "find_creators" | "get_creator", args: Record<string, unknown>, id: number, started: number) {
   const response = await fetch(MCP, {
     method: "POST",
-    headers: callHeaders,
-    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name, arguments: args } }),
-    signal: AbortSignal.timeout(12000),
+    headers,
+    body: JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }),
+    signal: AbortSignal.timeout(remainingTimeout(started)),
   });
   if (!response.ok) return null;
   return rpcPayload(await response.text());
@@ -292,45 +318,72 @@ function toolText(payload: { result?: unknown } | null) {
   return content.map((item) => (item && typeof item === "object" && typeof (item as { text?: unknown }).text === "string" ? (item as { text: string }).text : "")).join("\n");
 }
 
-function shortText(value: unknown) {
-  return typeof value === "string" ? value.trim().slice(0, 140) : "";
+function statText(value: unknown) {
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (typeof value !== "string") return "";
+  return value.trim().slice(0, 40);
 }
 
-export function parseDarkUgcVideos(payload: { result?: unknown } | null): DarkUgcVideo[] {
-  const text = toolText(payload);
-  let body: unknown = null;
+function darkugcPageLink(value: unknown) {
+  if (typeof value !== "string") return "";
+  const url = creatorProfileLink(value);
+  return url.startsWith("https://darkugc.com/") ? url : "";
+}
+
+function creatorAvatarLink(platform: string, handle: string) {
+  if (platform !== "TikTok" && platform !== "Instagram") return "";
+  const clean = handle.replace(/^@/, "").trim();
+  if (!/^[A-Za-z0-9._]{1,60}$/.test(clean)) return "";
+  return creatorProfileLink(`https://darkugc.com/api/library/creator-avatar?platform=${platform}&handle=${encodeURIComponent(clean)}`);
+}
+
+function profileFromPlatformHandle(platform: string, handle: string) {
+  const clean = handle.replace(/^@/, "").trim();
+  if (!/^[A-Za-z0-9._]{1,60}$/.test(clean)) return "";
+  if (platform === "TikTok") return creatorProfileLink(`https://www.tiktok.com/@${clean}`);
+  if (platform === "Instagram") return creatorProfileLink(`https://www.instagram.com/${clean}/`);
+  return "";
+}
+
+function darkugcVideoId(row: Record<string, unknown>, pageUrl: string) {
+  const fromRow = typeof row.id === "string" ? row.id.trim() : "";
+  if (/^(tt|ig)-[A-Za-z0-9._-]+$/.test(fromRow)) return fromRow;
   try {
-    body = JSON.parse(text);
+    const path = new URL(pageUrl).pathname;
+    const id = path.startsWith("/video/") ? path.slice("/video/".length) : "";
+    return /^(tt|ig)-[A-Za-z0-9._-]+$/.test(id) ? id : "";
   } catch {
-    body = null;
+    return "";
   }
-  const record = body && typeof body === "object" ? (body as { results?: unknown }) : {};
-  const results = Array.isArray(record.results) ? record.results : Array.isArray(body) ? body : [];
-  const found: DarkUgcVideo[] = [];
-  for (const item of results) {
-    if (!item || typeof item !== "object" || found.length >= 10) continue;
+}
+
+function darkugcThumbLink(id: string) {
+  if (!id) return "";
+  const url = creatorProfileLink(`https://darkugc.com/api/library/media/${id}/thumb`);
+  return url.startsWith("https://darkugc.com/api/library/media/") ? url : "";
+}
+
+function topVideos(value: unknown): DarkUgcVideoStat[] {
+  if (!Array.isArray(value)) return [];
+  const videos: DarkUgcVideoStat[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
     const row = item as Record<string, unknown>;
-    const url = darkugcLink(typeof row.darkugc_url === "string" ? row.darkugc_url : typeof row.url === "string" ? row.url : "");
-    if (!url || found.some((video) => video.url === url)) continue;
-    const seconds = typeof row.duration_seconds === "number" ? `${row.duration_seconds} seconds` : "";
-    const faceText = `${typeof row.face === "string" ? row.face : ""} ${typeof row.format === "string" ? row.format : ""}`.toLowerCase();
-    const face = faceText.includes("faceless") ? "faceless" : faceText.includes("face") ? "face" : "";
-    found.push({
-      title: shortText(row.title) || "Video",
+    const url = darkugcPageLink(row.darkugc_url);
+    if (!url || videos.some((video) => video.url === url)) continue;
+    const engagement = typeof row.engagement_rate === "number" && Number.isFinite(row.engagement_rate) ? `${row.engagement_rate}%` : statText(row.engagement_rate);
+    videos.push({
       url,
-      length: researchNoteTextAllowed(typeof row.length === "string" ? row.length : seconds),
-      face: researchFace(face),
-      shape: researchNoteTextAllowed(typeof row.shape === "string" ? row.shape : typeof row.format_family === "string" ? row.format_family : typeof row.format === "string" ? row.format : ""),
-      platform: shortText(row.platform),
-      brand: shortText(row.brand),
-      creator: shortText(row.creator),
-      views: shortText(row.views),
-      likes: shortText(row.likes),
-      engagement: typeof row.engagement_rate === "number" ? `${row.engagement_rate}%` : "",
-      posted: shortText(row.posted),
+      thumbUrl: darkugcThumbLink(darkugcVideoId(row, url)),
+      views: statText(row.views),
+      posted: statText(row.posted),
+      format: typeof row.format_family === "string" ? row.format_family.trim().slice(0, 80) : "",
+      openingLine: typeof row.opening_line === "string" ? row.opening_line.trim().slice(0, 160) : "",
+      engagement,
     });
+    if (videos.length === 5) break;
   }
-  return found;
+  return videos;
 }
 
 export function parseDarkUgcCreators(payload: { result?: unknown } | null): DarkUgcCreator[] {
@@ -343,28 +396,35 @@ export function parseDarkUgcCreators(payload: { result?: unknown } | null): Dark
     parsed = payload?.result ?? text;
   }
   walk(parsed, (row) => {
-    const name = researchPersonName(typeof row.name === "string" ? row.name : typeof row.creator === "string" ? row.creator : "");
-    const profileUrl = creatorProfileLink(typeof row.profile_url === "string" ? row.profile_url : typeof row.profile === "string" ? row.profile : typeof row.url === "string" ? row.url : "");
+    const name = researchPersonName(typeof row.name === "string" ? row.name : typeof row.creator === "string" ? row.creator : typeof row.handle === "string" ? row.handle : "");
+    const platform = statText(row.platform);
+    const profileUrl = creatorProfileLink(typeof row.profile_url === "string" ? row.profile_url : typeof row.profile === "string" ? row.profile : typeof row.url === "string" ? row.url : "") || profileFromPlatformHandle(platform, name);
     if (!name || !profileUrl || found.some((item) => item.profileUrl === profileUrl) || found.length >= 10) return;
-    const brandSource = Array.isArray(row.brands) ? row.brands.filter((item) => typeof item === "string").join(", ") : typeof row.brands === "string" ? row.brands : "";
-    found.push({ name, profileUrl, brands: researchBrands(brandSource) });
+    const brandList = Array.isArray(row.brands) ? row.brands : Array.isArray(row.all_brands) ? row.all_brands : null;
+    const brandNames = brandList
+      ? brandList.flatMap((item) => (typeof item === "string" ? [item] : item && typeof item === "object" && typeof (item as { brand?: unknown }).brand === "string" ? [(item as { brand: string }).brand] : []))
+      : [];
+    const brandSource = brandNames.length ? brandNames.join(", ") : typeof row.brands === "string" ? row.brands : "";
+    found.push({
+      name,
+      profileUrl,
+      brands: researchBrands(brandSource),
+      platform,
+      country: statText(row.country),
+      followers: statText(row.followers),
+      darkugcUrl: darkugcPageLink(row.darkugc_url),
+      libraryVideos: statText(row.library_videos),
+      libraryViews: statText(row.library_total_views),
+      typicalViews: statText(row.typical_views),
+      videosOver100k: statText(row.videos_over_100k),
+      lastPost: statText(row.last_post),
+      matchingVideos: statText(row.matching_videos),
+      matchingViews: statText(row.matching_views),
+      avatarUrl: creatorAvatarLink(platform, name),
+      topVideos: topVideos(row.top_videos),
+    });
   });
   return found;
-}
-
-export async function searchDarkUgcVideos(query: string): Promise<DarkUgcSearch<DarkUgcVideo>> {
-  const topic = researchQueryAllowed(query);
-  if (!topic) return { ok: false, reason: "blocked" };
-  const token = await accessToken().catch(() => "");
-  if (!token) return { ok: false, reason: "signed-out" };
-  try {
-    const payload = await toolCall(token, "search_videos", { query: topic, sort: "views" });
-    if (!payload || payload.error) return { ok: false, reason: "unavailable" };
-    return { ok: true, rows: parseDarkUgcVideos(payload) };
-  } catch (error) {
-    console.error("[affiliate] darkugc search failed", error instanceof Error ? error.message : "unknown");
-    return { ok: false, reason: "unavailable" };
-  }
 }
 
 export async function searchDarkUgcCreators(query: string): Promise<DarkUgcSearch<DarkUgcCreator>> {
@@ -373,19 +433,50 @@ export async function searchDarkUgcCreators(query: string): Promise<DarkUgcSearc
   const token = await accessToken().catch(() => "");
   if (!token) return { ok: false, reason: "signed-out" };
   try {
-    const payload = await toolCall(token, "find_creators", { niche, topic: niche });
+    const started = Date.now();
+    const headers = await openMcpSession(token, started);
+    if (!headers) return { ok: false, reason: "unavailable" };
+    const payload = await toolCall(headers, "find_creators", { query: niche }, 2, started);
     if (!payload || payload.error) return { ok: false, reason: "unavailable" };
     const rows = parseDarkUgcCreators(payload);
+    let id = 3;
     for (const row of rows) {
       if (row.brands.length) continue;
-      const detail = await toolCall(token, "get_creator", { name: row.name }).catch(() => null);
+      if (Date.now() - started >= SEARCH_BUDGET_MS) break;
+      const detail = await toolCall(headers, "get_creator", { handle: row.name, ...(row.platform === "TikTok" || row.platform === "Instagram" ? { platform: row.platform } : {}) }, id, started).catch(() => null);
+      id += 1;
       const [extra] = detail ? parseDarkUgcCreators(detail) : [];
       if (extra?.brands.length) row.brands = extra.brands;
     }
     return { ok: true, rows };
   } catch (error) {
     console.error("[affiliate] darkugc creator search failed", error instanceof Error ? error.message : "unknown");
-    return { ok: false, reason: "unavailable" };
+    return { ok: false, reason: searchTimedOut(error) ? "timeout" : "unavailable" };
+  }
+}
+
+export async function getDarkUgcCreator(handle: string, platform: string): Promise<DarkUgcCreator | null> {
+  const clean = handle.replace(/^@/, "").trim();
+  if (!/^[A-Za-z0-9._]{1,60}$/.test(clean)) return null;
+  const token = await accessToken().catch(() => "");
+  if (!token) return null;
+  try {
+    const started = Date.now();
+    const headers = await openMcpSession(token, started);
+    if (!headers) return null;
+    const payload = await toolCall(
+      headers,
+      "get_creator",
+      { handle: clean, ...(platform === "TikTok" || platform === "Instagram" ? { platform } : {}) },
+      2,
+      started,
+    );
+    if (!payload || payload.error) return null;
+    const rows = parseDarkUgcCreators(payload);
+    return rows.find((row) => row.name.replace(/^@/, "").toLowerCase() === clean.toLowerCase()) ?? rows[0] ?? null;
+  } catch (error) {
+    console.error("[affiliate] darkugc creator lookup failed", error instanceof Error ? error.message : "unknown");
+    return null;
   }
 }
 
