@@ -249,6 +249,7 @@ function adminTour(fullAccess: boolean): TourStep[] {
             points: [
               "Copy the tagged ad name and destination URL when you build the ad.",
               "A Trybe flat fee stays in Trybe.",
+              "Creators connect Instagram for partnership ads. They do not connect an ads account.",
             ],
           },
           {

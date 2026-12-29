@@ -90,6 +90,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {cookieYesSrc ? (
           <Script id="cookieyes" src={cookieYesSrc} strategy="beforeInteractive" />
         ) : null}
+        <Script id="trybe-pixel-config" strategy="beforeInteractive">
+          {`(function(w,p,s,pl,at){w._trybe=w._trybe||{pixelCode:p,storeId:s,platform:pl,autoTracking:at,customDomain:"trackfromtrybe.leaderhealth.clinic",serviceUrl:"https://j.jointrybe.com"};})(window,"px_a909597818a6","bb1959a2-efd8-45a0-a178-f7432b3f0cd5","CUSTOM","false");`}
+        </Script>
+        <Script
+          id="trybe-pixel"
+          src="https://trackfromtrybe.leaderhealth.clinic/pixel.js"
+          strategy="beforeInteractive"
+          data-pixel-code="px_a909597818a6"
+          data-store-id="bb1959a2-efd8-45a0-a178-f7432b3f0cd5"
+          data-platform="CUSTOM"
+          data-auto-tracking="false"
+        />
         <script
           dangerouslySetInnerHTML={{
             __html:

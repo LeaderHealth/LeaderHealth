@@ -46,7 +46,7 @@ export default async function AdCreativeLibraryPage() {
       <ResearchStatus error={result.ok ? "" : result.reason === "missing" ? "" : "trybe"} />
       <section className="flex flex-col gap-3 rounded-[18px] bg-background p-5">
         <h2 className="text-[17px] font-semibold">Ad creative library</h2>
-        <p className="text-sm leading-relaxed text-[#4A3A37]">These are Trybe videos for partnership ads, not affiliate campaign posts. Watch them here. If a video makes a treatment claim, leave it, and handle approval inside Trybe. When you build the ad, copy the tagged ad name and destination URL. Approval stays in Trybe. A Trybe flat fee stays in Trybe.</p>
+        <p className="text-sm leading-relaxed text-[#4A3A37]">These are Trybe videos for partnership ads, not affiliate campaign posts. Watch them here. If a video makes a treatment claim, leave it, and handle approval inside Trybe. When you build the ad, copy the tagged ad name and destination URL. Approval stays in Trybe. A Trybe flat fee stays in Trybe. Creators do not connect an ads account. Leader Health connects the brand Meta ad account in Trybe. For a partnership ad, the creator connects a Business or Creator Instagram in Trybe and approves the partnership-ad request in Instagram.</p>
         {!result.ok && result.reason === "missing" ? <p className="text-sm text-[#4A3A37]">Trybe is not connected.</p> : null}
         {result.ok ? <AdCreativeLibrary items={items} /> : null}
       </section>

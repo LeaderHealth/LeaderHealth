@@ -66,6 +66,8 @@ test("a full-access admin tour includes Research and a sub admin omits it", () =
     assert.equal(sub.some((step) => step.href === href), false);
   }
   assert.match(admin.find((step) => step.key === "research-library")?.body ?? "", /Approval stays in Trybe/);
+  assert.match(admin.find((step) => step.key === "research-library")?.points.join(" ") ?? "", /Creators connect Instagram for partnership ads/);
+  assert.match(admin.find((step) => step.key === "research-library")?.points.join(" ") ?? "", /do not connect an ads account/);
   assert.match(admin.find((step) => step.key === "research-scoreboard")?.body ?? "", /Trybe earnings/);
   assert.match(admin.find((step) => step.key === "research-scoreboard")?.body ?? "", /stay off Payouts/);
   assert.equal(dashboardTourSteps("affiliate").some((step) => /trybe/i.test(`${step.title} ${step.body} ${step.points.join(" ")}`)), false);

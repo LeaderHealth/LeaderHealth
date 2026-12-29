@@ -48,7 +48,7 @@ export function AdCreativeLibrary({ items }: { items: AdCreativeLibraryItem[] })
         className="rounded-2xl bg-white px-5 py-10 text-center"
       >
         <p className="text-base font-medium text-ink">No Trybe videos yet</p>
-        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#4A3A37]">Create a program, invite an onboarded affiliate, and review the video in Trybe. Approved videos will land here as a library.</p>
+        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#4A3A37]">Create a program, invite an onboarded affiliate, and review the video in Trybe. Approved videos will land here as a library. Creators do not connect an ads account. Leader Health connects the brand Meta ad account in Trybe. For a partnership ad, the creator connects a Business or Creator Instagram in Trybe and approves the partnership-ad request in Instagram.</p>
       </motion.div>
     );
   }

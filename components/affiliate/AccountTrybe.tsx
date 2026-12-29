@@ -4,7 +4,7 @@ import { researchMoney, researchReturn } from "@/lib/affiliate/research-record";
 import type { TrybeCreator, TrybeScore, TrybeSubmission } from "@/lib/affiliate/trybe";
 import type { TrybeAffiliateLink } from "@/lib/affiliate/trybe-store";
 
-const fieldClass = "h-11 w-full rounded-full border border-[#CDBDBA] bg-white px-[18px] text-sm text-ink";
+const fieldClass = "h-11 w-full rounded-full border border-[#CDBDBA] bg-white px-[18px] text-sm text-ink outline-none placeholder:text-[#7A5C58] focus:border-ink/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 const quietClass = "inline-flex h-11 items-center rounded-full border border-[#CDBDBA] bg-white px-[22px] text-sm font-medium text-ink";
 const solidClass = "inline-flex h-11 items-center rounded-full bg-ink px-[22px] text-sm font-medium text-white";
 
@@ -38,6 +38,7 @@ export function AccountTrybe({
       <div>
         <h3 className="text-lg font-semibold">Trybe</h3>
         <p className="mt-1 text-sm text-[#4A3A37]">Trybe is for this affiliate’s ad videos and partnership ads. Spend, purchases, return, and Trybe earnings are reporting. Dashboard marketing pay stays on Payouts. A Trybe flat fee for an approved ad video stays in Trybe.</p>
+        <p className="mt-1 text-sm text-[#4A3A37]">Creators do not connect an ads account. Leader Health connects the brand Meta ad account in Trybe. For a partnership ad, the creator connects a Business or Creator Instagram in Trybe and approves the partnership-ad request in Instagram.</p>
       </div>
       {notice === "trybe-linked" ? <p className="text-sm text-[#4A3A37]">Trybe creator linked.</p> : null}
       {notice === "trybe-unlinked" ? <p className="text-sm text-[#4A3A37]">Trybe creator unlinked.</p> : null}
@@ -63,8 +64,8 @@ export function AccountTrybe({
       ) : (
         <p className="text-sm text-[#4A3A37]">Create a Trybe program if needed, invite this affiliate in Trybe, then link the Trybe creator here.</p>
       )}
-      {canEdit && trybeReady ? (
-        <form action={linkTrybeAffiliateAction} className="flex flex-col gap-2 sm:flex-row">
+      {canEdit && trybeReady && creators.length > 0 ? (
+        <form action={linkTrybeAffiliateAction} className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <input type="hidden" name="code" value={code} />
           <label className="min-w-0 flex-1">
             <span className="sr-only">Trybe creator</span>
@@ -75,20 +76,23 @@ export function AccountTrybe({
               ))}
             </select>
           </label>
-          <button type="submit" className={solidClass}>Link Trybe creator</button>
+          <button type="submit" className={`${solidClass} shrink-0 justify-center`}>Link Trybe creator</button>
         </form>
       ) : null}
       {canEdit && trybeReady && creators.length === 0 ? (
         <>
           <p className="text-sm text-[#4A3A37]">No Trybe creators yet. Create a program and invite this affiliate in Trybe.</p>
-          <form action={linkTrybeAffiliateAction} className="flex flex-col gap-2 sm:flex-row">
+          <form action={linkTrybeAffiliateAction} className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <input type="hidden" name="code" value={code} />
             <label className="min-w-0 flex-1">
               <span className="sr-only">Trybe creator id</span>
               <input name="creatorId" placeholder="Trybe creator id" className={fieldClass} required />
             </label>
-            <input name="creatorName" placeholder="Trybe creator name" className={fieldClass} />
-            <button type="submit" className={`${solidClass} shrink-0 whitespace-nowrap`}>Link by id</button>
+            <label className="min-w-0 flex-1">
+              <span className="sr-only">Trybe creator name</span>
+              <input name="creatorName" placeholder="Trybe creator name" className={fieldClass} />
+            </label>
+            <button type="submit" className={`${solidClass} shrink-0 justify-center whitespace-nowrap`}>Link by id</button>
           </form>
         </>
       ) : null}
