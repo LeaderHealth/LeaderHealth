@@ -1,12 +1,12 @@
 import Image from "next/image";
 import type { CSSProperties, ReactNode } from "react";
-import type { Metadata } from "next";
 import { DrawRule, Reveal, RevealGroup, RevealItem, RevealPhoto } from "@/components/about/AboutMotion";
 import { HeroTitleFade } from "@/components/HeroTitleFade";
 import { assets, GET_STARTED_URL } from "@/lib/content/site";
 import { isSectionVisible, showIntakeCta } from "@/lib/content/visibility";
+import { pageMetadata } from "@/lib/seo/metadata";
 
-export const metadata: Metadata = { title: "About Us" };
+export const metadata = pageMetadata({ title: "About Us", path: "/aboutus" });
 
 const wordmark = "https://framerusercontent.com/images/sNMe9fVf2wXdbNnteLR9J7jY04g.png?width=8103&height=554";
 

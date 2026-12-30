@@ -5,10 +5,10 @@ import { FaqHero } from "@/components/FaqHero";
 import { assets, publishedTestimonials } from "@/lib/content/site";
 import { faqCategories } from "@/lib/content/faqs";
 import { JsonLd } from "@/components/JsonLd";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { buildFaqSchema } from "@/lib/seo/schema";
-import type { Metadata } from "next";
 
-export const metadata: Metadata = { title: "FAQs" };
+export const metadata = pageMetadata({ title: "FAQs", path: "/faq" });
 
 export default function FaqPage() {
   return (

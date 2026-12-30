@@ -2,10 +2,10 @@ import { ShopGrid } from "@/components/ShopGrid";
 import { ArticleLibrary } from "@/components/ArticleLibrary";
 import { JsonLd } from "@/components/JsonLd";
 import { labs, productsFor } from "@/lib/content/products";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { buildCollectionPageSchema } from "@/lib/seo/schema";
-import type { Metadata } from "next";
 
-export const metadata: Metadata = { title: "All Products" };
+export const metadata = pageMetadata({ title: "All Products", path: "/shop-all-products" });
 
 const title = "All Products";
 const intro =

@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 import { ContactForm } from "@/components/ContactForm";
 import { HeroTitleFade } from "@/components/HeroTitleFade";
 import { assets, site } from "@/lib/content/site";
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo/metadata";
 
-export const metadata: Metadata = { title: "Contact Us" };
+export const metadata = pageMetadata({ title: "Contact Us", path: "/contact-us" });
 
 export default function ContactPage() {
   return (

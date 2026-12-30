@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { CookiePreferencesButton } from "@/components/consent/CookiePreferencesButton";
 import { getLegal, legalPages, type LegalBlock, type LegalRun } from "@/lib/content/legal";
+import { pageMetadata } from "@/lib/seo/metadata";
 import type { Metadata } from "next";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -99,7 +100,10 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const page = getLegal(slug);
-  return { title: page?.title ?? "Legal" };
+  return pageMetadata({
+    title: page?.title ?? "Legal",
+    path: `/legal/${slug}`,
+  });
 }
 
 export default async function LegalPage({ params }: Props) {

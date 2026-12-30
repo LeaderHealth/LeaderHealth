@@ -13,6 +13,7 @@ import { WomenComboTroches } from "@/components/WomenComboTroches";
 import { MenComboTroches } from "@/components/MenComboTroches";
 import { IntimacyBlend } from "@/components/IntimacyBlend";
 import { JsonLd } from "@/components/JsonLd";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { buildProductPageSchema } from "@/lib/seo/schema";
 import { isSectionVisible } from "@/lib/content/visibility";
 import type { Metadata } from "next";
@@ -28,13 +29,19 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const product = getProduct(slug);
   if (!product || product.listed === false) notFound();
   if (slug === "women-hormone-therapy") {
-    return {
+    return pageMetadata({
       title: "Hormone Therapy for Women (HRT) Online",
       description:
         "Lab-guided HRT to support comfort through perimenopause and menopause. Licensed providers, ongoing monitoring, treatment tailored to your labs.",
-    };
+      path: `/products/${slug}`,
+      image: product.image,
+    });
   }
-  return { title: product?.seoTitle ?? product?.name ?? "Treatment" };
+  return pageMetadata({
+    title: product?.seoTitle ?? product?.name ?? "Treatment",
+    path: `/products/${slug}`,
+    image: product.image,
+  });
 }
 
 export default async function ProductPage({ params }: Props) {
