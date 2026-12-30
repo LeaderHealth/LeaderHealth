@@ -1,7 +1,11 @@
 import { SearchPage } from "@/components/SearchPage";
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo/metadata";
 
-export const metadata: Metadata = { title: "Search" };
+export const metadata = pageMetadata({
+  title: "Search",
+  path: "/search",
+  robots: { index: false, follow: false },
+});
 
 export default async function Page({
   searchParams,

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { resolveAffiliateAttribution } from "@/lib/affiliate/code";
 import { campaignForCheckout } from "@/lib/affiliate/checkoutCampaign";
 import { affiliateCodeFromCookies } from "@/lib/affiliate/store";
@@ -6,7 +6,11 @@ import { CheckoutCartSync } from "@/components/cart/CheckoutCartSync";
 import { EmbeddedCheckout } from "@/components/cart/EmbeddedCheckout";
 import { embeddedCheckoutSrc } from "@/lib/cart/storefrontCheckout";
 
-export const metadata: Metadata = { title: "Checkout" };
+export const metadata = pageMetadata({
+  title: "Checkout",
+  path: "/checkout",
+  robots: { index: false, follow: false },
+});
 
 type Props = {
   searchParams: Promise<{
