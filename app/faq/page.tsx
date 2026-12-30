@@ -8,7 +8,12 @@ import { JsonLd } from "@/components/JsonLd";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { buildFaqSchema } from "@/lib/seo/schema";
 
-export const metadata = pageMetadata({ title: "FAQs", path: "/faq" });
+export const metadata = pageMetadata({
+  title: "FAQs",
+  description:
+    "We've made it easy to understand how our service works for you, offering clear answers and reliable guidance whenever you need helpful support.",
+  path: "/faq",
+});
 
 export default function FaqPage() {
   return (

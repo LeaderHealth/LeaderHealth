@@ -180,6 +180,7 @@ export const products: Product[] = [
   {
     slug: "longevity-nad",
     name: "NAD+",
+    seoTitle: "Injectable NAD+ under Clinician Direction",
     category: "longevity",
     audience: "all",
     clientProductId: "lqC1jqTPT4qpYeqJY6Xf_fBrgIaNDrv1dZunwCWUg_prod_3d638894ad732191af0214fa",
@@ -199,6 +200,7 @@ export const products: Product[] = [
   {
     slug: "men-trt-testosterone-cypionate",
     name: "Testosterone Cypionate",
+    seoTitle: "Clinician-Led Testosterone Cypionate TRT",
     category: "hormone",
     clientProductId: "lqC1jqTPT4qpYeqJY6Xf_fBrgIaNDrv1dZunwCWUg_prod_9e90b3a402901fa3eaa65d7b",
     audience: "men",
@@ -220,6 +222,7 @@ export const products: Product[] = [
   {
     slug: "men-trt-enclomiphene",
     name: "Enclomiphene",
+    seoTitle: "Oral Enclomiphene Hormone Therapy",
     category: "hormone",
     clientProductId: "lqC1jqTPT4qpYeqJY6Xf_fBrgIaNDrv1dZunwCWUg_prod_e3bf281c42eef9b1907037e2",
     audience: "men",

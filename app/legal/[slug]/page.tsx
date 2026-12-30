@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { CookiePreferencesButton } from "@/components/consent/CookiePreferencesButton";
-import { getLegal, legalPages, type LegalBlock, type LegalRun } from "@/lib/content/legal";
+import { getLegal, legalPageDescription, legalPages, type LegalBlock, type LegalRun } from "@/lib/content/legal";
 import { pageMetadata } from "@/lib/seo/metadata";
 import type { Metadata } from "next";
 
@@ -102,6 +102,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = getLegal(slug);
   return pageMetadata({
     title: page?.title ?? "Legal",
+    description: page ? legalPageDescription(page) : undefined,
     path: `/legal/${slug}`,
   });
 }

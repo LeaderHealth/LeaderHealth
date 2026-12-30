@@ -5,11 +5,11 @@ import { labs, productsFor } from "@/lib/content/products";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { buildCollectionPageSchema } from "@/lib/seo/schema";
 
-export const metadata = pageMetadata({ title: "All Products", path: "/shop-all-products" });
-
 const title = "All Products";
 const intro =
   "Explore our complete collection of physician-led solutions designed to help you look, feel, and perform at your best.";
+
+export const metadata = pageMetadata({ title, description: intro, path: "/shop-all-products" });
 
 export default function ShopAllPage() {
   return (

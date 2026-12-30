@@ -6,7 +6,12 @@ import { assets, GET_STARTED_URL } from "@/lib/content/site";
 import { isSectionVisible, showIntakeCta } from "@/lib/content/visibility";
 import { pageMetadata } from "@/lib/seo/metadata";
 
-export const metadata = pageMetadata({ title: "About Us", path: "/aboutus" });
+export const metadata = pageMetadata({
+  title: "About Us",
+  description:
+    "Leader Health is a physician-led telehealth practice bringing clinical-grade hormone, weight, and longevity care within reach of everyone who needs it.",
+  path: "/aboutus",
+});
 
 const wordmark = "https://framerusercontent.com/images/sNMe9fVf2wXdbNnteLR9J7jY04g.png?width=8103&height=554";
 

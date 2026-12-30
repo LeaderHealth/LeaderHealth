@@ -6,7 +6,11 @@ import { CheckoutCartSync } from "@/components/cart/CheckoutCartSync";
 import { EmbeddedCheckout } from "@/components/cart/EmbeddedCheckout";
 import { embeddedCheckoutSrc } from "@/lib/cart/storefrontCheckout";
 
-export const metadata = pageMetadata({ title: "Checkout", path: "/checkout" });
+export const metadata = pageMetadata({
+  title: "Checkout",
+  path: "/checkout",
+  robots: { index: false, follow: false },
+});
 
 type Props = {
   searchParams: Promise<{

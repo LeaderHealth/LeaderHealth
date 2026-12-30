@@ -41,8 +41,16 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const lab = labs.find((l) => l.slug === slug);
+  const description =
+    slug === "labs-advance-panel"
+      ? "Energy, mood, and sex drive all rely on hormonal balance. This lab panel analyzes 100 key biomarkers, providing a streamlined assessment of your hormone health."
+      : slug === "labs-complete-panel"
+        ? "Energy, mood, and sex drive all rely on hormonal balance. This lab panel analyzes 64 key biomarkers, providing a streamlined assessment of your hormone health."
+        : lab?.description;
+
   return pageMetadata({
     title: lab?.name ?? "Labs",
+    description,
     path: `/labs/${slug}`,
     image: lab?.image,
   });

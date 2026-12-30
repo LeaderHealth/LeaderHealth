@@ -39,6 +39,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   return pageMetadata({
     title: product?.seoTitle ?? product?.name ?? "Treatment",
+    description: product.description || product.tagline,
     path: `/products/${slug}`,
     image: product.image,
   });

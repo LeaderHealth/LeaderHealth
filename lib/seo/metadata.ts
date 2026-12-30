@@ -13,24 +13,40 @@ export function siteMetadataBase() {
   return new URL(siteOrigin());
 }
 
+export function clipMetaDescription(text: string, max = 160) {
+  const cleaned = text.replace(/\s+/g, " ").trim();
+  if (cleaned.length <= max) return cleaned;
+
+  const sliced = cleaned.slice(0, max);
+  const sentenceEnd = Math.max(sliced.lastIndexOf(". "), sliced.lastIndexOf("? "), sliced.lastIndexOf("! "));
+  if (sentenceEnd >= 70) return sliced.slice(0, sentenceEnd + 1);
+
+  const lastSpace = sliced.lastIndexOf(" ");
+  const clipped = sliced.slice(0, lastSpace > 0 ? lastSpace : max).replace(/[,:;–-]+$/, "");
+  return `${clipped}…`;
+}
+
 export function pageMetadata({
   title,
   description,
   path,
   image,
+  robots,
 }: {
   title?: string;
   description?: string;
   path: string;
   image?: string;
+  robots?: Metadata["robots"];
 }): Metadata {
   const shareTitle = title ? `${title} · ${site.name}` : site.name;
-  const shareDescription = description ?? site.description;
+  const shareDescription = description ? clipMetaDescription(description) : site.description;
   const shareImage = image ? { url: image, alt: shareTitle } : defaultShareImage;
 
   return {
     ...(title ? { title } : {}),
-    ...(description ? { description } : {}),
+    ...(description ? { description: shareDescription } : {}),
+    ...(robots ? { robots } : {}),
     alternates: {
       canonical: path,
     },
