@@ -210,3 +210,86 @@ test("social and website rates are the same for every affiliate", () => {
   assert.equal(rateFor(rates, "clicks"), 10);
   assert.equal(standingViewRateCents({ ...rates, views: { enabled: false, rateCents: 200 } }), null);
 });
+
+test("social pay uses organic views and ignores paid views and Trybe figures", () => {
+  const organic = socialPayCents({
+    views: 1000,
+    viewRateCents: 200,
+    likes: 4,
+    comments: 0,
+    shares: 0,
+    saves: 0,
+    engagementRateCents: 5,
+  });
+  const storedPaidViews = 9000;
+  const trybeImpressions = 8000;
+  const trybeSpendCents = 250000;
+  const trybePurchases = 12;
+  const trybeGmvCents = 90000;
+  const trybeRoas = 3.2;
+  const trybeEarningsCents = 45000;
+  assert.equal(organic, 220);
+  assert.equal(
+    socialPayCents({
+      views: 1000,
+      viewRateCents: 200,
+      likes: 4,
+      comments: 0,
+      shares: 0,
+      saves: 0,
+      engagementRateCents: 5,
+    }),
+    organic,
+  );
+  assert.notEqual(organic, storedPaidViews);
+  assert.notEqual(organic, trybeImpressions);
+  assert.notEqual(organic, trybeSpendCents);
+  assert.notEqual(organic, trybePurchases);
+  assert.notEqual(organic, trybeGmvCents);
+  assert.notEqual(organic, trybeRoas);
+  assert.notEqual(organic, trybeEarningsCents);
+  const month = socialMonthCents({
+    period: "2026-11",
+    now: Date.parse("2026-11-23T00:00:00.000Z"),
+    posts: [{
+      id: "post1",
+      publishedAt: "2026-11-08T00:00:00.000Z",
+      viewRateCents: 200,
+      engagementRateCents: 5,
+      views: 1000,
+      likes: 4,
+      comments: 0,
+      shares: 0,
+      saves: 0,
+      maxPayCents: null,
+      trackingDays: 14,
+    }],
+    payments: [],
+  });
+  assert.equal(month.socialCents, 220);
+  assert.equal(
+    socialPayCents({
+      views: 40,
+      viewRateCents: 200,
+      likes: 2,
+      comments: 1,
+      shares: 3,
+      saves: 0,
+      engagementRateCents: 5,
+    }),
+    38,
+  );
+  assert.notEqual(
+    socialPayCents({
+      views: 9,
+      viewRateCents: 200,
+      likes: 2,
+      comments: 1,
+      shares: 3,
+      saves: 0,
+      engagementRateCents: 5,
+    }),
+    38,
+  );
+});
+

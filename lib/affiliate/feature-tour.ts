@@ -69,7 +69,7 @@ const AFFILIATE_TOUR: TourStep[] = [
     title: "Social media",
     href: "/affiliates/stats",
     section: "social",
-    body: "Views, paid views, and engagements on Instagram, Facebook, TikTok, YouTube, and Snapchat. Paid views are not part of social pay.",
+    body: "Views and engagements on Instagram, Facebook, TikTok, YouTube, and Snapchat.",
     points: ["Switch this month, last month, or the last 90 days."],
   },
   {
@@ -131,7 +131,6 @@ const AFFILIATE_TOUR: TourStep[] = [
     points: [
       "TikTok, Instagram, Facebook, YouTube, and Snapchat, each on its own card.",
       "A connected account fills in the views and engagements that network provides.",
-      "An ads account on the same card fills in Paid views. It does not change the posting connection or social pay.",
       "You can change or disconnect an account. Connecting is encouraged and is not required.",
     ],
   },
@@ -230,6 +229,38 @@ function adminTour(fullAccess: boolean): TourStep[] {
         "Request advertising rights once the post is verified. The fee is owed when the affiliate accepts.",
       ],
     },
+    ...(fullAccess
+      ? [
+          {
+            key: "research-scouting",
+            title: "Creator scouting",
+            href: "/admin/affiliates/research/scouting",
+            body: "Search DarkUGC, save a creator, and onboard them as an affiliate before any Trybe invite.",
+            points: [
+              "Outreach stays manual. Paste the application link into the message.",
+              "Use Trybe only if you need an ad video after the person is an affiliate.",
+            ],
+          },
+          {
+            key: "research-library",
+            title: "Ad creative library",
+            href: "/admin/affiliates/research/library",
+            body: "Trybe ad videos, not campaign posts. Approval stays in Trybe.",
+            points: [
+              "Copy the tagged ad name and destination URL when you build the ad.",
+              "A Trybe flat fee stays in Trybe.",
+              "Creators connect Instagram for partnership ads. They do not connect an ads account.",
+            ],
+          },
+          {
+            key: "research-scoreboard",
+            title: "Ad scoreboard",
+            href: "/admin/affiliates/research/scoreboard",
+            body: "Trybe spend, purchases, return, and Trybe earnings. These figures are reporting and stay off Payouts.",
+            points: ["Use them to decide who gets more budget and which kind of creator to scout."],
+          },
+        ]
+      : []),
     {
       key: "roi",
       title: "ROI",
@@ -268,6 +299,7 @@ function adminTour(fullAccess: boolean): TourStep[] {
       points: [
         "Each month splits into needs approval, approved, on hold, and paid.",
         "The pay types are agreement, campaign, social, website, and advertising rights.",
+        "Trybe amounts stay off Payouts.",
       ],
     },
     {

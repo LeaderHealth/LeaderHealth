@@ -2,14 +2,14 @@ import { ShopGrid } from "@/components/ShopGrid";
 import { ArticleLibrary } from "@/components/ArticleLibrary";
 import { JsonLd } from "@/components/JsonLd";
 import { labs, productsFor } from "@/lib/content/products";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { buildCollectionPageSchema } from "@/lib/seo/schema";
-import type { Metadata } from "next";
-
-export const metadata: Metadata = { title: "All Products" };
 
 const title = "All Products";
 const intro =
   "Explore our complete collection of physician-led solutions designed to help you look, feel, and perform at your best.";
+
+export const metadata = pageMetadata({ title, description: intro, path: "/shop-all-products" });
 
 export default function ShopAllPage() {
   return (

@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
   const stored = request.cookies.get(DARKUGC_PKCE_COOKIE)?.value ?? "";
   const verifier = stored === state ? darkugcVerifier(state) : "";
   const saved = verifier ? await finishDarkUgcConnect(code, verifier).catch(() => false) : false;
-  const response = NextResponse.redirect(absoluteUrl(saved ? "/admin/affiliates/research?notice=connected" : "/admin/affiliates/research?error=darkugc"));
+  const response = NextResponse.redirect(absoluteUrl(saved ? "/admin/affiliates/research/scouting?notice=connected" : "/admin/affiliates/research/scouting?error=darkugc"));
   response.cookies.set(DARKUGC_PKCE_COOKIE, "", { path: "/", maxAge: 0 });
   return response;
 }

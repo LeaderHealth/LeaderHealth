@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { PendingApplications } from "@/components/affiliate/PendingApplications";
 import { TimedNotice } from "@/components/affiliate/TimedNotice";
 import { listOpenApplications, type AffiliateApplication } from "@/lib/affiliate/applications";
+import { listResearchCreators, type ResearchCreator } from "@/lib/affiliate/research-store";
 import { memo } from "@/lib/affiliate/memo";
 import { reportHandledAffiliateError } from "@/lib/affiliate/report";
 import { adminHasFullAccess, adminSessionActor } from "@/lib/affiliate/session";
@@ -26,9 +27,11 @@ export default async function PendingApplicationsPage({
   const query = await searchParams;
   const error = query.error ? ADMIN_ERRORS[query.error] : "";
   let applications: AffiliateApplication[] = [];
+  let creators: ResearchCreator[] = [];
   let applicationsError = "";
   try {
     applications = await memo("open-applications", () => listOpenApplications());
+    creators = await listResearchCreators().catch(() => []);
   } catch (caught) {
     reportHandledAffiliateError("[affiliate] applications failed", caught);
     applicationsError = "Applications are unavailable right now.";
@@ -46,7 +49,7 @@ export default async function PendingApplicationsPage({
             : `${applications.length} waiting. Approve creates the account and sends the invitation. Decline leaves no account.`}
         </p>
         {applicationsError ? null : (
-          <PendingApplications applications={applications} approveAction={approveAffiliateApplicationAction} declineAction={declineAffiliateApplicationAction} />
+          <PendingApplications applications={applications} creators={creators} approveAction={approveAffiliateApplicationAction} declineAction={declineAffiliateApplicationAction} />
         )}
       </section>
     </div>

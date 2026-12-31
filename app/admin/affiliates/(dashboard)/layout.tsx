@@ -39,7 +39,8 @@ const researchScouting = "/admin/affiliates/research/scouting";
 const researchSamples = "/admin/affiliates/research/samples";
 const researchLibrary = "/admin/affiliates/research/library";
 const researchScoreboard = "/admin/affiliates/research/scoreboard";
-const researchPaths = [research, researchScouting, researchSamples, researchLibrary, researchScoreboard];
+const researchCreator = "/admin/affiliates/research/creator";
+const researchPaths = [research, researchScouting, researchCreator, researchSamples, researchLibrary, researchScoreboard];
 const roi = "/admin/affiliates/roi";
 const social = "/admin/affiliates/social";
 const website = "/admin/affiliates/reporting";
@@ -79,7 +80,7 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
       active: [accounts, applications, pendingApplications, "/admin/affiliates/add", promoCodes, trackingLinks],
     },
     { href: pending, label: "Content", icon: "content", active: [submissions, pending, published, campaigns, campaignNew], badge: reviewBadge },
-    ...(fullAccess ? [{ href: research, label: "Research", icon: "research" as const, active: researchPaths }] : []),
+    ...(fullAccess ? [{ href: researchScouting, label: "Research", icon: "research" as const, active: researchPaths }] : []),
     { href: social, label: "Stats", icon: "stats", active: [roi, social, website, orders] },
     { href: payouts, label: "Payouts", icon: "payouts", active: [payouts], tour: "payouts" },
     { href: support, label: "Support", icon: "support", active: [support], badge: waitingTickets > 0 ? waitingTickets : undefined, tour: "support" },
@@ -109,9 +110,7 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
       ? [{
           paths: researchPaths,
           items: [
-            { href: research, label: "Creative research" },
             { href: researchScouting, label: "Creator scouting" },
-            { href: researchSamples, label: "Sample tracker" },
             { href: researchLibrary, label: "Ad creative library" },
             { href: researchScoreboard, label: "Ad scoreboard" },
           ],
@@ -151,7 +150,7 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
           <h1>
             <PortalBrand badge="Admin" />
           </h1>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
             <BackToSite />
             <WalkThroughButton action={startAdminFeatureTour} href={overview} />
           </div>

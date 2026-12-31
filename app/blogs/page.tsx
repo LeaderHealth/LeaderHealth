@@ -7,10 +7,10 @@ import { blogArticles, blogCategories } from "@/components/blogs/content";
 import { JsonLd } from "@/components/JsonLd";
 import { publishedArticles } from "@/lib/content/articles";
 import { isPublicHref } from "@/lib/content/visibility";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { buildCollectionPageSchema } from "@/lib/seo/schema";
-import type { Metadata } from "next";
 
-export const metadata: Metadata = { title: "Learn" };
+export const metadata = pageMetadata({ title: "Learn", path: "/blogs" });
 
 const title = "Learn More";
 const intro = "Articles on treatment, dosing, and what the research actually says.";

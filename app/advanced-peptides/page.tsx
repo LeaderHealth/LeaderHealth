@@ -8,7 +8,7 @@ import { PeptidesHowItWorks } from "@/components/PeptidesHowItWorks";
 import { PeptidesQuality } from "@/components/PeptidesQuality";
 import { GET_STARTED_URL } from "@/lib/content/site";
 import { isPublicHref, showIntakeCta } from "@/lib/content/visibility";
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { notFound } from "next/navigation";
 import { Cormorant_Garamond } from "next/font/google";
 
@@ -17,7 +17,7 @@ const cormorant = Cormorant_Garamond({
   weight: "600",
 });
 
-export const metadata: Metadata = { title: "Peptides" };
+export const metadata = pageMetadata({ title: "Peptides", path: "/advanced-peptides" });
 
 export default function PeptidesPage() {
   if (!isPublicHref("/advanced-peptides")) notFound();

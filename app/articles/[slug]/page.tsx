@@ -8,6 +8,7 @@ import { ArticleExpertQuoteCard } from "@/components/ArticleExpertQuoteCard";
 import { articleCovers, getArticle, publishedArticles } from "@/lib/content/articles";
 import { isPublicHref } from "@/lib/content/visibility";
 import { JsonLd } from "@/components/JsonLd";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { buildArticlePageSchema } from "@/lib/seo/schema";
 import type { Metadata } from "next";
 
@@ -29,7 +30,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const article = getArticle(slug);
   if (!article || article.listed === false || !isPublicHref(`/articles/${slug}`)) notFound();
-  return { title: article.title };
+  return pageMetadata({
+    title: article.title,
+    description: article.excerpt,
+    path: `/articles/${slug}`,
+    image: articleCovers[article.slug]?.src,
+  });
 }
 
 export default async function ArticlePage({ params }: Props) {

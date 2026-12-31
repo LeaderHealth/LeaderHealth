@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { refreshSavedPage } from "@/lib/affiliate/refresh";
+import { refreshPostPages } from "@/lib/affiliate/refresh";
 import { currentAffiliate } from "@/app/affiliates/current";
 import { noteComplianceEvent } from "@/lib/affiliate/compliance-log";
 import { AdRightsError, acceptAdRights, declineAdRights } from "@/lib/affiliate/ad-rights";
@@ -20,9 +20,8 @@ function donePath(formData: FormData, query: string) {
   return `${campaigns ? "/affiliates/campaigns" : LINK}?${query}`;
 }
 
-function refresh(code: string, formData?: FormData) {
-  const campaigns = formData != null && String(formData.get("returnTo") ?? "") === "campaigns";
-  refreshSavedPage(campaigns ? "/affiliates/campaigns" : LINK, [`submissions:${code}`, "submissions:all"], ["submission:"]);
+function refresh(code: string) {
+  refreshPostPages(code);
 }
 
 function slotsFrom(formData: FormData, index: number): PostFileSlot[] | null {
@@ -90,7 +89,7 @@ export async function savePostDraftsAction(formData: FormData) {
     console.error("[affiliate] post drafts failed", error instanceof Error ? error.message : "unknown");
     linkFail("unavailable");
   }
-  refresh(affiliate.code, formData);
+  refresh(affiliate.code);
   redirect(`${LINK}?notice=drafts`);
 }
 
@@ -116,13 +115,13 @@ export async function submitPostsAction(formData: FormData) {
     console.error("[affiliate] post batch failed", error instanceof Error ? error.message : "unknown");
     linkFail("unavailable", formData);
   }
-  await noteComplianceEvent({
+  void noteComplianceEvent({
     actor: affiliate.code,
     action: "content-submitted",
     code: affiliate.code,
     detail: count === 1 ? `${affiliate.name} sent a post for review.` : `${affiliate.name} sent ${count} posts for review.`,
   });
-  refresh(affiliate.code, formData);
+  refresh(affiliate.code);
   const opened = sentId && String(formData.get("returnTo") ?? "") !== "campaigns" ? `&post=${encodeURIComponent(sentId)}` : "";
   redirect(donePath(formData, `notice=post${opened}`));
 }
@@ -141,7 +140,7 @@ export async function assignPostCampaignAction(formData: FormData) {
     console.error("[affiliate] post campaign failed", error instanceof Error ? error.message : "unknown");
     linkFail("unavailable");
   }
-  refresh(affiliate.code, formData);
+  refresh(affiliate.code);
   redirect(`${LINK}?notice=campaign`);
 }
 
@@ -163,13 +162,13 @@ export async function submitLiveLinkAction(formData: FormData) {
   }
   const verified = publicationStatus === "tracking_active";
   const waiting = publicationStatus === "verification_pending";
-  await noteComplianceEvent({
+  void noteComplianceEvent({
     actor: affiliate.code,
     action: verified ? "post-verified" : waiting ? "post-link-added" : "post-verification-failed",
     code: affiliate.code,
     detail: verified ? `${affiliate.name} Instagram post verified.` : waiting ? `${affiliate.name} added a TikTok link.` : `${affiliate.name} Instagram post could not be verified.`,
   });
-  refresh(affiliate.code, formData);
+  refresh(affiliate.code);
   redirect(donePath(formData, `notice=${verified ? "tracked" : waiting ? "pending" : "check"}`));
 }
 
@@ -203,7 +202,7 @@ export async function saveManualMetricsAction(formData: FormData) {
     console.error("[affiliate] manual post numbers failed", error instanceof Error ? error.message : "unknown");
     linkFail("unavailable");
   }
-  refresh(affiliate.code, formData);
+  refresh(affiliate.code);
   redirect(`${LINK}?notice=counts`);
 }
 
@@ -217,7 +216,7 @@ export async function confirmManualMetricsAction(formData: FormData) {
     console.error("[affiliate] manual post confirmation failed", error instanceof Error ? error.message : "unknown");
     linkFail("unavailable");
   }
-  refresh(affiliate.code, formData);
+  refresh(affiliate.code);
   redirect(`${LINK}?notice=counts`);
 }
 
@@ -240,7 +239,7 @@ export async function requestMetricChangeAction(formData: FormData) {
     console.error("[affiliate] metric change request failed", error instanceof Error ? error.message : "unknown");
     linkFail("unavailable");
   }
-  refresh(affiliate.code, formData);
+  refresh(affiliate.code);
   redirect(`${LINK}?notice=change`);
 }
 
@@ -254,7 +253,7 @@ export async function cancelMetricChangeAction(formData: FormData) {
     console.error("[affiliate] metric change cancel failed", error instanceof Error ? error.message : "unknown");
     linkFail("unavailable");
   }
-  refresh(affiliate.code, formData);
+  refresh(affiliate.code);
   redirect(`${LINK}?notice=change-cancelled`);
 }
 
@@ -268,13 +267,13 @@ export async function withdrawPostAction(formData: FormData) {
     console.error("[affiliate] post withdraw failed", error instanceof Error ? error.message : "unknown");
     linkFail("unavailable");
   }
-  await noteComplianceEvent({
+  void noteComplianceEvent({
     actor: affiliate.code,
     action: "content-withdrawn",
     code: affiliate.code,
     detail: `${affiliate.name} withdrew a post.`,
   });
-  refresh(affiliate.code, formData);
+  refresh(affiliate.code);
   redirect(`${LINK}?notice=withdrawn`);
 }
 
@@ -291,12 +290,7 @@ async function answerAdRights(formData: FormData, decision: "accept" | "decline"
     console.error("[affiliate] advertising rights answer failed", error instanceof Error ? error.message : "unknown");
     linkFail("unavailable", formData);
   }
-  const keys = [`submissions:${affiliate.code}`, "submissions:all", `ad-rights:${affiliate.code}`, "ad-rights:all"];
-  refreshSavedPage("/affiliates/posts", keys);
-  refreshSavedPage("/affiliates/payouts", keys);
-  refreshSavedPage("/admin/affiliates/payouts", keys);
-  refreshSavedPage("/admin/affiliates/posts", keys);
-  refreshSavedPage("/admin/affiliates/overview", keys);
+  refreshPostPages(affiliate.code, [`submissions:${affiliate.code}`, "submissions:all", `ad-rights:${affiliate.code}`, "ad-rights:all"]);
   const params = new URLSearchParams({ notice: decision === "accept" ? "rights-accepted" : "rights-declined" });
   if (/^[A-Za-z0-9]{8,40}$/.test(postId)) params.set("post", postId);
   redirect(donePath(formData, params.toString()));

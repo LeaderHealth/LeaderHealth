@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { refreshSavedPage } from "@/lib/affiliate/refresh";
+import { refreshPostPages } from "@/lib/affiliate/refresh";
 import { noteComplianceEvent } from "@/lib/affiliate/compliance-log";
 import { affiliateEmailConfigured, sendPostApprovedEmail } from "@/lib/affiliate/email";
 import { formatPlatform } from "@/lib/affiliate/post-format";
@@ -10,7 +10,6 @@ import { PostReviewError, applyMetricChange, approveContentPost, markContentChec
 import { adminAccountEmail, adminIsSignedIn, adminSessionActor } from "@/lib/affiliate/session";
 import { getAffiliate } from "@/lib/affiliate/store";
 
-const ACCOUNTS = "/admin/affiliates/accounts";
 const REVIEW = "/admin/affiliates/posts";
 
 async function requireAdmin() {
@@ -52,16 +51,13 @@ function decisionDetail(name: string, campaign: string, sentence: string) {
   return `${name} ${sentence}${extra}`.slice(0, 500);
 }
 
-function refresh(path: string, code = "") {
+function refresh(code = "") {
   const keys = ["submissions:all", "ad-rights:all"];
   if (code) {
     keys.push(`submissions:${code}`);
     keys.push(`ad-rights:${code}`);
   }
-  refreshSavedPage(path, keys, ["submission:"]);
-  refreshSavedPage("/affiliates/posts", keys);
-  refreshSavedPage("/affiliates/payouts", keys);
-  refreshSavedPage("/admin/affiliates/payouts", keys);
+  refreshPostPages(code, keys);
 }
 
 async function affiliateName(code: string) {
@@ -89,20 +85,18 @@ export async function approvePostAction(formData: FormData) {
   }
   const affiliate = await getAffiliate(post.code).catch(() => null);
   const name = affiliate?.name || post.code;
-  await noteComplianceEvent({
+  void noteComplianceEvent({
     actor: await actor(),
     action: "content-approved",
     code: post.code,
     detail: decisionDetail(name, post.campaign, "post approved."),
   });
   if (affiliate?.email && affiliateEmailConfigured()) {
-    try {
-      await sendPostApprovedEmail(affiliate.email, post.caption, post.format, post.agreementPlatform);
-    } catch (error) {
+    void sendPostApprovedEmail(affiliate.email, post.caption, post.format, post.agreementPlatform).catch((error) => {
       console.error("[affiliate] post approval email failed", error instanceof Error ? error.message : "unknown");
-    }
+    });
   }
-  refresh(reviewPath(formData), post.code);
+  refresh(post.code);
   done("post-approved", formData);
 }
 
@@ -115,13 +109,13 @@ export async function requestPostChangeAction(formData: FormData) {
     postError(error, formData);
   }
   const name = await affiliateName(post.code);
-  await noteComplianceEvent({
+  void noteComplianceEvent({
     actor: await actor(),
     action: "content-revision-requested",
     code: post.code,
     detail: decisionDetail(name, post.campaign, post.keptPublished ? "live post stays published and needs an updated link." : "post needs a change."),
   });
-  refresh(reviewPath(formData), post.code);
+  refresh(post.code);
   done(post.keptPublished ? "post-live-note" : "post-change", formData);
 }
 
@@ -134,13 +128,13 @@ export async function rejectPostAction(formData: FormData) {
     postError(error, formData);
   }
   const name = await affiliateName(post.code);
-  await noteComplianceEvent({
+  void noteComplianceEvent({
     actor: await actor(),
     action: "content-rejected",
     code: post.code,
     detail: decisionDetail(name, post.campaign, "post rejected."),
   });
-  refresh(reviewPath(formData), post.code);
+  refresh(post.code);
   done("post-declined", formData);
 }
 
@@ -153,13 +147,13 @@ export async function markPostCheckedAction(formData: FormData) {
     postError(error, formData);
   }
   const name = await affiliateName(post.code);
-  await noteComplianceEvent({
+  void noteComplianceEvent({
     actor: await actor(),
     action: "post-verified",
     code: post.code,
     detail: `${name} ${formatPlatform(post.format) || "post"} checked by an admin.`,
   });
-  refresh(reviewPath(formData), post.code);
+  refresh(post.code);
   done("post-checked", formData);
 }
 
@@ -182,7 +176,7 @@ export async function applyMetricChangeAction(formData: FormData) {
     if (code) params.set("code", code);
     redirect(`/admin/affiliates/accounts?${params.toString()}`);
   }
-  refresh(ACCOUNTS, code);
+  refresh(code);
   const params = new URLSearchParams({ notice: "counts-updated" });
   if (code) params.set("code", code);
   redirect(`/admin/affiliates/accounts?${params.toString()}`);
@@ -210,13 +204,13 @@ export async function requestAdRightsAction(formData: FormData) {
     console.error("[affiliate] advertising rights request failed", error instanceof Error ? error.message : "unknown");
     fail("rights-unavailable", formData);
   }
-  await noteComplianceEvent({
+  void noteComplianceEvent({
     actor: await actor(),
     action: "deliverable-fee",
     code: saved?.code ?? "",
     detail: "Requested advertising rights for a live post.",
   });
-  refresh(reviewPath(formData), saved?.code ?? "");
+  refresh(saved?.code ?? "");
   rightsBack("rights-requested", formData, postId);
 }
 
@@ -232,12 +226,12 @@ export async function withdrawAdRightsAction(formData: FormData) {
     console.error("[affiliate] advertising rights withdraw failed", error instanceof Error ? error.message : "unknown");
     fail("rights-unavailable", formData);
   }
-  await noteComplianceEvent({
+  void noteComplianceEvent({
     actor: await actor(),
     action: "deliverable-fee",
     code: saved?.code ?? "",
     detail: "Withdrew an advertising rights request.",
   });
-  refresh(reviewPath(formData), saved?.code ?? "");
+  refresh(saved?.code ?? "");
   rightsBack("rights-withdrawn", formData, postId);
 }

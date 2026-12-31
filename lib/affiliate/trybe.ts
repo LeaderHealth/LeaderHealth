@@ -1,19 +1,13 @@
 const TRYBE = "https://api.jointrybe.com";
 
-export type TrybeRead = "creators" | "submissions" | "creator_performance";
-
-export type TrybeCreator = {
-  id: string;
-  name: string;
-  email: string;
-  hasSample: boolean;
-  overdue: boolean;
-};
+export type TrybeRead = "submissions" | "creator_performance" | "creators";
 
 export type TrybeSubmission = {
   id: string;
   trybeId: string;
   creator: string;
+  creatorId: string;
+  status: string;
   thumbnail: string;
   transcript: string;
 };
@@ -24,6 +18,12 @@ export type TrybeScore = {
   spendCents: number | null;
   purchases: number | null;
   returnRatio: number | null;
+  earningsCents: number | null;
+};
+
+export type TrybeCreator = {
+  id: string;
+  name: string;
 };
 
 export type TrybeResult<T> = { ok: true; rows: T[] } | { ok: false; reason: "missing" | "unavailable" };
@@ -33,9 +33,9 @@ export function trybeConfigured() {
 }
 
 export function trybeReadPath(kind: TrybeRead) {
-  if (kind === "creators") return "/v1/creators";
   if (kind === "submissions") return "/v1/submissions";
-  return "/v1/creator_performance";
+  if (kind === "creators") return "/v1/creators";
+  return "/v1/creator-performance";
 }
 
 function text(value: unknown) {
@@ -56,27 +56,6 @@ function rowsOf(body: unknown) {
   return Array.isArray(data) ? data : [];
 }
 
-export function mapTrybeCreators(body: unknown): TrybeCreator[] {
-  return rowsOf(body).flatMap((item) => {
-    const row = record(item);
-    const samples = record(row.samples);
-    const id = text(row.id);
-    const name = text(row.name) || text(row.display_name) || "Creator";
-    if (!id) return [];
-    const fulfilled = numberOrNull(samples.fulfilled) ?? 0;
-    const requested = numberOrNull(samples.requested) ?? 0;
-    const overdueCount = numberOrNull(samples.overdue) ?? 0;
-    const obligation = text(row.sample_obligation);
-    return [{
-      id,
-      name: name.slice(0, 80),
-      email: text(row.email),
-      hasSample: fulfilled > 0 || requested > 0 || obligation === "overdue",
-      overdue: overdueCount > 0 || obligation === "overdue",
-    }];
-  });
-}
-
 export function mapTrybeSubmissions(body: unknown): TrybeSubmission[] {
   return rowsOf(body).flatMap((item) => {
     const row = record(item);
@@ -89,6 +68,8 @@ export function mapTrybeSubmissions(body: unknown): TrybeSubmission[] {
       id,
       trybeId: trybeId.slice(0, 16),
       creator: (text(creator.name) || text(row.creator_name) || "Creator").slice(0, 80),
+      creatorId: text(row.creator_id) || text(creator.id),
+      status: text(row.status).slice(0, 40),
       thumbnail: text(row.thumbnail_url) || text(asset.thumbnail_url) || text(asset.thumbnail),
       transcript: text(row.transcript).slice(0, 4000),
     }];
@@ -98,16 +79,31 @@ export function mapTrybeSubmissions(body: unknown): TrybeSubmission[] {
 export function mapTrybeScores(body: unknown): TrybeScore[] {
   return rowsOf(body).flatMap((item) => {
     const row = record(item);
-    const id = text(row.creator_id) || text(row.id);
-    const name = text(row.creator_name) || text(row.name) || "Creator";
+    const creator = record(row.creator);
+    const performance = record(row.performance);
+    const id = text(creator.id) || text(row.creator_id) || text(row.id);
+    const name = text(creator.name) || text(row.creator_name) || text(row.name) || "Creator";
     if (!id) return [];
-    const purchases = numberOrNull(row.purchases) ?? numberOrNull(row.purchase_count);
+    const purchases = numberOrNull(performance.purchases) ?? numberOrNull(row.purchases) ?? numberOrNull(row.purchase_count);
     return [{
       id,
       name: name.slice(0, 80),
-      spendCents: numberOrNull(row.spend_cents),
+      spendCents: numberOrNull(performance.spend_cents) ?? numberOrNull(row.spend_cents),
       purchases,
-      returnRatio: numberOrNull(row.roas),
+      returnRatio: numberOrNull(performance.roas) ?? numberOrNull(row.roas),
+      earningsCents: numberOrNull(performance.earnings_cents) ?? numberOrNull(row.earnings_cents),
+    }];
+  });
+}
+
+export function mapTrybeCreators(body: unknown): TrybeCreator[] {
+  return rowsOf(body).flatMap((item) => {
+    const row = record(item);
+    const id = text(row.id) || text(row.creator_id);
+    if (!id) return [];
+    return [{
+      id,
+      name: (text(row.name) || text(row.creator_name) || "Creator").slice(0, 80),
     }];
   });
 }
@@ -131,17 +127,6 @@ async function trybeGet(kind: TrybeRead, params: Record<string, string>): Promis
   }
 }
 
-export async function loadTrybeCreators(): Promise<TrybeResult<TrybeCreator>> {
-  const [roster, overdue] = await Promise.all([
-    trybeGet("creators", { limit: "100" }),
-    trybeGet("creators", { sample_obligation: "overdue", limit: "100" }),
-  ]);
-  if (!roster.ok) return roster;
-  const overdueIds = new Set(overdue.ok ? mapTrybeCreators(overdue.rows).map((creator) => creator.id) : []);
-  const rows = mapTrybeCreators(roster.rows).map((creator) => (overdueIds.has(creator.id) ? { ...creator, overdue: true, hasSample: true } : creator));
-  return { ok: true, rows: rows.filter((creator) => creator.hasSample || creator.overdue) };
-}
-
 export async function loadTrybeSubmissions(): Promise<TrybeResult<TrybeSubmission>> {
   const result = await trybeGet("submissions", { limit: "50" });
   if (!result.ok) return result;
@@ -152,4 +137,10 @@ export async function loadTrybeScores(window: { start: string; end: string }): P
   const result = await trybeGet("creator_performance", { start_date: window.start, end_date: window.end, limit: "100" });
   if (!result.ok) return result;
   return { ok: true, rows: mapTrybeScores(result.rows) };
+}
+
+export async function loadTrybeCreators(): Promise<TrybeResult<TrybeCreator>> {
+  const result = await trybeGet("creators", { limit: "100" });
+  if (!result.ok) return result;
+  return { ok: true, rows: mapTrybeCreators(result.rows) };
 }

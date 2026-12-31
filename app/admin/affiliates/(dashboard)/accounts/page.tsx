@@ -48,6 +48,10 @@ import { loadWebsiteEvents, websiteReportMonths, type WebsiteOrder, type Website
 import type { AffiliatePromoDetail } from "@/components/affiliate/AffiliatePromoCodes";
 import { listPromoCodes, promoRowsForAffiliate, type PromoCodeRow } from "@/lib/genhealth/promocodes";
 import { AccountActions } from "@/components/affiliate/AccountActions";
+import { AccountTrybe } from "@/components/affiliate/AccountTrybe";
+import { defaultScoreboardWindow } from "@/lib/affiliate/research-record";
+import { loadTrybeCreators, loadTrybeScores, loadTrybeSubmissions } from "@/lib/affiliate/trybe";
+import { trybeLinkForAffiliate } from "@/lib/affiliate/trybe-store";
 import { replaceAgreementAction } from "../../agreement-actions";
 import { adminHasFullAccess, adminSessionActor } from "@/lib/affiliate/session";
 import { ADMIN_ERRORS } from "../../messages";
@@ -300,6 +304,7 @@ export default async function AffiliateAccountsPage({
   const agreementsTab = query.view === "agreements";
   const postsTab = query.view === "posts";
   const trackingTab = query.view === "tracking";
+  const trybeTab = query.view === "trybe";
   const actor = await adminSessionActor();
   const canInvite = Boolean(actor && adminHasFullAccess(actor));
   const error = query.error ? ADMIN_ERRORS[query.error] : "";
@@ -649,6 +654,16 @@ export default async function AffiliateAccountsPage({
     return <span className={`text-[15px] ${text === "None" ? "text-[#6B5A57]" : ""}`}>{text}</span>;
   }
 
+  const trybeWindow = defaultScoreboardWindow();
+  const [trybeLink, trybeCreators, trybeSubmissions, trybeScores] = requestedCode
+    ? await Promise.all([
+        trybeLinkForAffiliate(requestedCode).catch(() => null),
+        loadTrybeCreators(),
+        loadTrybeSubmissions(),
+        loadTrybeScores(trybeWindow),
+      ])
+    : [null, { ok: false as const, reason: "missing" as const }, { ok: false as const, reason: "missing" as const }, { ok: false as const, reason: "missing" as const }];
+
   function profileView(affiliate: AffiliateSummary) {
     const row = rows.find((item) => item.affiliate.code === affiliate.code);
     if (!row) return null;
@@ -919,16 +934,29 @@ export default async function AffiliateAccountsPage({
             jump
             label="Affiliate"
             items={[
-              { id: "overview", href: profileHref, label: "Overview", current: !agreementsTab && !postsTab && !trackingTab },
+              { id: "overview", href: profileHref, label: "Overview", current: !agreementsTab && !postsTab && !trackingTab && !trybeTab },
               { id: "tracking", href: `${profileHref}&view=tracking`, label: "Tracking", current: trackingTab },
               { id: "agreements", href: agreementsHref, label: "Agreements", current: agreementsTab },
               { id: "posts", href: postsHref, label: "Posts", current: postsTab },
+              { id: "trybe", href: `${profileHref}&view=trybe`, label: "Trybe", current: trybeTab },
             ]}
           />
         </div>
 
-        <TabPanel tabKey={trackingTab ? "tracking" : postsTab ? "posts" : agreementsTab ? "agreements" : "overview"} className="flex flex-col gap-[18px]">
-        {trackingTab ? (
+        <TabPanel tabKey={trybeTab ? "trybe" : trackingTab ? "tracking" : postsTab ? "posts" : agreementsTab ? "agreements" : "overview"} className="flex flex-col gap-[18px]">
+        {trybeTab ? (
+          <AccountTrybe
+            code={affiliate.code}
+            canEdit={canInvite}
+            link={trybeLink}
+            creators={trybeCreators.ok ? trybeCreators.rows : []}
+            submissions={trybeSubmissions.ok ? trybeSubmissions.rows : []}
+            score={trybeLink && trybeScores.ok ? trybeScores.rows.find((row) => row.id === trybeLink.creatorId) ?? null : null}
+            trybeReady={trybeCreators.ok || trybeSubmissions.ok || trybeScores.ok}
+            notice={query.notice}
+            error={query.error}
+          />
+        ) : trackingTab ? (
           <AccountTracking
           name={affiliate.name}
             viewRate={marketingPayText(contentRates)}
@@ -1123,7 +1151,7 @@ export default async function AffiliateAccountsPage({
               <h2 id="accounts-title" className="text-[30px] font-medium leading-tight">
                 Affiliates
               </h2>
-              <p className="text-[15px] text-[#4A3A37]">Everyone in the program. Click any affiliate in the table to view their profile: overview, tracking, agreements and posts.</p>
+              <p className="text-[15px] text-[#4A3A37]">Everyone in the program. Click any affiliate in the table to view their profile: overview, tracking, agreements, posts, and Trybe.</p>
                       </div>
                       </div>
 

@@ -274,3 +274,18 @@ export const legalPages: LegalPage[] = [
 export function getLegal(slug: string) {
   return legalPages.find((p) => p.slug === slug);
 }
+
+function firstLegalParagraph(page: LegalPage) {
+  const intro = page.intro?.find((block) => block.kind === "p");
+  if (intro && intro.kind === "p") return intro.text;
+
+  const section = page.sections[0];
+  if (!section) return undefined;
+  if (section.paragraphs[0]) return section.paragraphs[0];
+  const block = section.blocks?.find((item) => item.kind === "p");
+  return block && block.kind === "p" ? block.text : undefined;
+}
+
+export function legalPageDescription(page: LegalPage) {
+  return firstLegalParagraph(page) ?? page.title;
+}

@@ -138,7 +138,7 @@ export default async function AffiliateDashboardLayout({ children }: { children:
           <h1>
             <PortalBrand badge="Affiliates" />
           </h1>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
             <BackToSite />
             <WalkThroughButton action={startAffiliateFeatureTour} href={overview} />
           </div>

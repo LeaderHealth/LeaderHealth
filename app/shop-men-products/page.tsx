@@ -6,10 +6,10 @@ import { JsonLd } from "@/components/JsonLd";
 import { labs, productsFor } from "@/lib/content/products";
 import { buildCollectionPageSchema } from "@/lib/seo/schema";
 import { isPublicHref } from "@/lib/content/visibility";
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { notFound } from "next/navigation";
 
-export const metadata: Metadata = { title: "Shop Men" };
+export const metadata = pageMetadata({ title: "Shop Men", path: "/shop-men-products" });
 
 const title = "Built for Men who want more.";
 const intro =

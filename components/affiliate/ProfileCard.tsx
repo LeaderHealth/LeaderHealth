@@ -3,9 +3,9 @@
 import { motion, useReducedMotion } from "framer-motion";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useId, useRef, useState, useTransition, type FormEvent, type RefObject } from "react";
+import { useActionState, useEffect, useId, useRef, useState, useSyncExternalStore, useTransition, type FormEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { TOUR_RESTART_EVENT } from "@/lib/affiliate/tour-signal";
+import { TOUR_OPEN_EVENT, TOUR_RESTART_EVENT } from "@/lib/affiliate/tour-signal";
 import { markPortalArrival } from "./portal-arrival";
 import { usePopupMotion } from "./usePopupMotion";
 import { firstName } from "./WelcomeArrival";
@@ -279,25 +279,48 @@ function Avatar({ name, src }: { name: string; src: string | null }) {
 const walkClass =
   "inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-[#33130F]/15 bg-white/80 px-4 text-[13px] font-medium text-[#33130F] shadow-[0_1px_2px_rgba(51,19,15,0.06)] backdrop-blur-sm hover:border-[#33130F]/30 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#33130F] disabled:opacity-60";
 
+function subscribeTourOpen(onStoreChange: () => void) {
+  window.addEventListener(TOUR_OPEN_EVENT, onStoreChange);
+  return () => window.removeEventListener(TOUR_OPEN_EVENT, onStoreChange);
+}
+
+function tourOpenSnapshot() {
+  return document.documentElement.dataset.tourOpen === "1";
+}
+
+function tourOpenServerSnapshot() {
+  return false;
+}
+
 export function WalkThroughButton({ action, href }: { action: () => Promise<{ ok: boolean }>; href: string }) {
   const router = useRouter();
   const anchorRef = useRef<HTMLButtonElement>(null);
   const [box, setBox] = useState<DOMRect | null>(null);
+  const tourOpen = useSyncExternalStore(subscribeTourOpen, tourOpenSnapshot, tourOpenServerSnapshot);
   const [pending, startTransition] = useTransition();
+  const lifted = tourOpen && Boolean(box);
 
   useEffect(() => {
+    if (!tourOpen) return;
     function measure() {
       const rect = anchorRef.current?.getBoundingClientRect();
       setBox(rect && rect.width > 0 && rect.height > 0 ? rect : null);
     }
     measure();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    if (anchorRef.current) observer?.observe(anchorRef.current);
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
+    window.visualViewport?.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("scroll", measure);
     return () => {
+      observer?.disconnect();
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
+      window.visualViewport?.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("scroll", measure);
     };
-  }, []);
+  }, [tourOpen]);
 
   function run() {
     startTransition(async () => {
@@ -311,10 +334,19 @@ export function WalkThroughButton({ action, href }: { action: () => Promise<{ ok
 
   return (
     <>
-      <button ref={anchorRef} type="button" className={`${walkClass} ${box ? "invisible" : ""}`} aria-hidden={box ? true : undefined} tabIndex={box ? -1 : 0} disabled={pending || Boolean(box)} onClick={run}>
+      <button
+        ref={anchorRef}
+        type="button"
+        data-account-action
+        className={`${walkClass} ${lifted ? "invisible" : ""}`}
+        aria-hidden={lifted ? true : undefined}
+        tabIndex={lifted ? -1 : 0}
+        disabled={pending || lifted}
+        onClick={run}
+      >
         Walk through
       </button>
-      {box
+      {lifted && box
         ? createPortal(
             <button type="button" data-account-action className={walkClass} style={{ position: "fixed", top: box.top, left: box.left, width: box.width, zIndex: 79 }} disabled={pending} onClick={run}>
               Walk through
